@@ -27,10 +27,25 @@ Deno.serve(async req=>{
    const fields={unit:describe(u?.unit,'unit'),limit:describe(u?.limit,'number'),used:describe(u?.used,'number'),remaining:describe(u?.remaining,'number'),percentUsed:describe(u?.percentUsed,'number'),startTime:describe(p?.startTime,'date'),endTime:describe(p?.endTime,'date'),dataThrough:describe(f?.dataThrough,'date')};
    return reply({ok:true,mode:'usage-diagnostic-preview',dryRun:true,persisted:false,providerStatus:res.status,structure:{root:kind(payload),data:kind(data),usageLimit:kind(u),billingPeriod:kind(p),freshness:kind(f),rootUsageLimit:kind(payload?.usageLimit),rootBillingPeriod:kind(payload?.billingPeriod)},fields,invalidFields:Object.entries(fields).filter(([,v])=>!v.passesLegacyValidation).map(([k])=>k),monthToDate:{amount:describe(data?.totals?.monthToDate?.amount,'number'),unit:describe(data?.totals?.monthToDate?.unit,'unit')}});
   }
-  const values=[u?.limit,u?.used,u?.remaining,u?.percentUsed].map(number);
-  if(u?.unit!=='CU'||!values.every(Number.isFinite)||!p?.startTime||!p?.endTime||!f?.dataThrough)return reply({ok:false,error:'invalid-usage-summary'},502);
   const sb=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
-  const {data:result,error}=await sb.rpc('wallettracking_alchemy_usage_1028',{p_start:p.startTime,p_end:p.endTime,p_through:f.dataThrough,p_limit:values[0],p_used:values[1],p_remaining:values[2],p_percent:values[3]});
+  const unitOk=(v:unknown)=>v==='CU'||v==='ALCHEMY_COMPUTE_UNIT';
+  const month=data?.totals?.monthToDate;
+  let limit:number,used:number,limitSource:string;
+  if(u!==undefined && u!==null){
+   limit=number(u?.limit); used=number(u?.used); limitSource='provider';
+   if(!unitOk(u?.unit)||!Number.isFinite(limit)||!Number.isFinite(used))return reply({ok:false,error:'invalid-usage-summary'},502);
+  }else{
+   used=number(month?.amount); limitSource='configured-free-tier';
+   if(!unitOk(month?.unit)||!Number.isFinite(used)||used<0)return reply({ok:false,error:'invalid-usage-summary'},502);
+   const {data:configured,error:configError}=await sb.rpc('wallettracking_alchemy_limit_1030');
+   if(configError)return reply({ok:false,error:'usage-limit-config-unavailable'},503);
+   limit=number(configured);
+  }
+  const start=Date.parse(p?.startTime),end=Date.parse(p?.endTime),through=Date.parse(f?.dataThrough),now=Date.now();
+  if(!Number.isFinite(limit)||limit<=0||!Number.isFinite(used)||used<0||![start,end,through].every(Number.isFinite)||start>now||end<=now||start>=end||through<start||through>end||through>now+300000||now-through>3600000)return reply({ok:false,error:'invalid-or-stale-usage-summary'},502);
+  const remaining=Math.max(0,limit-used),percent=used/limit*100;
+  if(!Number.isFinite(percent))return reply({ok:false,error:'invalid-usage-summary'},502);
+  const {data:result,error}=await sb.rpc('wallettracking_alchemy_usage_write_1030',{p_start:p.startTime,p_end:p.endTime,p_through:f.dataThrough,p_limit:limit,p_used:used,p_remaining:remaining,p_percent:percent,p_source:limitSource});
   if(error||!result)return reply({ok:false,error:'usage-persistence-failed'},503);
   return reply({ok:true,...result});
  }catch{return reply({ok:false,error:'usage-check-failed'},503)}finally{clearTimeout(timer)}

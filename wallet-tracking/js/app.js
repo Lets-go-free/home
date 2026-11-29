@@ -3254,11 +3254,33 @@ function showAdminTab(name) {
   if (name === "taxprices") loadAdminTaxPrices();
   if (name === "hardcoding") renderHardcodingAudit();
   if (name === "system") renderAdminSystemOverview();
+  if (name === "alchemy") loadAdminAlchemyUsage();
   if (name === "ideas" && typeof window.renderAdminIdeas === "function") window.renderAdminIdeas();
   if (name === "documentation") renderAdminDocumentation();
 }
 
 
+
+async function loadAdminAlchemyUsage(){
+  const host=document.getElementById('adminAlchemyRows'),status=document.getElementById('adminAlchemyStatus'),bar=document.getElementById('adminAlchemyProgress');
+  if(!host||!status||!bar)return;
+  host.replaceChildren();bar.style.display='none';
+  if(!isAdmin){status.textContent='Kein Admin-Zugriff.';return;}
+  const uid=currentUser?.id;status.textContent='Gespeicherte Verbrauchsdaten werden geladen…';
+  try{
+    const {data:d,error}=await sb.rpc('wallettracking_alchemy_admin_status_1030');
+    if(!isAdmin||currentUser?.id!==uid)return;
+    if(error||!d)throw new Error('usage-unavailable');
+    const num=v=>v==null?'Noch nicht ermittelt':Number(v).toLocaleString('de-CH',{maximumFractionDigits:2});
+    const dt=v=>v?new Date(v).toLocaleString('de-CH',{timeZone:'Europe/Zurich'}):'Noch nicht ermittelt';
+    const stale=!d.usageThrough||Date.now()-Date.parse(d.usageThrough)>3600000||Date.parse(d.periodEnd)<=Date.now();
+    const percent=d.percentUsed==null?null:Number(d.percentUsed);
+    status.textContent=stale?'Keine aktuelle Messung (älter als 1 Stunde oder Periode beendet). Werte sind kein aktueller Guthabennachweis.':percent>=Number(d.limitPercent)?'Verbrauchsgrenze erreicht.':percent>=80?'Warnung: mindestens 80 % verbraucht.':'Verbrauchsdaten aktuell.';
+    if(percent!==null&&Number.isFinite(percent)){bar.value=Math.min(100,Math.max(0,percent));bar.style.display='block';}
+    const rows=[['Monatslimit (CU)',num(d.cuLimit??d.configuredLimit)],['Limitquelle',d.limitSource==='provider'?'Alchemy API':d.limitSource==='configured-free-tier'?'Konfiguriertes Tariflimit':'Konfiguration (noch keine Messung)'],['Verbraucht (CU)',num(d.cuUsed)],['Restguthaben (CU)',num(d.cuRemaining)],['Verbrauch',percent===null?'Noch nicht ermittelt':num(percent)+' %'],['Beginn (CH)',dt(d.periodStart)],['Rücksetzung (CH)',dt(d.periodEnd)],['Datenstand (CH)',dt(d.usageThrough)],['Manuelle Sperre',d.manualHold?'Aktiv':'Inaktiv'],['Guthabensperre',d.quotaHold?'Aktiv':'Inaktiv'],['Temporäre Sperre bis (CH)',d.blockedUntil?dt(d.blockedUntil):'Keine'],['Sperrschwelle',num(d.limitPercent)+' %']];
+    for(const [label,value] of rows){const tr=document.createElement('tr'),a=document.createElement('th'),b=document.createElement('td');a.textContent=label;b.textContent=value;b.style.textAlign='right';tr.append(a,b);host.append(tr);}
+  }catch{if(isAdmin&&currentUser?.id===uid)status.textContent='Verbrauchsdaten nicht verfügbar. SQL-Migration und Admin-Zugriff prüfen.';}
+}
 
 async function loadAdminTaxPrices(){
   if(!isAdmin)return;
