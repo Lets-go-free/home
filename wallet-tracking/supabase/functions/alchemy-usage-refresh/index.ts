@@ -3,15 +3,30 @@ const url=Deno.env.get('SUPABASE_URL')||'',key=Deno.env.get('SUPABASE_SERVICE_RO
 const secret=Deno.env.get('TLN_REWARD_CRON_SECRET')||'',access=Deno.env.get('ALCHEMY_USAGE_ACCESS_KEY')||'';
 const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});
 function authorized(value:string){if(!secret||value.length!==secret.length)return false;let d=0;for(let i=0;i<secret.length;i++)d|=secret.charCodeAt(i)^value.charCodeAt(i);return d===0;}
+// Only known usage fields may leave the function; never echo provider bodies or credentials.
+const number=(v:unknown)=>typeof v==='number'||(typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v))?Number(v):NaN;
+const kind=(v:unknown)=>v===undefined?'missing':v===null?'null':Array.isArray(v)?'array':typeof v;
+function describe(v:unknown,field:'number'|'unit'|'date'){
+ const valid=field==='number'?Number.isFinite(number(v)):field==='unit'?v==='CU':typeof v==='string'&&v.length>0;
+ const safeValue=field==='number'?(Number.isFinite(number(v))?number(v):null):field==='unit'?(v==='CU'||v==='ALCHEMY_COMPUTE_UNIT'?v:null):typeof v==='string'&&/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2}))?$/.test(v)&&Number.isFinite(Date.parse(v))?v:null;
+ return {type:kind(v),passesLegacyValidation:valid,value:safeValue};
+}
 Deno.serve(async req=>{
  if(req.method!=='POST'||!authorized(req.headers.get('x-tln-reward-secret')||''))return reply({ok:false,error:'unauthorized'},403);
+ let diagnostic=false;
+ try{const body=await req.json(); diagnostic=body?.mode==='usage-diagnostic-preview';}catch{/* preserve existing empty-body behavior */}
  if(!url||!key||!access)return reply({ok:false,error:'usage-access-not-configured'},503);
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);
  try{
   const res=await fetch('https://admin-api.alchemy.com/v1/usage/summary',{headers:{Authorization:`Bearer ${access}`},signal:c.signal});
   if(!res.ok)return reply({ok:false,error:'usage-provider-unavailable',providerStatus:res.status},503);
-  const {data}=await res.json(); const u=data?.usageLimit,p=data?.billingPeriod,f=data?.freshness;
-  const number=(v:unknown)=>typeof v==='number'||(typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v))?Number(v):NaN;
+  let payload;
+  try{payload=await res.json();}catch{return reply({ok:false,error:'usage-provider-invalid-json',providerStatus:res.status},502);}
+  const data=payload?.data; const u=data?.usageLimit,p=data?.billingPeriod,f=data?.freshness;
+  if(diagnostic){
+   const fields={unit:describe(u?.unit,'unit'),limit:describe(u?.limit,'number'),used:describe(u?.used,'number'),remaining:describe(u?.remaining,'number'),percentUsed:describe(u?.percentUsed,'number'),startTime:describe(p?.startTime,'date'),endTime:describe(p?.endTime,'date'),dataThrough:describe(f?.dataThrough,'date')};
+   return reply({ok:true,mode:'usage-diagnostic-preview',dryRun:true,persisted:false,providerStatus:res.status,structure:{root:kind(payload),data:kind(data),usageLimit:kind(u),billingPeriod:kind(p),freshness:kind(f),rootUsageLimit:kind(payload?.usageLimit),rootBillingPeriod:kind(payload?.billingPeriod)},fields,invalidFields:Object.entries(fields).filter(([,v])=>!v.passesLegacyValidation).map(([k])=>k),monthToDate:{amount:describe(data?.totals?.monthToDate?.amount,'number'),unit:describe(data?.totals?.monthToDate?.unit,'unit')}});
+  }
   const values=[u?.limit,u?.used,u?.remaining,u?.percentUsed].map(number);
   if(u?.unit!=='CU'||!values.every(Number.isFinite)||!p?.startTime||!p?.endTime||!f?.dataThrough)return reply({ok:false,error:'invalid-usage-summary'},502);
   const sb=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
