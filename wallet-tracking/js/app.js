@@ -3261,7 +3261,23 @@ function showAdminTab(name) {
 
 
 
+let adminAlchemyCountdownTimer;
+async function requestAdminAlchemyRefresh(){
+  if(!isAdmin)return;
+  const button=document.getElementById('adminAlchemyRefreshNow'),status=document.getElementById('adminAlchemyRefreshStatus'),uid=currentUser?.id;
+  if(!button||!status||button.disabled)return;
+  button.disabled=true;
+  try{
+    const {data,error}=await sb.rpc('wallettracking_alchemy_admin_refresh_1031');
+    if(!isAdmin||currentUser?.id!==uid)return;
+    if(error||!data)throw new Error('queue failed');
+    status.textContent=data.queued?'Abfrage gestartet. Gespeicherte Werte nach Abschluss neu laden. Request '+data.requestId:'Abfrage bereits kürzlich gestartet; frühestens nach 60 Sekunden erneut möglich.';
+  }catch{if(isAdmin&&currentUser?.id===uid)status.textContent='Verbrauchsabfrage konnte nicht gestartet werden.';}
+  finally{button.disabled=false;}
+}
 async function loadAdminAlchemyUsage(){
+  clearInterval(adminAlchemyCountdownTimer);
+  const countdown=document.getElementById('adminAlchemyCountdown');if(countdown)countdown.textContent='';
   const host=document.getElementById('adminAlchemyRows'),status=document.getElementById('adminAlchemyStatus'),bar=document.getElementById('adminAlchemyProgress');
   if(!host||!status||!bar)return;
   host.replaceChildren();bar.style.display='none';
@@ -3276,7 +3292,8 @@ async function loadAdminAlchemyUsage(){
     const stale=!d.usageThrough||Date.now()-Date.parse(d.usageThrough)>3600000||Date.parse(d.periodEnd)<=Date.now();
     const percent=d.percentUsed==null?null:Number(d.percentUsed);
     status.textContent=stale?'Keine aktuelle Messung (älter als 1 Stunde oder Periode beendet). Werte sind kein aktueller Guthabennachweis.':percent>=Number(d.limitPercent)?'Verbrauchsgrenze erreicht.':percent>=80?'Warnung: mindestens 80 % verbraucht.':'Verbrauchsdaten aktuell.';
-    if(percent!==null&&Number.isFinite(percent)){bar.value=Math.min(100,Math.max(0,percent));bar.style.display='block';}
+    if(percent!==null&&Number.isFinite(percent)){bar.value=Math.min(100,Math.max(0,percent));bar.style.display='block';bar.style.accentColor=percent>=95?'#dc2626':percent>=80?'#d97706':'#16a34a';}
+    const tick=()=>{if(!isAdmin||currentUser?.id!==uid){clearInterval(adminAlchemyCountdownTimer);if(countdown)countdown.textContent='';return;}const end=Date.parse(d.periodEnd),left=Math.max(0,end-Date.now());if(!countdown)return;if(!Number.isFinite(end)){countdown.textContent='Rücksetzung noch nicht ermittelt';return;}if(!left){countdown.textContent='Abrechnungsperiode beendet – neue Messung erforderlich';return;}const mins=Math.floor(left/60000);countdown.textContent=`Rücksetzung in ${Math.floor(mins/1440)} T ${Math.floor(mins/60)%24} Std. ${mins%60} Min.`;};tick();adminAlchemyCountdownTimer=setInterval(tick,1000);
     const rows=[['Monatslimit (CU)',num(d.cuLimit??d.configuredLimit)],['Limitquelle',d.limitSource==='provider'?'Alchemy API':d.limitSource==='configured-free-tier'?'Konfiguriertes Tariflimit':'Konfiguration (noch keine Messung)'],['Verbraucht (CU)',num(d.cuUsed)],['Restguthaben (CU)',num(d.cuRemaining)],['Verbrauch',percent===null?'Noch nicht ermittelt':num(percent)+' %'],['Beginn (CH)',dt(d.periodStart)],['Rücksetzung (CH)',dt(d.periodEnd)],['Datenstand (CH)',dt(d.usageThrough)],['Manuelle Sperre',d.manualHold?'Aktiv':'Inaktiv'],['Guthabensperre',d.quotaHold?'Aktiv':'Inaktiv'],['Temporäre Sperre bis (CH)',d.blockedUntil?dt(d.blockedUntil):'Keine'],['Sperrschwelle',num(d.limitPercent)+' %']];
     for(const [label,value] of rows){const tr=document.createElement('tr'),a=document.createElement('th'),b=document.createElement('td');a.textContent=label;b.textContent=value;b.style.textAlign='right';tr.append(a,b);host.append(tr);}
   }catch{if(isAdmin&&currentUser?.id===uid)status.textContent='Verbrauchsdaten nicht verfügbar. SQL-Migration und Admin-Zugriff prüfen.';}

@@ -240,7 +240,7 @@ Deno.serve(async(req)=>{
     const out:any[]=[];
     for(const user of users){
       for(const chain of ['bsc','eth']){
-        try{out.push({user,...await syncChain(user,chain)});}catch(e){out.push({user,chain,error:String(e)});}
+        try{out.push({user,...await syncChain(user,chain)});}catch(e){if(String(e)==='Error: Alchemy guard: blocked'||String(e)==='Error: Alchemy guard: local cooldown')out.push({user,chain,status:'skipped_alchemy_hold'});else out.push({user,chain,error:String(e)});}
       }
       // 9.03: Both chain cursors have been processed. Refresh compact, rolling
       // 24h/7d/30d summaries and Top-20s from verified stored swaps only.
