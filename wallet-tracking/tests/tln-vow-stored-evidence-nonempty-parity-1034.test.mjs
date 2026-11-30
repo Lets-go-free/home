@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {stripTypeScriptTypes} from 'node:module';
+const s=fs.readFileSync(new URL('../supabase/functions/tln-vow-reward-refresh/index.ts',import.meta.url),'utf8');
+const ctx=vm.createContext({});
+vm.runInContext(stripTypeScriptTypes(s.slice(s.indexOf('function compareStoredEvidence1033('),s.indexOf('function reply(body: unknown')),{mode:'strip'})+';globalThis.preview=storedEvidenceNonemptyParityPreview1034;',ctx);
+const a='0x'+'a'.repeat(40),b='0x'+'b'.repeat(40),token='0x'+'c'.repeat(40),hash='0x'+'d'.repeat(64);
+const e={id:'event',hash,block:10,token,from:a,to:b,rawValue:'0x1',direction:'incoming'};
+const r={uniqueId:'event',hash,blockNum:'0xa',from:a,to:b,rawContract:{address:token,value:'0x1'},_direction:'in'};
+const stage={user_id:'u',wallet_id:'w',from_block:10,to_block:20,registry_contracts:[token],transfer_events:[e],pagination_complete:true};
+const raw={user_id:'u',wallet_id:'w',scanner_version:'erc20-raw-v1',complete_from_block:0,last_scanned_block:20,payload:[r]};
+const staking={kind:'staking_contract_call',hash,block:11,from:a,to:b};
+let rawReads=0,rangeCalls=[];
+function mock(rows,rawByWallet={w:raw},fail=false){return {from(table){let wallet;const q={select(){return q},eq(k,v){if(k==='wallet_id')wallet=v;return q},neq(k,v){assert.equal(k,'transfer_events');assert.equal(v,'[]');return q},order(){return q},range(a,b){rangeCalls.push([a,b]);return Promise.resolve({data:rows,error:null})},maybeSingle(){rawReads++;return Promise.resolve({data:rawByWallet[wallet]??null,error:fail?{}:null})}};return q}}}
+const rows=[{...stage,transfer_events:[staking]}, {...stage,to_block:21}, {...stage,transfer_events:[e,staking]}, {...stage,transfer_events:[{...e,rawValue:'0x2'}]}, {...stage,wallet_id:'missing'}, {...stage,transfer_events:[]}];
+let out=await ctx.preview(mock(rows),2);
+assert.deepEqual(rangeCalls,[[200,300]]);assert.equal(rawReads,2);assert.equal(out.scannedCandidates,6);assert.equal(out.stakingOnlyChunks,1);assert.equal(out.transferCandidates,4);assert.equal(out.coveredCandidates,2);assert.equal(out.excluded.range_not_covered,1);assert.equal(out.excluded.unavailable,1);assert.equal(out.excluded.invalid_or_empty_stage,1);assert.equal(out.statuses.match,1);assert.equal(out.statuses.difference,1);assert.equal(out.totals.matched,1);assert.equal(out.totals.changed,1);assert.equal(out.totals.stakingCalls,1);assert.equal(out.reuseAuthorized,false);assert.equal(out.persisted,false);assert.equal(out.blockchainRpcCalls,0);assert.ok(!JSON.stringify(out).includes(hash));assert.ok(!JSON.stringify(out).includes(a));
+out=await ctx.preview(mock(Array(101).fill(stage)),0);assert.equal(out.scannedCandidates,100);assert.equal(out.sampledChunks,30);assert.equal(out.skippedByBudget,70);assert.equal(out.moreStageChunks,true);
+out=await ctx.preview(mock(Array.from({length:21},(_,i)=>({...stage,wallet_id:'w'+i}))),0);assert.equal(out.distinctWallets,20);assert.equal(out.excluded.wallet_budget_exceeded,1);
+assert.equal((await ctx.preview(mock([stage],{},true),0)).ok,false);
+assert.equal((await ctx.preview(mock([]),0)).sampledChunks,0);
+assert.match(s,/if\(body\?\.mode==='stored-evidence-raw-nonempty-parity-preview'\)/);
+stripTypeScriptTypes(s,{mode:'strip'});
+console.log('1034 nonempty parity: all assertions passed; worker TypeScript parsing passed');

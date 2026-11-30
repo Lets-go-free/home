@@ -2971,6 +2971,46 @@ async function storedEvidenceParityPreview1033(sb:any){
   return {...base,ok:true,executed:true,sampleLimit:30,sampledChunks:results.length,moreStageChunks:data.length>30,distinctWallets:cache.size,statuses,results,notice:'Stored-data comparison only. Staking calls are separate; cache address binding, historical completeness and future ranges are not verified.'}
 }
 
+// 10.34: bounded, nonempty historical Evidence sample; no RPC or writes.
+async function storedEvidenceNonemptyParityPreview1034(sb:any,page:number){
+  const mode='stored-evidence-raw-nonempty-parity-preview'
+  const base={mode,dryRun:true,persisted:false,blockchainRpcCalls:0,historicalScanCoverageVerified:false,reuseAuthorized:false,page,pageSize:100}
+  const start=page*base.pageSize
+  const {data,error}=await sb.from('tln_vow_reward_delta_stage')
+    .select('user_id,wallet_id,from_block,to_block,registry_contracts,transfer_events,pagination_complete')
+    .eq('chain_key','bsc').neq('transfer_events','[]')
+    .order('from_block',{ascending:true}).order('user_id').order('wallet_id').order('to_block')
+    .range(start,start+base.pageSize)
+  if(error||!Array.isArray(data))return {...base,ok:false,error:'Evidence read failed'}
+  const rows=data.slice(0,base.pageSize)
+  const cache=new Map<string,any>(),results:any[]=[],excluded:Record<string,number>={}
+  let transferCandidates=0,stakingOnlyChunks=0,coveredCandidates=0,skippedByBudget=0
+  const countExcluded=(status:string)=>{excluded[status]=(excluded[status]||0)+1}
+  for(const stage of rows){
+    if(!Array.isArray(stage.transfer_events)||!stage.transfer_events.length){countExcluded('invalid_or_empty_stage');continue}
+    if(stage.transfer_events.every((e:any)=>e?.kind==='staking_contract_call')){stakingOnlyChunks++;continue}
+    transferCandidates++
+    const key=stage.user_id+'|'+stage.wallet_id
+    if(!cache.has(key)){
+      if(cache.size>=20){countExcluded('wallet_budget_exceeded');continue}
+      const {data:raw,error:rawError}=await sb.from('tln_vow_staking_scan_cache').select('user_id,wallet_id,scanner_version,complete_from_block,last_scanned_block,payload').eq('project_key','tln_vow').eq('chain_key','bsc').eq('cache_key','erc20-history-v1').eq('user_id',stage.user_id).eq('wallet_id',stage.wallet_id).maybeSingle()
+      if(rawError)return {...base,ok:false,error:'Raw cache read failed'}
+      cache.set(key,raw)
+    }
+    const raw=cache.get(key)
+    if(!raw){countExcluded('unavailable');continue}
+    if(raw.user_id!==stage.user_id||raw.wallet_id!==stage.wallet_id||raw.scanner_version!=='erc20-raw-v1'||!Number.isSafeInteger(raw.complete_from_block)||!Number.isSafeInteger(raw.last_scanned_block)||raw.complete_from_block<0||raw.last_scanned_block<raw.complete_from_block||!Number.isSafeInteger(stage.from_block)||!Number.isSafeInteger(stage.to_block)||stage.from_block<0||stage.to_block<stage.from_block){countExcluded('invalid_data');continue}
+    if(raw.complete_from_block>stage.from_block||raw.last_scanned_block<stage.to_block){countExcluded('range_not_covered');continue}
+    coveredCandidates++
+    if(results.length>=30){skippedByBudget++;continue}
+    results.push({fromBlock:stage.from_block,toBlock:stage.to_block,...compareStoredEvidence1033(stage,raw)})
+  }
+  const statuses:Record<string,number>={}
+  const totals={rawEvents:0,stageEvents:0,matched:0,missingInRaw:0,additionalInRaw:0,changed:0,duplicateRaw:0,duplicateStage:0,selfTransfers:0,stakingCalls:0}
+  for(const r of results){statuses[r.status]=(statuses[r.status]||0)+1;for(const k of Object.keys(totals) as (keyof typeof totals)[])totals[k]+=r[k]}
+  return {...base,ok:true,executed:true,scannedCandidates:rows.length,transferCandidates,stakingOnlyChunks,coveredCandidates,skippedByBudget,distinctWallets:cache.size,sampledChunks:results.length,sampleLimit:30,moreStageChunks:data.length>base.pageSize,excluded,statuses,totals,results,notice:'Bounded stored-data comparison; totals count occurrences per chunk, not globally unique transfers. Staking-only chunks excluded. Cache address binding, historical completeness and future ranges not verified.'}
+}
+
 function reply(body: unknown, code = 200) {
   return new Response(JSON.stringify(body), {status:code,headers:{'content-type':'application/json','cache-control':'no-store'}})
 }
@@ -2987,6 +3027,12 @@ async function handleRewardRequest(req: Request): Promise<Response> {
   try {
     const sb=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}})
     const body=await req.json().catch(()=>({}))
+    if(body?.mode==='stored-evidence-raw-nonempty-parity-preview'){
+      const page=body.page??0
+      if(Object.keys(body).some(k=>k!=='mode'&&k!=='page')||!Number.isSafeInteger(page)||page<0||page>99)return reply({ok:false,error:'Read-only mode accepts page 0..99 only'},400)
+      const preview=await storedEvidenceNonemptyParityPreview1034(sb,page)
+      return reply(preview,preview.ok?200:503)
+    }
     if(body?.mode==='stored-evidence-raw-parity-preview'){
       if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Read-only mode accepts no options'},400)
       const preview=await storedEvidenceParityPreview1033(sb)
