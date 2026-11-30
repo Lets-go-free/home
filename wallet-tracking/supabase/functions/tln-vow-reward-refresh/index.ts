@@ -3130,6 +3130,57 @@ function reply(body: unknown, code = 200) {
   return new Response(JSON.stringify(body), {status:code,headers:{'content-type':'application/json','cache-control':'no-store'}})
 }
 function dayCH() { return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Zurich',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()) }
+// 10.38: inventory only. Legacy cache objects are not trusted RPC proofs.
+function assessLegacyChainfact1038(key:string,entry:any){
+  const hex=(v:any,n:number)=>typeof v==='string'&&new RegExp('^0x[0-9a-f]{'+n+'}$','i').test(v)
+  const quantity=(v:any)=>typeof v==='string'&&/^0x[0-9a-f]{1,64}$/i.test(v)
+  const data=(v:any)=>typeof v==='string'&&/^0x(?:[0-9a-f]{2})*$/i.test(v)
+  if(!entry||!hex(key,64)||!hex(entry.hash,64)||key.toLowerCase()!==entry.hash.toLowerCase()||
+    !quantity(entry.blockNumber)||BigInt(entry.blockNumber)<1n||!hex(entry.from,40)||
+    !hex(entry.to,40)||!quantity(entry.value)||!data(entry.input))return 'invalid_transaction'
+  const r=entry.receipt
+  if(r==null)return 'transaction_only'
+  if(!quantity(r.blockNumber)||BigInt(r.blockNumber)!==BigInt(entry.blockNumber)||r.status!=='0x1'||
+    !Array.isArray(r.logs)||r.logs.length>1000)return 'receipt_invalid'
+  const indexes=new Set<string>()
+  for(const l of r.logs){
+    if(!l||!hex(l.address,40)||!Array.isArray(l.topics)||l.topics.length>4||
+      !l.topics.every((t:any)=>hex(t,64))||!data(l.data)||!quantity(l.logIndex))return 'receipt_log_invalid'
+    const index=BigInt(l.logIndex).toString()
+    if(indexes.has(index))return 'receipt_log_invalid'
+    indexes.add(index)
+  }
+  return 'structural_candidate_only'
+}
+async function storedChainfactsReadiness1038(sb:any){
+  const base={mode:'stored-chainfacts-readiness-preview',dryRun:true,persisted:false,blockchainRpcCalls:0,reuseAuthorized:false,
+    notice:'Structural screening only. No provenance, complete logs, canonical block or wallet authorization verified.'}
+  const {data,error}=await sb.from('tln_vow_technical_global_cache').select('cache_key,scanner_version,payload')
+    .eq('chain_key','bsc').eq('scanner_version','tx-chainfacts-v2-global-wallet-scope')
+    .like('cache_key','tx-chainfacts:%').order('cache_key').limit(21)
+  if(error||!Array.isArray(data))return {...base,ok:false,error:'Cache read failed'}
+  const statuses:Record<string,number>={}, hashes=new Map<string,number>()
+  let entries=0,invalidRows=0,budgetExceeded=false,referralObjects=0
+  for(const row of data.slice(0,20)){
+    const obj=row.payload?.entries
+    if(!obj||typeof obj!=='object'||Array.isArray(obj)){invalidRows++;continue}
+    for(const [key,entry] of Object.entries(obj)){
+      if(entries>=2000){budgetExceeded=true;break}
+      entries++
+      const status=assessLegacyChainfact1038(key,entry)
+      statuses[status]=(statuses[status]||0)+1
+      const e=entry as any
+      if(typeof e?.hash==='string'&&/^0x[0-9a-f]{64}$/i.test(e.hash)){
+        const h=e.hash.toLowerCase();hashes.set(h,(hashes.get(h)||0)+1)
+      }
+      if(e?.referralReceipt&&typeof e.referralReceipt==='object'&&!Array.isArray(e.referralReceipt))referralObjects++
+    }
+    if(budgetExceeded)break
+  }
+  return {...base,ok:true,executed:true,rowsSampled:Math.min(data.length,20),entries,invalidRows,statuses,
+    uniqueHashes:hashes.size,duplicateHashes:[...hashes.values()].filter(n=>n>1).length,referralObjects,
+    truncated:data.length>20||budgetExceeded}
+}
 async function handleRewardRequest(req: Request): Promise<Response> {
   if(req.method !== 'POST') return reply({ok:false,error:'Method not allowed'},405)
   if(!SECRET || !URL || !SERVICE) return reply({ok:false,error:'Worker not configured'},503)
@@ -3142,6 +3193,11 @@ async function handleRewardRequest(req: Request): Promise<Response> {
   try {
     const sb=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}})
     const body=await req.json().catch(()=>({}))
+    if(body?.mode==='stored-chainfacts-readiness-preview'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Read-only mode accepts no options'},400)
+      const preview=await storedChainfactsReadiness1038(sb)
+      return reply(preview,preview.ok?200:503)
+    }
     if(body?.mode==='stored-raw-evidence-live-parity-preview'){
       const from=body.fromBlock,to=body.toBlock
       if(Object.keys(body).some(k=>!['mode','fromBlock','toBlock','confirm'].includes(k))||body.confirm!=='single-live-erc20-parity'||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0||to<from||to-from+1>5000)return reply({ok:false,error:'Explicit confirmation and one range of 1..5000 blocks required'},400)

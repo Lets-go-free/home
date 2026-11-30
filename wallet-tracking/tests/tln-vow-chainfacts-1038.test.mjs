@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {stripTypeScriptTypes} from 'node:module';
+const s=fs.readFileSync(new URL('../supabase/functions/tln-vow-reward-refresh/index.ts',import.meta.url),'utf8');
+const ctx=vm.createContext({});
+vm.runInContext(stripTypeScriptTypes(s.slice(s.indexOf('function assessLegacyChainfact1038('),s.indexOf('async function handleRewardRequest(')),{mode:'strip'})+';globalThis.assess=assessLegacyChainfact1038;globalThis.preview=storedChainfactsReadiness1038;',ctx);
+const hash='0x'+'a'.repeat(64),addr='0x'+'b'.repeat(40),log={address:addr,topics:[hash],data:'0x00',logIndex:'0x1'};
+const tx={hash,from:addr,to:addr,blockNumber:'0x2a',value:'0x0',input:'0x',receipt:{blockNumber:'0x2a',status:'0x1',logs:[log]}};
+assert.equal(ctx.assess(hash,tx),'structural_candidate_only');
+assert.equal(ctx.assess(hash,{...tx,receipt:null}),'transaction_only');
+assert.equal(ctx.assess('bad',tx),'invalid_transaction');
+assert.equal(ctx.assess(hash,{...tx,receipt:{...tx.receipt,status:'0x0'}}),'receipt_invalid');
+assert.equal(ctx.assess(hash,{...tx,receipt:{...tx.receipt,blockNumber:'0x2b'}}),'receipt_invalid');
+assert.equal(ctx.assess(hash,{...tx,receipt:{...tx.receipt,logs:[log,{...log,logIndex:'0x01'}]}}),'receipt_log_invalid');
+assert.equal(ctx.assess(hash,{...tx,receipt:{...tx.receipt,logs:[{...log,topics:['bad']}]}}),'receipt_log_invalid');
+const rows=[{payload:{entries:{[hash]:tx}}},{payload:{entries:{[hash]:tx}}}];
+function mock(data,error=null){const q={select(){return q},eq(){return q},like(){return q},order(){return q},limit(){return Promise.resolve({data,error})}};return {from(){return q}}}
+const out=await ctx.preview(mock(rows));
+assert.equal(out.entries,2);assert.equal(out.uniqueHashes,1);assert.equal(out.duplicateHashes,1);assert.equal(out.reuseAuthorized,false);assert.equal(out.blockchainRpcCalls,0);assert.equal(out.persisted,false);
+assert.equal((await ctx.preview(mock(Array(21).fill(rows[0])))).truncated,true);
+assert.equal((await ctx.preview(mock(null,'error'))).ok,false);
+stripTypeScriptTypes(s,{mode:'strip'});
+console.log('1038 structural inventory and TypeScript syntax PASS');
