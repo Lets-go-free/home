@@ -1866,7 +1866,7 @@ async function previewEmptyPrefixCursor(sb:any,userId:string,walletId:string,obs
   }catch(e){return {ok:false,...base,error:'Scoped prefix preview failed',diagnostic:safeRpcDiagnostic(e)}}
 }
 async function inspectWalletTransfers(wallet:string, fromBlock:number, toBlock:number, maxBlocks:number,
-  contractOverrides?:string[],collectEvents=false,rawParity=false,adaptiveReadOnly=false,depth=0,captureCacheRows=false,deadline?:number) {
+  contractOverrides?:string[],collectEvents=false,rawParity=false,adaptiveReadOnly=false,depth=0,captureCacheRows=false,deadline?:number,pageLimit=MAX_TRANSFER_PAGES_PER_DIRECTION) {
   if (!ALCHEMY_API_KEY) throw new Error('BSC RPC not configured')
   const address=evmAddress(wallet)
   if(!address)throw new Error('Invalid verified snapshot wallet address')
@@ -1894,7 +1894,7 @@ async function inspectWalletTransfers(wallet:string, fromBlock:number, toBlock:n
     let pageKey:string|null=null
     const seenKeys=new Set<string>()
     let pages=0, total=0, matched=0, complete=false
-    while(pages<MAX_TRANSFER_PAGES_PER_DIRECTION){
+    while(pages<pageLimit){
       const remaining=deadline===undefined?15000:deadline-Date.now()
       if(remaining<=0)throw new RpcDiagnosticError('alchemy_getAssetTransfers','adaptive_deadline')
       const controller=new AbortController()
@@ -3066,8 +3066,21 @@ function projectRawEvidence1036(raw:any, owner:any, address:string, contracts:st
   }
   return {status:events.length?'projected_nonempty':'projected_empty',events,selfTransfers}
 }
-async function storedRawProjectionPreview1036(sb:any){
-  const mode='stored-raw-evidence-projection-preview'
+function compareLiveProjection1037(projected:any[],live:any[],complete:boolean){
+  const key=(e:any)=>`${e.direction}|${e.id}`
+  const valid=(e:any)=>e&&typeof e.id==='string'&&e.id.length>0&&['incoming','outgoing'].includes(e.direction)&&Number.isSafeInteger(e.block)&&e.block>=0&&[e.token,e.from,e.to].every(v=>typeof v==='string'&&/^0x[0-9a-f]{40}$/.test(v))&&typeof e.hash==='string'&&/^0x[0-9a-f]{64}$/.test(e.hash)&&typeof e.rawValue==='string'&&/^0x[0-9a-f]{1,64}$/i.test(e.rawValue)
+  const base={projectedEvents:projected.length,liveEvents:live.length,matched:0,missingInLive:0,additionalInLive:0,changed:0}
+  if(!complete)return {...base,status:'incomplete_live_pagination'}
+  if(!projected.length||[...projected,...live].some(e=>!valid(e)))return {...base,status:'invalid_or_empty_projection'}
+  const a=new Map(projected.map(e=>[key(e),e])),b=new Map(live.map(e=>[key(e),e]))
+  if(a.size!==projected.length||b.size!==live.length)return {...base,status:'duplicate_identity'}
+  for(const [k,e] of a){const f=b.get(k);if(!f){base.missingInLive++;continue}
+    if(e.hash===f.hash&&e.block===f.block&&e.token===f.token&&e.from===f.from&&e.to===f.to&&BigInt(e.rawValue)===BigInt(f.rawValue))base.matched++;else base.changed++}
+  for(const k of b.keys())if(!a.has(k))base.additionalInLive++
+  return {...base,status:base.missingInLive||base.additionalInLive||base.changed?'difference':'match'}
+}
+async function storedRawProjectionPreview1036(sb:any,liveRange?:{from:number,to:number}){
+  const mode=liveRange?'stored-raw-evidence-live-parity-preview':'stored-raw-evidence-projection-preview'
   const base={mode,dryRun:true,persisted:false,blockchainRpcCalls:0,reuseAuthorized:false,historicalScanCoverageVerified:false,stakingCallsChecked:false}
   const [raw,staking,tokens]=await Promise.all([
     sb.from('tln_vow_staking_scan_cache').select('user_id,wallet_id,wallet_address,scanner_version,complete_from_block,last_scanned_block,payload').eq('project_key','tln_vow').eq('chain_key','bsc').eq('cache_key','erc20-history-v1').eq('scanner_version','erc20-raw-v1').order('user_id').order('wallet_id').limit(21),
@@ -3079,6 +3092,7 @@ async function storedRawProjectionPreview1036(sb:any){
   const contracts=[...new Set([...Object.keys(SCAN_CONTRACTS),...REFERRAL_MINT_CONTRACTS,...configured.map((r:any)=>evmAddress(r.contract_address)!)])]
   if(contracts.length>100||!contracts.length)return {...base,ok:false,error:'Registry scope invalid'}
   const results:any[]=[];const statuses:Record<string,number>={};let projectedEvents=0
+  const liveCandidates:{address:string,events:any[]}[]=[]
   const record=(r:any)=>{results.push(r);statuses[r.status]=(statuses[r.status]||0)+1}
   for(const row of raw.data.slice(0,20)){
     if(!row.wallet_id||!row.user_id||!Array.isArray(row.payload)||row.payload.length>50000){record({status:'invalid_or_oversized_cache'});continue}
@@ -3093,7 +3107,21 @@ async function storedRawProjectionPreview1036(sb:any){
     const from=blocks.reduce((a:number,b:number)=>Math.min(a,b)),to=Math.min(from+4999,row.last_scanned_block)
     const p=projectRawEvidence1036(row,owner.data,address,contracts,from,to)
     projectedEvents+=p.events.length
+    if(liveRange&&from===liveRange.from&&to===liveRange.to&&p.status==='projected_nonempty')liveCandidates.push({address,events:p.events})
     record({status:p.status,fromBlock:from,toBlock:to,projectedEvents:p.events.length,selfTransfers:p.selfTransfers})
+  }
+  if(liveRange){
+    const scope={...base,fromBlock:liveRange.from,toBlock:liveRange.to,guardMetadataMayChange:true,maxTransferRpcAttempts:2,registryContracts:contracts.length}
+    if(raw.data.length>20||liveCandidates.length!==1)return {...scope,ok:false,status:'candidate_not_unique_or_unavailable',candidateCount:liveCandidates.length}
+    let gate:any
+    try{gate=await wtGuardRpc('wallettracking_alchemy_gate_1028')}catch{return {...scope,ok:false,status:'guard_unavailable'}}
+    if(gate?.allowed!==true)return {...scope,ok:false,status:'alchemy_blocked'}
+    const c=liveCandidates[0]
+    try{
+      const inspected=await inspectWalletTransfers(c.address,liveRange.from,liveRange.to,5000,contracts,true,false,false,0,false,Date.now()+20000,1)
+      const comparison=compareLiveProjection1037(c.events,inspected.capturedEvents||[],inspected.complete&&inspected.directions.length===2)
+      return {...scope,ok:comparison.status==='match',executed:true,blockchainRpcCalls:inspected.directions.reduce((n:number,d:any)=>n+d.pages,0),...comparison,notice:'One wallet/range only; existing guarded Alchemy provider. No staking calls or production reuse. Guard telemetry may be updated. Not independent historical coverage proof.'}
+    }catch{return {...scope,ok:false,executed:true,blockchainRpcCalls:null,status:'live_rpc_failed_or_blocked',notice:'Exact attempted call count unavailable on failure; maximum two. No evidence or cursor writes.'}}
   }
   return {...base,ok:true,executed:true,walletsSampled:results.length,moreWallets:raw.data.length>20,registryContracts:contracts.length,projectedEvents,statuses,results,notice:'Candidate projection only; current registry, one range per wallet. Row address consistency is not historical address binding or independent completeness. No staking calls, no live parity, no production reuse.'}
 }
@@ -3114,6 +3142,12 @@ async function handleRewardRequest(req: Request): Promise<Response> {
   try {
     const sb=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}})
     const body=await req.json().catch(()=>({}))
+    if(body?.mode==='stored-raw-evidence-live-parity-preview'){
+      const from=body.fromBlock,to=body.toBlock
+      if(Object.keys(body).some(k=>!['mode','fromBlock','toBlock','confirm'].includes(k))||body.confirm!=='single-live-erc20-parity'||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0||to<from||to-from+1>5000)return reply({ok:false,error:'Explicit confirmation and one range of 1..5000 blocks required'},400)
+      const preview=await storedRawProjectionPreview1036(sb,{from,to})
+      return reply(preview,preview.ok?200:503)
+    }
     if(body?.mode==='stored-raw-evidence-projection-preview'){
       if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Read-only mode accepts no options'},400)
       const preview=await storedRawProjectionPreview1036(sb)
