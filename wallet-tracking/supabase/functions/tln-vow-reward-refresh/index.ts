@@ -2279,9 +2279,32 @@ async function inspectHistoricalInflowReceipt(wallet:string,hash:string,token:st
     transferEvidenceConfirmed:txMatches&&receiptMatches&&receipt?.status==='0x1'&&logs.length>0,
     rewardClassified:false}
 }
+// 10.35: request-local memo of full, freshly fetched BSC RPC pairs only.
+// Legacy tx-chainfacts may contain filtered logs and lack trusted provenance.
+// Never promote them to receiptVerified. No cross-request or cross-chain reuse.
+function stagedReceiptMemo1035(limit=32){
+  const pairs=new Map<string,{tx:any,receipt:any}>()
+  const stats={pairHits:0,transactionRpcAttempts:0,receiptRpcAttempts:0}
+  return {stats,async get(hash:string,block:number,call:(method:string)=>Promise<any>){
+    const key=hash+'|'+block
+    const saved=pairs.get(key)
+    if(saved){stats.pairHits++;return saved}
+    stats.transactionRpcAttempts++;stats.receiptRpcAttempts++
+    const [tx,receipt]=await Promise.all([call('eth_getTransactionByHash'),call('eth_getTransactionReceipt')])
+    // Only structurally valid successful pairs can enter the memo. The existing
+    // wallet-specific transfer/contract verification still runs on every hit.
+    if(String(tx?.hash||'').toLowerCase()===hash&&String(receipt?.transactionHash||'').toLowerCase()===hash&&
+      /^0x[0-9a-f]+$/i.test(String(tx?.blockNumber||''))&&/^0x[0-9a-f]+$/i.test(String(receipt?.blockNumber||''))&&
+      BigInt(tx.blockNumber)===BigInt(block)&&BigInt(receipt.blockNumber)===BigInt(block)&&
+      receipt.status==='0x1'&&Array.isArray(receipt.logs)&&receipt.logs.length<=1000&&pairs.size<limit){
+      pairs.set(key,{tx,receipt})
+    }
+    return {tx,receipt}
+  }}
+}
 // Receipt proof for previously staged transfers. No new wallet discovery and
 // no reward allocation: all original transfer rows must match on-chain logs.
-async function verifyStagedReceipt(wallet:string,hash:string,block:number,events:any[],lots:any[]){
+async function verifyStagedReceipt(wallet:string,hash:string,block:number,events:any[],lots:any[],memo:ReturnType<typeof stagedReceiptMemo1035>){
   const address=evmAddress(wallet)
   if(!address||!/^0x[0-9a-f]{64}$/.test(hash)||!Number.isSafeInteger(block)||block<1||
     events.length<1||events.length>250||events.some(e=>num(e?.block)!==block||
@@ -2302,7 +2325,7 @@ async function verifyStagedReceipt(wallet:string,hash:string,block:number,events
       throw new RpcDiagnosticError(method,e instanceof Error&&e.name==='AbortError'?'timeout':'network_error')
     }finally{clearTimeout(timer)}
   }
-  const [tx,receipt]=await Promise.all([call('eth_getTransactionByHash'),call('eth_getTransactionReceipt')])
+  const {tx,receipt}=await memo.get(hash,block,call)
   if(String(tx?.hash||'').toLowerCase()!==hash||String(receipt?.transactionHash||'').toLowerCase()!==hash||
     Number(BigInt(tx?.blockNumber||0))!==block||Number(BigInt(receipt?.blockNumber||0))!==block||
     receipt?.status!=='0x1'||!Array.isArray(receipt?.logs))
@@ -3821,6 +3844,7 @@ async function handleRewardRequest(req: Request): Promise<Response> {
         notice:'Existing strict shared direct staking-claim rule only. Daily mode scans up to 4000 staged receipts, fails closed on incomplete inventory and is read-only unless commit=true. No indirect, bonus or referral claims and no historical completeness certification.'})
     }
     if(mode==='delta-receipt-verify'){
+      const receiptMemo=stagedReceiptMemo1035()
       const staged:any[]=[],verified:any[]=[]
       for(const [table,destination,columns] of [
         ['tln_vow_reward_delta_stage',staged,'user_id,wallet_id,from_block,to_block,transfer_events'],
@@ -3874,7 +3898,7 @@ async function handleRewardRequest(req: Request): Promise<Response> {
       const evidence:any[]=[]
       try{
         for(const item of batch)evidence.push(await attachManualRewardProofMatches(item.wallet,item.hash,
-          await verifyStagedReceipt(item.wallet,item.hash,item.block,item.events,item.lots),item.snapshot,stakingContracts,item.block,sb))
+          await verifyStagedReceipt(item.wallet,item.hash,item.block,item.events,item.lots,receiptMemo),item.snapshot,stakingContracts,item.block,sb))
       }catch(e){console.error('TLN receipt evidence failed',safeRpcDiagnostic(e))
         return reply({ok:false,mode,error:'Receipt or staged transfer mismatch; no receipt evidence saved',
           rpcDiagnostic:safeRpcDiagnostic(e),persisted:false},503)}
@@ -3888,7 +3912,7 @@ async function handleRewardRequest(req: Request): Promise<Response> {
         return reply({ok:false,mode,error:'Receipt evidence insert failed; no canonical rewards changed'},503)
       }
       return reply({ok:true,mode,day:dayCH(),status:'receipt_evidence_staged',
-        verifiedTransactions:batch.length,remainingTransactions:pending.length-batch.length,
+        receiptRpcReuse:receiptMemo.stats,verifiedTransactions:batch.length,remainingTransactions:pending.length-batch.length,
         verifiedTransferLogs:evidence.reduce((n,e)=>n+e.transferLogsMatched,0),
         matchingManualRewardProofs:evidence.reduce((n,e)=>n+e.manualRewardProofMatchCount,0),
         newUnverifiedMintCandidates:evidence.reduce((n,e)=>n+e.newRewardMintCandidateCount,0),
@@ -3908,6 +3932,7 @@ async function handleRewardRequest(req: Request): Promise<Response> {
         notice:'Receipt-backed facts staged only. No reward/claim/referral allocation, historical completeness or cron.'})
     }
     if(mode==='delta-transfer-stage'||workCycle){
+      const receiptMemo=stagedReceiptMemo1035()
       // Intentionally only transfer *evidence*. A committed staging chunk is
       // never an authoritative reward/claim/referral or historical cursor.
       const rawRows:any[]=[]
@@ -4121,7 +4146,7 @@ async function handleRewardRequest(req: Request): Promise<Response> {
           try{
             for(const [hash,events] of txs)receipts.push({hash,block:events[0].block,
               evidence:await attachManualRewardProofMatches(target.wallet,hash,
-                await verifyStagedReceipt(target.wallet,hash,events[0].block,events,matchingLots),targetSnapshot,stakingContracts,events[0].block,sb)})
+                await verifyStagedReceipt(target.wallet,hash,events[0].block,events,matchingLots,receiptMemo),targetSnapshot,stakingContracts,events[0].block,sb)})
           }catch(e){
             console.error('TLN immediate receipt verification failed',safeRpcDiagnostic(e))
             return reply({ok:false,mode,error:'Transfer chunk staged; receipt proof failed and is retryable',
@@ -4188,7 +4213,7 @@ async function handleRewardRequest(req: Request): Promise<Response> {
         }
       }
       return reply({ok:true,mode,day:dayCH(),status:workCycle?'work_cycle_staged':'staged_transfer_evidence',
-        ...(workCycle?{chunks,receiptVerified,receiptDeferred,manualProofMatches,newUnverifiedMintCandidates,explicitClaimCandidates,bonusClaimCandidates,referralClaimCandidates,referralMintCandidates,referralMintPathVerified,stateChangeCandidates,indirectTraceVerified,indirectRewardCandidates,uniqueLotAssignmentCandidates,stopReason,elapsedMs:Date.now()-start,
+        ...(workCycle?{chunks,receiptRpcReuse:receiptMemo.stats,receiptVerified,receiptDeferred,manualProofMatches,newUnverifiedMintCandidates,explicitClaimCandidates,bonusClaimCandidates,referralClaimCandidates,referralMintCandidates,referralMintPathVerified,stateChangeCandidates,indirectTraceVerified,indirectRewardCandidates,uniqueLotAssignmentCandidates,stopReason,elapsedMs:Date.now()-start,
           ...(body?.rawCatchupAfterEvidence===true?{rawCatchup,rawCatchupAfterEvidence:true,
             evidencePersisted:chunks.length>0,canEnableWritingCron:false}: {})}:
           {chunk:chunks[0]}),scopedContracts:contracts.length,selectedWallets:1,
