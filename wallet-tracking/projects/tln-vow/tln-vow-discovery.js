@@ -11417,7 +11417,16 @@ async function switchProjectUserTab(name){
       log(`Team-Cache/Neuaufbau konnte nicht geladen werden: ${e?.message||e}`,'warn');
     }
   }
-  if(key==='loans')void initCentralLoanEngine().discover();
+  if(key==='loans'){
+    try{
+      await ensureInitialized();
+      if(document.getElementById('projectPanel-loans')?.classList.contains('active')){
+        void initCentralLoanEngine().discover();
+      }
+    }catch(e){
+      log(`Loan-Tab konnte nicht initialisiert werden: ${e?.message||e}`,'warn');
+    }
+  }
 }
 function setupProjectUserTabs(){
   document.querySelectorAll('.project-user-tab').forEach(btn=>btn.addEventListener('click',()=>switchProjectUserTab(btn.dataset.projectPanel)));

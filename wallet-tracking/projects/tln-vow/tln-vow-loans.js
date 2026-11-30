@@ -1651,22 +1651,47 @@ async function discoverLoansOnchain({force=false}={}){
   if(LOAN_DISCOVERY_LOADING)return;
   const wallets=[...new Set((getWallets()||[]).map(x=>norm(x?.evm_address||'')).filter(x=>/^0x[0-9a-f]{40}$/.test(x)))];
   if(!wallets.length){loanSetState('Keine TLN/VOW-Wallets verfügbar.','warn');return;}
-  if(!hasAlchemy()){loanSetState('Keine Alchemy Discovery-API für BSC konfiguriert.','err');return;}
   LOAN_DISCOVERY_LOADING=true;
   const reload=document.getElementById('loanDiscoveryReload');if(reload)reload.disabled=true;
-  if(force){LOAN_DISCOVERY_ROWS=[];LOAN_RECEIPT_CACHE.clear();}
-  renderLoanDiscovery();
-  loanSetState(`Loan-Cache + Live-Lifecycle-Prüfung für ${wallets.length} Wallet(s) …`);
-  const allRows=[];let burnTxs=0,errors=0;
+  if(force)LOAN_RECEIPT_CACHE.clear();
+  const rowsByWallet=new Map(wallets.map(wallet=>[wallet,[]]));
+  for(const row of LOAN_DISCOVERY_ROWS)rowsByWallet.get(row.wallet)?.push(row);
+  const renderRows=()=>{
+    LOAN_DISCOVERY_ROWS=[...rowsByWallet.values()].flat().sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
+    loanRefreshFilterOptions();
+    renderLoanDiscovery();
+  };
+  loanSetState(`Loan-Cache für ${wallets.length} Wallet(s) wird geladen …`);
+  renderRows();
+  let errors=0;
   try{
+    const caches=await Promise.all(wallets.map(async wallet=>{
+      try{
+        return loadCache?await loadCache(wallet,LOAN_CACHE_KEY,LOAN_CACHE_VERSION):null;
+      }catch(e){
+        log(`Loan-Cache ${short(wallet)}: ${e.message||e}`,'warn');
+        return null;
+      }
+    }));
+    const cacheByWallet=new Map(wallets.map((wallet,i)=>[wallet,caches[i]]));
+    for(const [wallet,cached] of cacheByWallet){
+      if(!Array.isArray(cached?.rows))continue;
+      const merged=new Map(cached.rows.map(row=>[row.tx,{...row,wallet}]));
+      for(const row of rowsByWallet.get(wallet))merged.set(row.tx,row);
+      rowsByWallet.set(wallet,[...merged.values()]);
+    }
+    renderRows();
+    if(!hasAlchemy())throw new Error('Keine Alchemy Discovery-API für BSC konfiguriert.');
+    loanSetState(`${LOAN_DISCOVERY_ROWS.length} Loan-/Options-Eröffnung(en) · Live-Prüfung läuft …`);
     const latestHex=await rpc('eth_blockNumber',[]);
     const latestBlock=Number(BigInt(latestHex));
     for(let base=0;base<wallets.length;base+=3){
       const group=wallets.slice(base,base+3);
-      const results=await Promise.all(group.map(async wallet=>{
+      await Promise.all(group.map(async wallet=>{
+        let walletErrors=0;
         try{
-          const cached=(!force&&loadCache)?await loadCache(wallet,LOAN_CACHE_KEY,LOAN_CACHE_VERSION).catch(()=>null):null;
-          let rows=Array.isArray(cached?.rows)?cached.rows.map(r=>({...r,wallet})):[];
+          const cached=cacheByWallet.get(wallet);
+          let rows=force?[]:rowsByWallet.get(wallet).map(row=>({...row}));
 
           // Immutable Eröffnungs-Fakten inkrementell ergänzen.
           const openingFrom=force||!cached?0:Math.max(0,Number(cached.lastOpeningBlock||0)-LOAN_CACHE_OVERLAP_BLOCKS);
@@ -1676,9 +1701,8 @@ async function discoverLoansOnchain({force=false}={}){
           for(const b of burns){const h=String(b?.hash||'').toLowerCase();if(!h)continue;if(!byTx.has(h))byTx.set(h,[]);byTx.get(h).push(b)}
           const newRows=[];
           for(const bs of byTx.values()){
-            burnTxs++;
             try{const row=await loanBuildRow(wallet,bs);if(row)newRows.push(row)}
-            catch(e){errors++;log(`Loan-Discovery ${short(wallet)} ${String(bs?.[0]?.hash||'').slice(0,12)}: ${e.message||e}`,'warn')}
+            catch(e){walletErrors++;log(`Loan-Discovery ${short(wallet)} ${String(bs?.[0]?.hash||'').slice(0,12)}: ${e.message||e}`,'warn')}
           }
           const merged=new Map();
           for(const r of [...rows,...newRows])merged.set(`${norm(r.wallet)}|${String(r.tx).toLowerCase()}`,r);
@@ -1692,7 +1716,7 @@ async function discoverLoansOnchain({force=false}={}){
           const repaymentRows=[];
           for(const tr of repayTransfers){
             try{const rp=await loanBuildRepayment(wallet,tr);if(rp)repaymentRows.push(rp)}
-            catch(e){errors++;log(`Loan-Repay-Discovery ${short(wallet)} ${String(tr?.hash||'').slice(0,12)}: ${e.message||e}`,'warn')}
+            catch(e){walletErrors++;log(`Loan-Repay-Discovery ${short(wallet)} ${String(tr?.hash||'').slice(0,12)}: ${e.message||e}`,'warn')}
           }
           loanApplyRepayments(rows,repaymentRows);
           await loanResolveExtendedRelations(rows);
@@ -1707,6 +1731,11 @@ async function discoverLoansOnchain({force=false}={}){
             }
           }
 
+          if(walletErrors){
+            errors+=walletErrors;
+            return;
+          }
+          rowsByWallet.set(wallet,rows);
           if(saveCache)await saveCache(wallet,LOAN_CACHE_KEY,LOAN_CACHE_VERSION,{
             kind:'tln_vow_loans',
             schemaVersion:3,
@@ -1715,20 +1744,17 @@ async function discoverLoansOnchain({force=false}={}){
             lastLifecycleBlock:latestBlock,
             savedAt:new Date().toISOString()
           },latestBlock).catch(()=>false);
-          return rows;
-        }catch(e){errors++;log(`Loan-Scan ${short(wallet)}: ${e.message||e}`,'warn');return []}
+        }catch(e){errors++;log(`Loan-Scan ${short(wallet)}: ${e.message||e}`,'warn');}
       }));
-      allRows.push(...results.flat());
-      LOAN_DISCOVERY_ROWS=[...allRows].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
-      loanRefreshFilterOptions();renderLoanDiscovery();
+      renderRows();
     }
-    const dedup=new Map();
-    for(const r of allRows)dedup.set(`${norm(r.wallet)}|${String(r.tx).toLowerCase()}`,r);
-    LOAN_DISCOVERY_ROWS=[...dedup.values()].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
-    LOAN_DISCOVERY_LOADED=true;loanRefreshFilterOptions();renderLoanDiscovery();
-    loanSetState(`${LOAN_DISCOVERY_ROWS.length} Loan-/Options-Eröffnung(en) · Cache für Eröffnungs-Fakten aktiv · Lifecycle bis Block ${latestBlock.toLocaleString('de-CH')} live geprüft${errors?` · ${errors} Prüffehler`:''}.`,errors?'warn':'ok');
+    LOAN_DISCOVERY_LOADED=true;
+    const count=`${LOAN_DISCOVERY_ROWS.length} Loan-/Options-Eröffnung(en)`;
+    loanSetState(errors
+      ? `${count} · Live-Prüfung unvollständig (${errors} Prüffehler) · vorhandene Daten bleiben sichtbar.`
+      : `${count} · Lifecycle bis Block ${latestBlock.toLocaleString('de-CH')} live geprüft.`,errors?'warn':'ok');
   }catch(e){
-    loanSetState(`Loan-Discovery fehlgeschlagen: ${e.message||e}`,'err');
+    loanSetState(`${LOAN_DISCOVERY_ROWS.length} Loan-/Options-Eröffnung(en) · Live-Prüfung fehlgeschlagen: ${e.message||e}`,'warn');
     log(e.stack||e.message||String(e),'err');
   }finally{
     LOAN_DISCOVERY_LOADING=false;if(reload)reload.disabled=false;renderLoanDiscovery();
