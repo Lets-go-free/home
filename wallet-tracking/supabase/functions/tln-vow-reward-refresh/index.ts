@@ -2901,6 +2901,76 @@ function stagedNewStakeCandidates(rows:any[],byWallet:Map<string,any>){
   }
   return out.sort((a,b)=>a.block-b.block||a.hash.localeCompare(b.hash))
 }
+// 10.33: offline comparison of already stored Evidence and raw ERC20 data.
+// This is NOT a coverage proof or authorization to replace the live scan.
+function compareStoredEvidence1033(stage:any,raw:any){
+  const result={status:'unavailable',rawEvents:0,stageEvents:0,stakingCalls:0,matched:0,missingInRaw:0,additionalInRaw:0,changed:0,duplicateRaw:0,duplicateStage:0,selfTransfers:0}
+  const integer=(v:any)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0
+  const addr=(v:any)=>typeof v==='string'&&/^0x[0-9a-f]{40}$/i.test(v)?v.toLowerCase():null
+  const tx=(v:any)=>typeof v==='string'&&/^0x[0-9a-f]{64}$/i.test(v)?v.toLowerCase():null
+  const block=(v:any)=>typeof v==='string'&&/^0x[0-9a-f]{1,13}$/i.test(v)?Number(BigInt(v)):null
+  const validId=(v:any)=>typeof v==='string'&&v.length>0&&v.length<=300
+  const invalid=()=>({...result,status:'invalid_data'})
+  if(!stage||!integer(stage.from_block)||!integer(stage.to_block)||stage.to_block<stage.from_block||stage.pagination_complete!==true||!Array.isArray(stage.registry_contracts)||!Array.isArray(stage.transfer_events))return invalid()
+  const registry=new Set(stage.registry_contracts.map(addr))
+  if(registry.has(null)||!registry.size||registry.size!==stage.registry_contracts.length||registry.size>100||stage.transfer_events.length>250)return invalid()
+  if(!raw)return result
+  if(raw.user_id!==stage.user_id||raw.wallet_id!==stage.wallet_id||raw.scanner_version!=='erc20-raw-v1'||!integer(raw.complete_from_block)||!integer(raw.last_scanned_block)||raw.last_scanned_block<raw.complete_from_block||!Array.isArray(raw.payload))return invalid()
+  if(raw.complete_from_block>stage.from_block||raw.last_scanned_block<stage.to_block)return {...result,status:'range_not_covered'}
+  if(raw.payload.length>50000)return {...result,status:'comparison_budget_exceeded'}
+  const a=new Map<string,string>(),b=new Map<string,string>()
+  const shape=(hash:any,n:any,token:any,from:any,to:any,value:any)=>JSON.stringify([hash,n,token,from,to,value])
+  for(const r of raw.payload){
+    const n=block(r?.blockNum)
+    if(n===null||!integer(n)||n<raw.complete_from_block||n>raw.last_scanned_block)return invalid()
+    if(n<stage.from_block||n>stage.to_block)continue
+    const token=addr(r?.rawContract?.address)
+    if(!token)return invalid()
+    if(!registry.has(token))continue
+    const hash=tx(r?.hash),from=addr(r?.from),to=addr(r?.to),id=r?.uniqueId
+    const direction=r?._direction==='in'?'incoming':r?._direction==='out'?'outgoing':null
+    if(!hash||!from||!to||!validId(id)||!direction)return invalid()
+    // Raw cache may deduplicate self-transfers by uniqueId across directions.
+    // Report them, never silently reconstruct a missing direction in this test.
+    if(from===to)result.selfTransfers++
+    const key=direction+'|'+id,value=shape(hash,n,token,from,to,typeof r.rawContract.value==='string'?r.rawContract.value:null)
+    if(a.has(key)){result.duplicateRaw++;if(a.get(key)!==value)return invalid()}
+    else a.set(key,value)
+  }
+  for(const e of stage.transfer_events){
+    if(!e||!integer(e.block)||e.block<stage.from_block||e.block>stage.to_block||!tx(e.hash)||!addr(e.from)||!addr(e.to))return invalid()
+    if(e.kind==='staking_contract_call'){result.stakingCalls++;continue}
+    if(!validId(e.id)||!registry.has(addr(e.token))||!['incoming','outgoing'].includes(e.direction)||(e.rawValue!==null&&typeof e.rawValue!=='string'))return invalid()
+    const key=e.direction+'|'+e.id,value=shape(tx(e.hash),e.block,addr(e.token),addr(e.from),addr(e.to),e.rawValue)
+    if(b.has(key)){result.duplicateStage++;if(b.get(key)!==value)return invalid()}
+    else b.set(key,value)
+  }
+  result.rawEvents=a.size;result.stageEvents=b.size
+  for(const [key,value] of b){if(!a.has(key))result.missingInRaw++;else if(a.get(key)!==value)result.changed++;else result.matched++}
+  for(const key of a.keys())if(!b.has(key))result.additionalInRaw++
+  return {...result,status:result.missingInRaw||result.additionalInRaw||result.changed||result.duplicateRaw||result.duplicateStage?'difference':a.size?'match':'empty_match'}
+}
+async function storedEvidenceParityPreview1033(sb:any){
+  const mode='stored-evidence-raw-parity-preview'
+  const base={mode,dryRun:true,persisted:false,blockchainRpcCalls:0,historicalScanCoverageVerified:false,reuseAuthorized:false}
+  // Bounded latest sample, deterministic order. Never read addresses or emit IDs.
+  const {data,error}=await sb.from('tln_vow_reward_delta_stage').select('user_id,wallet_id,from_block,to_block,registry_contracts,transfer_events,pagination_complete').eq('chain_key','bsc').order('created_at',{ascending:false}).order('user_id').order('wallet_id').order('from_block').order('to_block').limit(31)
+  if(error||!Array.isArray(data))return {...base,ok:false,error:'Evidence read failed'}
+  const cache=new Map<string,any>(),results:any[]=[]
+  for(const stage of data.slice(0,30)){
+    const key=stage.user_id+'|'+stage.wallet_id
+    if(!cache.has(key)){
+      const {data:raw,error:rawError}=await sb.from('tln_vow_staking_scan_cache').select('user_id,wallet_id,scanner_version,complete_from_block,last_scanned_block,payload').eq('project_key','tln_vow').eq('chain_key','bsc').eq('cache_key','erc20-history-v1').eq('user_id',stage.user_id).eq('wallet_id',stage.wallet_id).maybeSingle()
+      if(rawError)return {...base,ok:false,error:'Raw cache read failed'}
+      cache.set(key,raw)
+    }
+    results.push({fromBlock:stage.from_block,toBlock:stage.to_block,...compareStoredEvidence1033(stage,cache.get(key))})
+  }
+  const statuses:Record<string,number>={}
+  for(const r of results)statuses[r.status]=(statuses[r.status]||0)+1
+  return {...base,ok:true,executed:true,sampleLimit:30,sampledChunks:results.length,moreStageChunks:data.length>30,distinctWallets:cache.size,statuses,results,notice:'Stored-data comparison only. Staking calls are separate; cache address binding, historical completeness and future ranges are not verified.'}
+}
+
 function reply(body: unknown, code = 200) {
   return new Response(JSON.stringify(body), {status:code,headers:{'content-type':'application/json','cache-control':'no-store'}})
 }
@@ -2917,6 +2987,11 @@ async function handleRewardRequest(req: Request): Promise<Response> {
   try {
     const sb=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}})
     const body=await req.json().catch(()=>({}))
+    if(body?.mode==='stored-evidence-raw-parity-preview'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Read-only mode accepts no options'},400)
+      const preview=await storedEvidenceParityPreview1033(sb)
+      return reply(preview,preview.ok?200:503)
+    }
     const supportedModes=['historical-manual-reward-parity','daily-direct-claim-cycle','cached-lot-reconstruction-preview','staged-new-stake-root-preview','known-stake-root-discovery','known-topup-storage-replay','delta-work-cycle','delta-receipt-verify','delta-transfer-stage','delta-preview','delta-scan-preview','rpc-diagnostic','rpc-range-diagnostic','snapshot-verification-audit','legacy-evidence-audit','legacy-proof-gaps','cached-range-integrity','delta-bootstrap-preview','legacy-first-chunk-scan-preview','registry-first-chunk-scan-preview','staking-call-receipt-preview','historical-topup-rpc-regression','cached-topup-mint-rpc-preview','historical-inflow-candidate-preview','historical-inflow-triage-preview','reward-source-parity-audit','legacy-unmatched-detail','legacy-stake-lifecycle','verified-topup-mint-preview','multi-wallet-readiness','read-only-preflight']
     supportedModes.push('encrypted-wallet-scan-empty-prefix-preview','encrypted-wallet-scan-first-activity-preview','encrypted-wallet-scan-exact-parity-preview','encrypted-wallet-scan-guarded-stage-preview','encrypted-wallet-scan-adaptive-parity-preview','encrypted-wallet-scan-raw-evidence-preview','encrypted-wallet-scan-raw-parity-preview','encrypted-wallet-scan-write-plan-preview','encrypted-wallet-scan-transfer-evidence-preview','encrypted-wallet-scan-chunk-dry-run','encrypted-wallet-scan-batch-plan-preview','encrypted-wallet-scan-start-audit-preview','encrypted-wallet-scan-coverage-preview','encrypted-wallet-coverage-preview','daily-all-rewards-preview','historical-bonus-referral-evidence','historical-referral-step5-parity','historical-smartnode-parent-rpc-check','referral-claim-finalize','daily-bonus-claim-cycle','indirect-claim-finalize')
     supportedModes.push('encrypted-wallet-scan-empty-prefix-cursor-preview','encrypted-wallet-scan-empty-prefix-cursor-commit')
