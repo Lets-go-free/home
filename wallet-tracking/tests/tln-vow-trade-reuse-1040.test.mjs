@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';import vm from 'node:vm';import {stripTypeScriptTypes} from 'node:module';
+const s=fs.readFileSync(new URL('../supabase/functions/tln-vow-trade-sync/index.ts',import.meta.url),'utf8');
+const hash='0x'+'a'.repeat(64),receipt={transactionHash:hash,blockHash:'0x'+'b'.repeat(64),blockNumber:'0x10',status:'0x1',logs:[]};
+let heads=0,batches=0,allowed=true,reply=receipt;
+const ctx=vm.createContext({norm:v=>String(v||'').toLowerCase(),asInt:v=>Number(BigInt(v)),rpc:async(c,m)=>{if(m==='eth_blockNumber'){heads++;return '0x20'}return reply},pacedRpcFetch:async(c,rows)=>{batches++;return rows.map(r=>({id:r.id,result:reply}))},wait:async()=>{},wtLocalHoldUntil:0,wtGuardRpc:async()=>({allowed})});
+vm.runInContext(stripTypeScriptTypes(s.slice(s.indexOf('function tradeMemo1040('),s.indexOf('async function call(')))+';globalThis.memo=tradeMemo1040;globalThis.head=tradeHead1040;globalThis.batch=batchReceipts;',ctx);
+const m=ctx.memo(),blocks=new Map([[hash,'0x10']]);
+assert.equal(await ctx.head('bsc',m),32);await ctx.head('bsc',m);await ctx.head('eth',m);assert.equal(heads,2);assert.equal(m.headHits,1);
+allowed=false;await assert.rejects(ctx.head('bsc',m),/blocked/);allowed=true;
+await ctx.batch('bsc',[hash],m,blocks);await ctx.batch('bsc',[hash],m,blocks);assert.equal(batches,1);assert.equal(m.receiptHits,1);
+await ctx.batch('eth',[hash],m,blocks);assert.equal(batches,2);
+await ctx.batch('bsc',[hash],m,new Map([[hash,'0x11']]));assert.equal(batches,3);
+await ctx.batch('bsc',[hash],ctx.memo(),blocks);assert.equal(batches,4);
+reply={...receipt,status:'0x0'};const bad=ctx.memo();await ctx.batch('bsc',[hash],bad,blocks);await ctx.batch('bsc',[hash],bad,blocks);assert.equal(bad.receiptHits,0);
+reply=null;await assert.rejects(ctx.batch('bsc',[hash],ctx.memo(),blocks),/Receipt missing/);
+assert.ok(s.includes('Number(state.last_scanned_block)-20'));assert.ok(s.includes('if(upsertError)throw upsertError'));
+stripTypeScriptTypes(s);console.log('1040 trade request-local cache mock and syntax PASS');

@@ -100,25 +100,62 @@ async function rpc(chain:string,method:string,params:unknown[]){
   if(raw.error)throw new Error(`${chain} ${method}: ${raw.error.message}`);
   return raw.result;
 }
-async function batchReceipts(chain:string,hashes:string[]){
+// 10.40: request-local only; never reuse across chains or invocations.
+function tradeMemo1040(){
+  return {heads:new Map<string,number>(),receipts:new Map<string,any>(),
+    headHits:0,headRequests:0,receiptHits:0,receiptRequests:0};
+}
+type TradeMemo1040=ReturnType<typeof tradeMemo1040>;
+async function tradeHead1040(chain:string,memo:TradeMemo1040){
+  if(memo.heads.has(chain)){
+    if(Date.now()<wtLocalHoldUntil)throw Error('Alchemy guard: local cooldown');
+    const gate=await wtGuardRpc('wallettracking_alchemy_gate_1028');
+    if(gate?.allowed!==true)throw Error('Alchemy guard: blocked');
+    memo.headHits++;return memo.heads.get(chain)!;
+  }
+  memo.headRequests++;
+  const raw=await rpc(chain,'eth_blockNumber',[]);
+  if(typeof raw!=='string'||!/^0x[0-9a-f]+$/i.test(raw))throw Error('Invalid chain head');
+  const n=asInt(raw);if(!Number.isSafeInteger(n)||n<0)throw Error('Invalid chain head');
+  memo.heads.set(chain,n);return n;
+}
+function tradeReceiptEligible1040(hash:string,r:any){
+  return /^0x[0-9a-f]{64}$/.test(hash)&&norm(r?.transactionHash)===hash&&
+    /^0x[0-9a-f]{64}$/.test(norm(r?.blockHash))&&
+    typeof r?.blockNumber==='string'&&/^0x[0-9a-f]+$/i.test(r.blockNumber)&&
+    r.status==='0x1'&&Array.isArray(r.logs)&&r.logs.length<=200&&
+    JSON.stringify(r).length<=65536;
+}
+async function batchReceipts(chain:string,hashes:string[],memo:TradeMemo1040,expectedBlocks:Map<string,string>){
   const result=new Map<string,any>();
+  hashes=hashes.filter(hash=>{
+    const k=`${chain}:${hash}`;
+    if(!memo.receipts.has(k)||!expectedBlocks.has(hash)||norm(memo.receipts.get(k).blockNumber)!==expectedBlocks.get(hash))return true;
+    memo.receiptHits++;result.set(hash,memo.receipts.get(k));return false;
+  });
+  const remember=(hash:string,r:any)=>{
+    result.set(hash,r);
+    if(memo.receipts.size<64&&tradeReceiptEligible1040(hash,r)&&expectedBlocks.get(hash)===norm(r.blockNumber))memo.receipts.set(`${chain}:${hash}`,r);
+  };
   for(let p=0;p<hashes.length;p+=10){
     const chunk=hashes.slice(p,p+10);
+    memo.receiptRequests+=chunk.length;
     const rows=await pacedRpcFetch(chain,chunk.map((hash,i)=>({jsonrpc:'2.0',id:i+1,method:'eth_getTransactionReceipt',params:[hash]})),'receipt batch');
     if(!Array.isArray(rows))throw new Error(`${chain} receipt batch returned non-array response`);
     const ids=new Map(rows.map((x:any)=>[Number(x.id),x]));
     for(let i=0;i<chunk.length;i++){
       const x:any=ids.get(i+1);
-      if(x?.result&&Array.isArray(x.result.logs)){result.set(chunk[i],x.result);continue;}
+      if(x?.result&&Array.isArray(x.result.logs)){remember(chunk[i],x.result);continue;}
       // A batch can omit a receipt transiently. Re-query just that hash, never skip it.
       let receipt:any=null;
       for(let retry=0;retry<3;retry++){
         if(retry)await wait(retry*750);
+        memo.receiptRequests++;
         receipt=await rpc(chain,'eth_getTransactionReceipt',[chunk[i]]);
         if(receipt&&Array.isArray(receipt.logs))break;
       }
       if(!receipt||!Array.isArray(receipt.logs))throw new Error(`Receipt missing after individual retries ${chunk[i]}`);
-      result.set(chunk[i],receipt);
+      remember(chunk[i],receipt);
     }
   }
   return result;
@@ -147,20 +184,20 @@ async function locateStart(chain:string,latest:number,target:number){
     if(!block)throw new Error('Block lookup failed');if(asInt(block.timestamp)<target)lo=mid+1;else hi=mid;}
   return lo;
 }
-async function transferWindow(chain:string,from:number,to:number,cutoff:number,user:string){
-  const transfers=new Map<string,{timestamp:number}>();let pageKey:string|undefined,pages=0;
+async function transferWindow(chain:string,from:number,to:number,cutoff:number,user:string,memo:TradeMemo1040){
+  const transfers=new Map<string,{timestamp:number}>();const expectedBlocks=new Map<string,string>();let pageKey:string|undefined,pages=0;
   do{
     const q:any={fromBlock:hex(from),toBlock:hex(to),category:['erc20'],contractAddresses:Object.keys(contracts[chain]),withMetadata:true,order:'asc',maxCount:'0x3e8',excludeZeroValue:true};
     if(pageKey)q.pageKey=pageKey;
     const data=await rpc(chain,'alchemy_getAssetTransfers',[q]);
     if(!Array.isArray(data?.transfers))throw new Error('Alchemy transfers missing');
     for(const t of data.transfers){const hash=norm(t.hash),timestamp=Math.floor(Date.parse(t.metadata?.blockTimestamp||'')/1000);
-      if(/^0x[0-9a-f]{64}$/.test(hash)&&Number.isFinite(timestamp)&&timestamp>=cutoff)transfers.set(hash,{timestamp});}
+      if(/^0x[0-9a-f]{64}$/.test(hash)&&Number.isFinite(timestamp)&&timestamp>=cutoff){transfers.set(hash,{timestamp});expectedBlocks.set(hash,norm(t.blockNum));}}
     pageKey=data.pageKey;pages++;if(pages>50)throw new Error('Too many pages; reduce block window');
   }while(pageKey);
   const hashes=[...transfers.keys()],events:any[]=[];
   for(let i=0;i<hashes.length;i+=10){
-    const receipts=await batchReceipts(chain,hashes.slice(i,i+10));
+    const receipts=await batchReceipts(chain,hashes.slice(i,i+10),memo,expectedBlocks);
     for(const hash of hashes.slice(i,i+10)){
       const r=receipts.get(hash);if(r.status==='0x0')continue;
       const wallet=norm(r.from),timestamp=transfers.get(hash)!.timestamp;
@@ -189,13 +226,14 @@ async function transferWindow(chain:string,from:number,to:number,cutoff:number,u
 }
 // 7.69: resumable bounded catch-up. Every completed window commits its checkpoint;
 // never advance on a failed transfer page, receipt or DB write.
-async function syncChain(user:string,chain:string){
+async function syncChain(user:string,chain:string,memo:TradeMemo1040){
   const started=Date.now(),now=Math.floor(started/1000),cutoff=now-30*86400;
-  const latest=asInt(await rpc(chain,'eth_blockNumber',[]));
   const {data:state,error}=await sb.from('tln_vow_trade_scan_state')
     .select('last_scanned_block,schema_version').eq('user_id',user)
     .eq('chain_key',chain).eq('group_key','alchemy:transfers-v1').maybeSingle();
   if(error)throw error;
+  if(memo.heads.has(chain)&&Number(state?.last_scanned_block||0)>memo.heads.get(chain)!)memo.heads.delete(chain);
+  const latest=await tradeHead1040(chain,memo);
   const first=state?.schema_version===5?null:await locateStart(chain,latest,cutoff);
   let next=Math.max(0,state?.schema_version===5?Number(state.last_scanned_block)-20:first!);
   const span=chain==='bsc'?1200:180;
@@ -205,7 +243,7 @@ async function syncChain(user:string,chain:string){
   while(next<=latest&&windows<maxWindows){
     if(windows>0&&Date.now()-started>=budgetMs)break;
     const end=Math.min(latest,next+span-1);
-    const result=await transferWindow(chain,next,end,cutoff,user);
+    const result=await transferWindow(chain,next,end,cutoff,user,memo);
     const {error:upsertError}=await sb.from('tln_vow_trade_scan_state').upsert({
       user_id:user,chain_key:chain,group_key:'alchemy:transfers-v1',schema_version:5,
       last_scanned_block:end,latest_observed_block:latest,latest_observed_at:new Date().toISOString(),
@@ -238,9 +276,10 @@ Deno.serve(async(req)=>{
     // Registered users who previously ran the analysis; no browser session required.
     const users=[...new Set((rows||[]).map((r:any)=>r.user_id))];
     const out:any[]=[];
+    const memo=tradeMemo1040();
     for(const user of users){
       for(const chain of ['bsc','eth']){
-        try{out.push({user,...await syncChain(user,chain)});}catch(e){if(String(e)==='Error: Alchemy guard: blocked'||String(e)==='Error: Alchemy guard: local cooldown')out.push({user,chain,status:'skipped_alchemy_hold'});else out.push({user,chain,error:String(e)});}
+        try{out.push({user,...await syncChain(user,chain,memo)});}catch(e){if(String(e)==='Error: Alchemy guard: blocked'||String(e)==='Error: Alchemy guard: local cooldown')out.push({user,chain,status:'skipped_alchemy_hold'});else out.push({user,chain,error:String(e)});}
       }
       // 9.03: Both chain cursors have been processed. Refresh compact, rolling
       // 24h/7d/30d summaries and Top-20s from verified stored swaps only.
@@ -250,6 +289,6 @@ Deno.serve(async(req)=>{
     }
     const {error:cleanError}=await sb.from('tln_vow_trade_cache').delete().lt('block_time',new Date(Date.now()-30*86400000).toISOString());
     if(cleanError)throw cleanError;
-    return Response.json({ok:out.every(x=>!x.error),users:users.length,results:out},{status:out.some(x=>x.error)?500:200});
+    return Response.json({ok:out.every(x=>!x.error),users:users.length,results:out,rpcReuse:{headHits:memo.headHits,headRequests:memo.headRequests,receiptHits:memo.receiptHits,receiptRequests:memo.receiptRequests}},{status:out.some(x=>x.error)?500:200});
   }catch(e){return Response.json({ok:false,error:String(e)},{status:500});}
 });
