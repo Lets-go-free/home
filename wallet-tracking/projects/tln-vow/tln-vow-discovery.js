@@ -11383,6 +11383,7 @@ async function ensureTeamPersistentCacheLoaded({discoverOnMiss=false}={}){
   return false;
 }
 
+let memberRewardsView=null;
 async function switchProjectUserTab(name){
   const key=String(name||'overview');
   document.querySelectorAll('.project-user-tab').forEach(btn=>btn.classList.toggle('active',btn.dataset.projectPanel===key));
@@ -11417,6 +11418,7 @@ async function switchProjectUserTab(name){
       log(`Team-Cache/Neuaufbau konnte nicht geladen werden: ${e?.message||e}`,'warn');
     }
   }
+  if(key==='vow-id')void memberRewardsView?.load();
   if(key==='loans'){
     try{
       await ensureInitialized();
@@ -11431,6 +11433,12 @@ async function switchProjectUserTab(name){
 function setupProjectUserTabs(){
   document.querySelectorAll('.project-user-tab').forEach(btn=>btn.addEventListener('click',()=>switchProjectUserTab(btn.dataset.projectPanel)));
   initCentralLoanEngine().init();
+  if(!memberRewardsView && window.TLNVOWMemberRewards && $('projectPanel-vow-id')){
+    memberRewardsView=window.TLNVOWMemberRewards.mount({
+      sb, esc, short, loadWallets:loadPrivateWalletsForDiscovery,
+      getUserId:()=>currentUserId, getFilter:()=>PROJECT_WALLET_FILTER
+    });
+  }
   const move=(id,mountId)=>{const el=$(id),mount=$(mountId);if(el&&mount&&!mount.contains(el))mount.appendChild(el)};
   move('runningStakingsCard','projectStakingsMount');
   move('valuationLifecycleCard','projectStakingsMount');
@@ -11442,7 +11450,7 @@ function setupProjectUserTabs(){
   // gehört in die Übersicht, nicht in den roten DEV/Test-Bereich.
   move('tlnWalletLookupCard','projectLookupMount');
   const filter=$('projectWalletFilter');
-  if(filter){filter.onchange=async()=>{PROJECT_WALLET_FILTER=filter.value||'all';await applyProjectWalletFilter();initCentralLoanEngine().render();};}
+  if(filter){filter.onchange=async()=>{PROJECT_WALLET_FILTER=filter.value||'all';await applyProjectWalletFilter();initCentralLoanEngine().render();memberRewardsView?.render();};}
   renderProjectUserView();
 }
 function projectRewardTotal(lots){

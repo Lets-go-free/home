@@ -1227,6 +1227,7 @@
       <button type="button" class="project-user-tab active" data-project-panel="overview">Übersicht</button>
       <button type="button" class="project-user-tab" data-project-panel="stakings">Staking/Rewards</button>
       <button type="button" class="project-user-tab" data-project-panel="loans">Loans</button>
+      <button type="button" class="project-user-tab" data-project-panel="vow-id">VOW.ID</button>
       <button type="button" class="project-user-tab" data-project-panel="referral">Referral Rewards</button>
       <button type="button" class="project-user-tab" data-project-panel="bonus">Bonus-Rewards</button>
       <button type="button" class="project-user-tab" data-project-panel="team">Team</button>
@@ -1235,6 +1236,32 @@
     </div>
     <div id="projectPanel-overview" class="project-user-panel active"><div id="projectOverviewContent"><div class="muted">Noch keine Discovery-Daten geladen.</div></div><div id="projectLookupMount" class="project-mount"></div></div>
     <div id="projectPanel-stakings" class="project-user-panel"><div id="projectStakingsAggregate" class="project-aggregate"></div><div id="projectStakingsMount" class="project-mount"></div></div>
+
+    <div id="projectPanel-vow-id" class="project-user-panel">
+      <header class="card">
+        <h2>Member Rewards (VOW.ID)</h2>
+        <div id="vowIdSummary"></div>
+      </header>
+      <form class="card">
+        <h3>Claim erfassen</h3>
+        <p class="muted">Claims und historische Kurse werden manuell erfasst. Der Netto-Reward ist der USD-Wert der erhaltenen v$ abzüglich des USD-Werts der eingesetzten VOW zum Claim-Zeitpunkt.</p>
+        <fieldset disabled style="border:0;padding:0;min-width:0">
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
+            <label>Wallet<br><select name="wallet_id" required></select></label>
+            <label>MR-Datum<br><input type="date" name="mr_date"></label>
+            <label>Claim-Zeit (Gerätezeit)<br><input type="datetime-local" name="claimed_at" step="1" required></label>
+            <label>Erhaltene v$<br><input type="number" name="vusd" min="0.000000000000000001" max="999999999999" step="any" required></label>
+            <label>Eingesetzte VOW<br><input type="number" name="vow" min="0" max="999999999999" step="any" required></label>
+            <label>Historischer VOW-Kurs (USD)<br><input type="number" name="vowusd" min="0.000000000000000001" max="999999999999" step="any"></label>
+            <label>Historischer v$-Kurs (USD)<br><input type="number" name="vusdusd" min="0.000000000000000001" max="999999999999" step="any"></label>
+            <label>BSC-Transaktionshash (optional)<br><input type="text" name="tx_hash" pattern="0[xX][0-9a-fA-F]{64}" maxlength="66"></label>
+          </div>
+          <p><button type="submit">Claim speichern</button> <button type="button" class="secondary" data-cancel>Zurücksetzen</button></p>
+        </fieldset>
+        <div role="status" class="muted"></div>
+      </form>
+      <div id="vowIdWallets"></div>
+    </div>
 
     <div id="projectPanel-loans" class="project-user-panel">
       <div class="card">
@@ -1481,7 +1508,7 @@
   </div>
 
   <footer>
-          <span id="footerVersionLine">Version: 30.11.2026 20:56:26 CET · Phase 10.41 · Build 20261130-205626</span><br>
+          <span id="footerVersionLine">Version: 30.11.2026 21:06:28 CET · Phase 10.42 · Build 20261130-210628</span><br>
     Datenquellen: PublicNode-RPCs (kostenlose EVM-Wallet-Bestände), explorer.apertum.io, api.trongrid.io, blockstream.info, xrpscan.com, Alchemy Solana Account Archive, CoinGecko via Supabase Edge Proxy + api.geckoterminal.com (Fallback-Kurse) sowie integrierte TLN/VOW-On-Chain-Poolpreise (Vorrang per Contract-Adresse). Alchemy wird aktuell nur noch für verbleibende Spezialfunktionen (Token-Discovery, Freigaben, NFTs) verwendet. Gebühren: ETH/Avalanche über Routescan, BSC über NodeReal/BSCTrace, Polygon/Arbitrum/Base über Blockscout. Keine Gewähr für Vollständigkeit oder Richtigkeit der Drittanbieter-Daten.
   </footer>
 </div>
@@ -1507,13 +1534,14 @@
 <script src="./projects/dao1/help.js?v=20261112-100513"></script>
 <script src="./admin/exports.js?v=20261009-014029"></script>
 <script src="./js/current-price-comparison.js?v=20261009-014029"></script>
-<script>window.APP_VERSION="10.41";window.BUILD_ID="20261130-205626";</script>
+<script>window.APP_VERSION="10.42";window.BUILD_ID="20261130-210628";</script>
 <script src="./js/app.js?v=20261130-203935"></script>
 <script src="./admin/dao-native-verification-846.js?v=20261114-161405"></script>
 <script src="./admin/dao-historical-flow-preview-886.js?v=20261117-886"></script>
 <script src="./admin/dao-historical-flow-commit-889.js?v=20261117-890"></script>
 <script src="./js/tln-reward-verification-core.js?v=20261119-922"></script>
-<script src="./projects/tln-vow/tln-vow-discovery.js?v=20261130-205626"></script>
+<script src="./projects/tln-vow/tln-vow-member-rewards.js?v=20261130-210628"></script>
+<script src="./projects/tln-vow/tln-vow-discovery.js?v=20261130-210628"></script>
 
 
 
@@ -1531,7 +1559,7 @@
 
 
 
-<div id="buildVersion" style="position:fixed;right:10px;bottom:8px;z-index:9999;font-size:11px;opacity:.72;background:var(--card,#fff);padding:4px 7px;border:1px solid rgba(128,128,128,.25)">Version: 30.11.2026 20:56:26 CET · Phase 10.41 · Build 20261130-205626</div>
+<div id="buildVersion" style="position:fixed;right:10px;bottom:8px;z-index:9999;font-size:11px;opacity:.72;background:var(--card,#fff);padding:4px 7px;border:1px solid rgba(128,128,128,.25)">Version: 30.11.2026 21:06:28 CET · Phase 10.42 · Build 20261130-210628</div>
 <script src="./js/bitget-browser-probe.js?v=20261130-203935"></script>
 <script src="./js/bitget-proxy-probe.js?v=20261130-203935"></script>
 <script src="./js/bitget-local-vault.js?v=20261130-203935"></script>
