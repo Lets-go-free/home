@@ -1,3 +1,19 @@
+
+Dokumentationsbuild: 20261130-203935 (30.11.2026 20:39:35 CET), Release 10.40. GitHub-Installation dieses Pakets noch offen. Letzter bestätigter Funktionsbuild: 20261130-172502. Keine funktionale Änderung; index.html nur Build-/Versionsanzeige und Cache-Parameter. Kein SQL, kein Edge-Deployment.
+
+WalletTracking 10.40 – tln-vow-trade-sync (aktuell 30.11.2026)
+
+Installation laut Benutzer bestätigt. Keine erneute Einrichtung erforderlich.
+Aktuelle Datei: supabase/functions/tln-vow-trade-sync/index.ts.
+Bestehende Auth-Konfiguration/Secrets unverändert lassen (keine Werte ausgeben).
+Job 4: tln-vow-trade-sync-5m, Schedule 1-59/5 * * * *, zuletzt aktiv bestätigt.
+Alchemy-Schutz: manual_hold und quota_hold zuletzt true. Keine Freigabe oder Cron-Neuanlage auf Verdacht.
+10.40: Blockstand-/Receipt-Wiederverwendung je Aufruf, rpcReuse-Zähler; Live-Test offen.
+Bestehende 20-Block-Überlappung, Pagination, Anbieter und benutzerspezifische Speicherung unverändert.
+Installationsanleitung: ../INSTALL.md; aktueller Betriebsstatus: ../docs/PROJECT_STATUS_OPEN_ITEMS.md.
+Die ursprüngliche Einrichtung 7.64 mit 30-Minuten-Cron ist historisch und darf nicht als aktuelle Anweisung verwendet werden.
+
+--- Historische Anleitung (7.64, nicht ausführen) ---
 WalletTracking 7.64 – tln-vow-trade-sync
 
 1. Supabase Dashboard > Edge Functions > Secrets:

@@ -1,0 +1,27 @@
+# WalletTracking – Installation und Betriebsfreigabe
+
+Dokumentationsbuild: 20261130-203935 (30.11.2026 20:39:35 CET), Release 10.40. GitHub-Installation dieses Pakets noch offen. Letzter bestätigter Funktionsbuild: 20261130-172502. Keine funktionale Änderung; index.html nur Build-/Versionsanzeige und Cache-Parameter. Kein SQL, kein Edge-Deployment.
+
+
+Aktuell: Release 10.40 / App-Build 20261130-172502. Installiert gemäss Benutzerbestätigung. Repository `home`, Pfad `wallet-tracking/`, https://www.letsgofree.me/wallet-tracking/.
+
+## Dokumentationsupdate
+Dieses Paket enthält Dokumentation und die Build-Metadaten in index.html. Dateien im gleichnamigen Repository-Pfad ersetzen bzw. neu hinzufügen und committen. Kein SQL ausführen, keine Edge Function deployen, keine Cronjobs oder Sperren ändern. Die funktionale App-Version bleibt 10.40; der neue Build entspricht dem ZIP-Namen.
+
+## Letztes reguläres Update 10.40
+- GitHub: ZIP `wt-update-10.40-20261130-172502.zip` installiert laut Benutzer.
+- Supabase: keine neue SQL-Migration.
+- Edge: `supabase/functions/tln-vow-trade-sync/index.ts` ersetzt/deployed laut Benutzer.
+- Reward-Edge zuletzt 10.39: `supabase/functions/tln-vow-reward-refresh/index.ts`.
+- Frühere Schutz-Edges: `alchemy-usage-refresh/index.ts` (10.30), `wallet-daily-refresh/index.ts` und `token-metadata/index.ts` (10.28), jeweils unter `supabase/functions/`.
+- Letzte Migration 10.33: `supabase/migrations/20261130064809_tln_relevance_least_privilege_1033.sql`. Gemäss Installationsbestätigung ausgeführt. Nicht erneut auf Verdacht ausführen.
+
+## Installationsablauf für spätere reguläre Releases
+1. Tatsächlichen aktuellen Quellcode sichern und Änderungsumfang prüfen.
+2. Nur enthaltene neue/geänderte Dateien mit gleicher Verzeichnisstruktur ins Repository übernehmen. App-Version und Build in index.html und veröffentlichter Seite prüfen.
+3. Nur ausdrücklich benötigte neue SQL-Migrationen ausführen, Ergebnis prüfen; keine bereits ausgeführten Migrationen blind wiederholen.
+4. Nur ausdrücklich genannte Edge-Dateien ersetzen und die zugehörigen Functions deployen. Auth-Konfiguration und Secrets unverändert lassen, sofern nicht ausdrücklich erforderlich. Keine Secret-Werte dokumentieren.
+5. Installation und Live-Abnahme getrennt dokumentieren. Aktuellen Status, Cronjobs und Schutzmechanismen vor Live-Tests prüfen.
+
+## Betriebsfreigabe
+Beide Alchemy-Sperren zuletzt aktiv; keine automatische manuelle Freigabe. Siehe `docs/PROJECT_STATUS_OPEN_ITEMS.md` für Testreihenfolge und SQL. 10.40 ist installiert, nicht vollständig live abgenommen. Die aktuell veröffentlichte Website und Deployment-Zustände wurden für dieses reine Dokumentationsupdate nicht unabhängig erneut überprüft.

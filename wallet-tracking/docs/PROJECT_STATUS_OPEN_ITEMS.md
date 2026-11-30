@@ -1,3 +1,93 @@
+# Aktueller Betriebsstand und offene Punkte – Release 10.40
+
+Dokumentationsbuild: 20261130-203935 (30.11.2026 20:39:35 CET), Release 10.40. GitHub-Installation dieses Pakets noch offen. Letzter bestätigter Funktionsbuild: 20261130-172502. Keine funktionale Änderung; index.html nur Build-/Versionsanzeige und Cache-Parameter. Kein SQL, kein Edge-Deployment.
+
+
+Stand: 30.11.2026, nach Installationsbestätigung 10.40. App-Build 20261130-172502. **Entwicklungsstopp bis zur kontrollierten Live-Abnahme.** Dieser aktuelle Abschnitt hat Vorrang vor älteren historischen Angaben weiter unten. Installation durch Benutzer bestätigt; GitHub/Supabase nicht unabhängig erneut überprüft.
+
+## Betrieb und Schutz
+Letzte bestätigte Alchemy-Messung: 30.11.2026 17:00 CH, 30’019’674 von 30’000’000 CU, 0 verbleibend, manual_hold=true, quota_hold=true, blocked_until=null, last_event=operator-hold. Erwarteter Periodenwechsel 01.12.2026 01:00 CH. Kein zusätzlicher gemeldeter Verbrauch seit Ausschöpfung. Automatische Entsperrung der quota_hold im neuen Zeitraum noch nicht live nachgewiesen. Manuelle Sperre ausdrücklich freigeben, nie automatisch.
+
+Letzter bestätigter Cron-Status (30.11.2026 11:45 CH):
+
+| ID | Job | Aktiv | Schedule |
+|---|---|---|---|
+| 4 | tln-vow-trade-sync-5m | ja | `1-59/5 * * * *` |
+| 6 | wallet-daily-refresh-5m | ja | `2-59/5 * * * *` |
+| 7 | tln-vow-evidence-stage-5m | nein | `3-59/5 * * * *` |
+| 8 | tln-vow-evidence-receipts-5m | nein | `4-59/5 * * * *` |
+| 9 | tln-vow-direct-claims-daily | nein | `10 3 * * *` |
+| 10 | tln-vow-bonus-claims-daily | nein | `15 3 * * *` |
+| 11 | tln-vow-referral-claims-daily | nein | `20 3 * * *` |
+| 12 | tln-vow-all-rewards-preview-daily | nein | `10 3 * * *` |
+| 13 | dao-reward-test-1m | nein | `* * * * *` |
+| 14 | tln-vow-raw-catchup-1m | nein | `* * * * *` |
+| 15 | tln-vow-raw-audit-1m | ja | `* * * * *` |
+| 16 | alchemy-usage-refresh-15m | ja | `0,15,30,45 * * * *` |
+
+## Abnahme und priorisierte Pendenzen
+| Release | Status / noch offen |
+|---|---|
+| 10.27 | 100000er Scan umgesetzt; langfristige adaptive Live-Abnahme offen |
+| 10.28–10.31 | Schutz und Usage-Überwachung installiert; Periodenwechsel, Browser-/Altpfade und Parallelität weiter absichern |
+| 10.32–10.33 | Relevanz-Cache installiert; Speicherung, Ablauf/Invalidierung und minimale Rechte live prüfen |
+| 10.34 | Gespeicherte Evidence-Analyse abgeschlossen; keine Freigabe produktiver Wiederverwendung |
+| 10.35 | TX/Receipt-Paar-Cache je Durchlauf installiert; Live-Nachweis und Zähler offen |
+| 10.36 | Projektion Dry-Run bestanden, Request 19208; keine produktive Wiederverwendung |
+| 10.37 | Live-Parität vorbereitet; acht begrenzte Tests offen |
+| 10.38 | Strukturprüfung bestanden, Request 19222; dauerhafte Chainfacts-Nutzung nicht freigegeben |
+| 10.39 | Frequenzvorschau bestanden, Request 19224; produktive Scan-Auswahl unverändert |
+| 10.40 | Installation bestätigt; Handelsjob-Live-Test und rpcReuse-Zähler offen |
+
+### Reihenfolge der nächsten Arbeiten
+1. Neues Guthaben, frischen Usage-Datenstand und automatisches Ende der Guthabensperre bestätigen. Aktive Cronjobs und laufende Requests kontrollieren; für isolierte Tests RPC-verbrauchende Jobs 4/6 gegebenenfalls gezielt pausieren. Keine Sperre auf Verdacht aufheben.
+2. Manuelle Freigabe nur nach ausdrücklicher Zustimmung; begrenzte Live-Parität (10.37), bei Abweichung sofort stoppen. Request-Parameter aus tatsächlichem Quellcode ermitteln.
+3. Relevanz-Cache 10.32 und Receipt-Paar-Cache 10.35 testen; bestehende Least-Privilege-Rechte kontrollieren.
+4. Historische Wallet-Bindung, Cache-Herkunft, Vollständigkeit und kanonische Blockbindung absichern. Separate Staking-/Bridge-Nachweise erhalten. Erst dann produktive Rohdaten-/Chainfacts-Wiederverwendung implementieren bzw. freigeben.
+5. Scan-Frequenz erst anhand aktueller Chain-Referenz, erfolgreich abgeschlossener Scans und nachgewiesener Abdeckung ändern. Historischen Catch-up, neue Wallets und faire Auswahl sicherstellen.
+6. Jobs einzeln reaktivieren, Handelsjob 10.40 prüfen, tatsächliche CU und Methoden/Job-Verbrauch messen. Erst danach Schnittstellen neu beurteilen.
+
+Weitere offene Punkte: 31 zusätzliche VOW-Transfer-Vorkommen auf walletübergreifende Speicherung prüfen; Atomic Merge/CAS für Rohschreiben nicht ungeprüft freigeben; Audit-Retention, Langzeitstabilität, vollständige Deno-Typprüfung der letzten Releases. DAO1/APTMDAO: offene Ownership-/Bot-Zuordnungen, wUSDT-/Referral-Nachweise, historische Preisanker und automatische Reward-Jobs. Bitget: lokale verschlüsselte Read-only-Anbindung, macOS-Agent und vollständiger Handelsimport. VOW.ID: Member Rewards, historische VOW-Sicherheitsabgabe und Netto-Reward. Ältere fachliche Pendenzen bleiben erhalten.
+
+## Verifizierte Datenbasis (gespeicherte Daten, keine unabhängige Chain-Vollständigkeit)
+- 10 BSC-Rohcaches, 3473 Transfer-Vorkommen; 1120 anhand historischer Registry-Vereinigung relevant, 1089 eindeutige Transfer-Identitäten, 802 TX-Hashes. VOW 419/388, TLN 353/353, v$ 151/151, TLN+ 118/118, TLNGOLD 76/76, TLNX 3/3.
+- 2323 Evidence-Bereiche, 7 Wallets, alle Transfer-Arrays leer und Pagination vollständig gemeldet. 2296 gemäss Cache-Grenzen abgedeckt, 27 nicht abgedeckt. 21 Rohtransfers in 8 Bereichen sämtlich ausserhalb der jeweiligen historischen Registry; 2296 gefilterte Leerbereiche stimmen überein. Keine nicht leere Live-Parität belegt. 981 relevante Vorkommen in Wallets ohne gespeichertes Stage, 139 ausserhalb gespeicherter Wallet-Blockbereiche.
+- Für die zehn untersuchten Wallets keine BSC-Receipt-/Claim-Zeilen in den geprüften Reward-Tabellen; keine Aussage über tatsächliche Rewards.
+- TX-Chainfacts: 11 Bestände, 765 Einträge, 764 Hashes, 667 strukturelle Receipt-Kandidaten, 98 transaction_only, 51 Referral-Receipt-Objekte. Von 802 relevanten TX 470 mit Chainfacts, 400 mit normalem Receipt; 544/544 Transfer-Logs in 400 TX stimmen in Identität, Adressen, uint256-Betrag, Block und Status überein. 34 Referral-Log-Treffer. Bis zu 870 theoretisch vermeidbare logische TX/Receipt-Abfragen, keine gemessenen CU-Einsparungen. Herkunft und vollständige Logs nicht bewiesen.
+- Frequenzvorschau: Referenz 136131463 (höchster gespeicherter Cursor, kein Live-Head). Wallet 1 Rückstand 124369108, Wallet 6 102078149; acht weitere unter 100000, alle acht refresh_due. Wallet-Nr. ist Sortierung user_id/wallet_id, keine stabile ID. Vorschauparameter 24h und 100000 Blöcke; keine produktive Deferral-Freigabe.
+
+## Live-Testbereiche 10.37
+Modus `stored-raw-evidence-live-parity-preview`; exakt einen Wallet-Bereich je Test, höchstens 5000 Blöcke und zwei Transfer-RPC-Versuche (je eine Seite incoming/outgoing), 20 s Scanbudget; unvollständige Pagination ablehnen. Keine Evidence-, Reward- oder Cursor-Schreibvorgänge; Schutztelemetrie kann sich ändern. Tatsächliche Request-Parameter aus Code prüfen. Erwartung aus Request 19208:
+
+| Von | Bis | Events |
+|---:|---:|---:|
+|43914121|43919120|9|
+|39168171|39173170|2|
+|59204472|59209471|5|
+|31162275|31167274|2|
+|30821285|30826284|2|
+|45961614|45966613|2|
+|46859059|46864058|2|
+|44865255|44870254|1|
+
+25 Events, 40000 walletbezogene Blöcke; maximal 16 vorgesehene Transfer-RPC-Versuche. Stichprobe ist kein globaler Vollständigkeitsnachweis.
+
+## Erster SQL-Schritt (rein lesend)
+```sql
+SELECT now() AT TIME ZONE 'Europe/Zurich' AS aktuelle_zeit_ch,
+       usage_through AT TIME ZONE 'Europe/Zurich' AS datenstand_ch,
+       period_start AT TIME ZONE 'Europe/Zurich' AS periodenbeginn_ch,
+       period_end AT TIME ZONE 'Europe/Zurich' AS periodenende_ch,
+       cu_limit, cu_used, cu_remaining,
+       round(percent_used::numeric,2) AS verbrauch_prozent,
+       manual_hold, quota_hold, blocked_until, last_event
+FROM wallettracking_internal.alchemy_guard_1028;
+```
+
+---
+
+## Historischer Dokumentationsbestand (unverändert; aktuelle Angaben oben haben Vorrang)
+
 **10.40 · 30.11.2026 17:25:02 CET · Build 20261130-172502:** 10.39 live request 19224 HTTP 200: 10 caches, 2 backlog, 8 near-reference refresh due, zero RPC/writes; no production deferral. Trade sync (last changed 10.31) now memoizes chain heads and suitable fresh successful receipts within one invocation, bounded to 64 receipts, 200 logs and 65536 JSON characters per receipt, chain/hash/expected block keyed eligibility; cached head checks existing guard, refreshes if stored cursor ahead. Per-user writes, 20-block overlap, transfer pagination, providers and cron unchanged. rpcReuse counters headHits/headRequests/receiptHits/receiptRequests count logical requests, not transport retries or CU. No persistent receipt or transfer window reuse; no cross-invocation savings promised. Mock tests and TypeScript syntax passed; full Deno typecheck and live tests pending. Both holds remain active per last observation; no live RPC or SQL changes. All earlier pendencies remain open.
 
 **10.39 · 30.11.2026 17:11:48 CET · Build 20261130-171148:** 10.38 live request 19222: 765 entries, 764 unique hashes, 667 structural receipt candidates, 98 transaction only, zero invalid rows, zero RPC, no persistence. New authenticated read-only `stored-raw-cadence-preview` inventories up to 100 existing BSC raw caches relative to maximum stored cursor, 100000-block backlog threshold and proposed 24h refresh age. No live head, no completeness or address-binding proof, no production deferral; actual cadence unchanged. Missing wallets not inventoried. Existing jobs, providers, holds, cursor and rewards unchanged. Local mock and syntax tests; live preview and actual cadence optimization pending. All earlier pendencies remain open.

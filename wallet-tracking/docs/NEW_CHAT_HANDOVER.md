@@ -1,3 +1,22 @@
+# WalletTracking – Kurzübergabe 30.11.2026
+
+Dokumentationsbuild: 20261130-203935 (30.11.2026 20:39:35 CET), Release 10.40. GitHub-Installation dieses Pakets noch offen. Letzter bestätigter Funktionsbuild: 20261130-172502. Keine funktionale Änderung; index.html nur Build-/Versionsanzeige und Cache-Parameter. Kein SQL, kein Edge-Deployment.
+
+
+Release 10.40, App-Build 20261130-172502. GitHub und Edge Function installiert (Benutzerbestätigung). Entwicklungsstopp bis zu kontrollierten Live-Tests.
+
+**Zuerst lesen:** `docs/PROJECT_STATUS_OPEN_ITEMS.md` (aktueller Abschnitt mit Pendenzen, Testreihenfolge, SQL und Testbereichen), `INSTALL.md` (Installationsstand) und bei Bedarf `docs/releases/CHANGELOG.md`. Die älteren Einträge sind historische Referenz, keine aktuelle Arbeitsanweisung.
+
+Alchemy: letzte bestätigte Messung 30.11.2026 17:00 CH, 30’019’674/30’000’000 CU, beide Sperren aktiv. Periodenwechsel erwartet 01.12.2026 01:00 CH. Zuerst neues Guthaben und quota_hold=false bestätigen; manual_hold erst nach ausdrücklicher Freigabe aufheben. Jobs 4/6 vor isolierten Tests kontrollieren; 7/8/14 pausiert lassen. Jobs einzeln reaktivieren.
+
+Nächster Schritt: rein lesendes Schutzstatus-SQL aus der Pendenzenliste. Danach kontrollierte Live-Parität 10.37 (8 Bereiche, 25 erwartete Events), Relevanz-/Receipt-Cache sowie Handelsjob abnehmen. Rohdaten-/Chainfacts-Wiederverwendung und reduzierte Scan-Frequenz sind noch nicht produktiv freigegeben. CU-Einsparungen noch nicht gemessen.
+
+Vorgaben: bestehende Anbieter und Architektur beibehalten, zuerst Abfragen optimieren; keine ungeprüften Reward-Buchungen oder Cursor-Fortschreibung. Tatsächlichen Quellcode vor Änderungen prüfen, vollständige SQL-Scripts, möglichst eine Ausführung je Test (pg_net asynchron), Secrets nie ausgeben. Bei Releases sichtbare Version/Build und ZIP-Namen synchron halten, nur geänderte Dateien unter `wallet-tracking/`, sämtliche ersetzten Edge-Dateien nennen. DAO1/APTMDAO, Bitget und VOW.ID-Pendenzen stehen in der Dokumentation.
+
+---
+
+## Historischer Dokumentationsbestand (unverändert; aktuelle Angaben oben haben Vorrang)
+
 **10.40 · 30.11.2026 17:25:02 CET · Build 20261130-172502:** 10.39 live request 19224 HTTP 200: 10 caches, 2 backlog, 8 near-reference refresh due, zero RPC/writes; no production deferral. Trade sync (last changed 10.31) now memoizes chain heads and suitable fresh successful receipts within one invocation, bounded to 64 receipts, 200 logs and 65536 JSON characters per receipt, chain/hash/expected block keyed eligibility; cached head checks existing guard, refreshes if stored cursor ahead. Per-user writes, 20-block overlap, transfer pagination, providers and cron unchanged. rpcReuse counters headHits/headRequests/receiptHits/receiptRequests count logical requests, not transport retries or CU. No persistent receipt or transfer window reuse; no cross-invocation savings promised. Mock tests and TypeScript syntax passed; full Deno typecheck and live tests pending. Both holds remain active per last observation; no live RPC or SQL changes. All earlier pendencies remain open.
 
 **10.39 · 30.11.2026 17:11:48 CET · Build 20261130-171148:** 10.38 live request 19222: 765 entries, 764 unique hashes, 667 structural receipt candidates, 98 transaction only, zero invalid rows, zero RPC, no persistence. New authenticated read-only `stored-raw-cadence-preview` inventories up to 100 existing BSC raw caches relative to maximum stored cursor, 100000-block backlog threshold and proposed 24h refresh age. No live head, no completeness or address-binding proof, no production deferral; actual cadence unchanged. Missing wallets not inventoried. Existing jobs, providers, holds, cursor and rewards unchanged. Local mock and syntax tests; live preview and actual cadence optimization pending. All earlier pendencies remain open.
