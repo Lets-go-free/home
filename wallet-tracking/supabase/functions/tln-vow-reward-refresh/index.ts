@@ -3034,6 +3034,70 @@ async function storedEvidenceNonemptyParityPreview1034(sb:any,page:number){
   return {...base,ok:true,executed:true,scannedCandidates:rows.length,transferCandidates,stakingOnlyChunks,coveredCandidates,skippedByBudget,distinctWallets:cache.size,sampledChunks:results.length,sampleLimit:30,moreStageChunks:data.length>base.pageSize,excluded,statuses,totals,results,notice:'Bounded stored-data comparison; totals count occurrences per chunk, not globally unique transfers. Staking-only chunks excluded. Cache address binding, historical completeness and future ranges not verified.'}
 }
 
+// 10.36: candidate projection only. A valid shape is not proof of cache provenance or completeness.
+function projectRawEvidence1036(raw:any, owner:any, address:string, contracts:string[], from:number,to:number){
+  const reject=(status:string)=>({status,events:[] as any[],selfTransfers:0})
+  const integer=(v:any)=>Number.isSafeInteger(v)&&v>=0
+  const addr=(v:any)=>typeof v==='string'&&/^0x[0-9a-f]{40}$/i.test(v)?v.toLowerCase():null
+  if(!raw||!owner||!addr(address)||raw.user_id!==owner.user_id||raw.wallet_id!==owner.id||raw.scanner_version!=='erc20-raw-v1'||
+    !integer(raw.complete_from_block)||!integer(raw.last_scanned_block)||raw.last_scanned_block<raw.complete_from_block||!Array.isArray(raw.payload))return reject('invalid_scope')
+  if(raw.wallet_address!=null&&addr(raw.wallet_address)!==address)return reject('address_mismatch')
+  if(!integer(from)||!integer(to)||to<from||to-from+1>5000||from<raw.complete_from_block||to>raw.last_scanned_block)return reject('range_not_covered')
+  if(raw.payload.length>50000)return reject('budget_exceeded')
+  const registry=new Set(contracts)
+  if(!registry.size||registry.size>100||registry.size!==contracts.length||contracts.some(c=>addr(c)!==c))return reject('invalid_registry')
+  const seen=new Set<string>(),events:any[]=[];let selfTransfers=0
+  for(const r of raw.payload){
+    const b=typeof r?.blockNum==='string'&&/^0x[0-9a-f]{1,13}$/i.test(r.blockNum)?Number(BigInt(r.blockNum)):NaN
+    const sender=addr(r?.from),recipient=addr(r?.to),token=addr(r?.rawContract?.address),hash=typeof r?.hash==='string'?r.hash.toLowerCase():''
+    const id=r?.uniqueId, direction=r?._direction
+    if(!integer(b)||b<raw.complete_from_block||b>raw.last_scanned_block||!sender||!recipient||!token||!/^0x[0-9a-f]{64}$/.test(hash)||typeof id!=='string'||!id||id.length>300||seen.has(id))return reject('invalid_raw_row')
+    if((direction==='in'&&recipient!==address)||(direction==='out'&&sender!==address)||!['in','out'].includes(direction))return reject('address_mismatch')
+    seen.add(id)
+    if(b<from||b>to||!registry.has(token))continue
+    const value=r.rawContract.value
+    if(typeof value!=='string'||!/^0x[0-9a-f]{1,64}$/i.test(value))return reject('invalid_amount')
+    const sides=sender===address&&recipient===address?['incoming','outgoing']:[direction==='in'?'incoming':'outgoing']
+    if(sides.length===2)selfTransfers++
+    for(const side of sides){
+      if(events.length>=250)return reject('event_budget_exceeded')
+      events.push({id,hash,block:b,token,from:sender,to:recipient,rawValue:value,direction:side})
+    }
+  }
+  return {status:events.length?'projected_nonempty':'projected_empty',events,selfTransfers}
+}
+async function storedRawProjectionPreview1036(sb:any){
+  const mode='stored-raw-evidence-projection-preview'
+  const base={mode,dryRun:true,persisted:false,blockchainRpcCalls:0,reuseAuthorized:false,historicalScanCoverageVerified:false,stakingCallsChecked:false}
+  const [raw,staking,tokens]=await Promise.all([
+    sb.from('tln_vow_staking_scan_cache').select('user_id,wallet_id,wallet_address,scanner_version,complete_from_block,last_scanned_block,payload').eq('project_key','tln_vow').eq('chain_key','bsc').eq('cache_key','erc20-history-v1').eq('scanner_version','erc20-raw-v1').order('user_id').order('wallet_id').limit(21),
+    sb.from('defi_staking_contracts').select('contract_address').eq('project_key','tln_vow').eq('chain_key','bsc').eq('enabled',true).limit(101),
+    sb.from('defi_project_tokens').select('contract_address').eq('project_key','tln_vow').eq('chain_key','bsc').eq('enabled',true).limit(101)])
+  if(raw.error||staking.error||tokens.error||!Array.isArray(raw.data)||!Array.isArray(staking.data)||!Array.isArray(tokens.data)||staking.data.length>100||tokens.data.length>100)return {...base,ok:false,error:'Cache or registry read failed'}
+  const configured=[...staking.data,...tokens.data]
+  if(configured.some((r:any)=>!evmAddress(r.contract_address)))return {...base,ok:false,error:'Invalid registry'}
+  const contracts=[...new Set([...Object.keys(SCAN_CONTRACTS),...REFERRAL_MINT_CONTRACTS,...configured.map((r:any)=>evmAddress(r.contract_address)!)])]
+  if(contracts.length>100||!contracts.length)return {...base,ok:false,error:'Registry scope invalid'}
+  const results:any[]=[];const statuses:Record<string,number>={};let projectedEvents=0
+  const record=(r:any)=>{results.push(r);statuses[r.status]=(statuses[r.status]||0)+1}
+  for(const row of raw.data.slice(0,20)){
+    if(!row.wallet_id||!row.user_id||!Array.isArray(row.payload)||row.payload.length>50000){record({status:'invalid_or_oversized_cache'});continue}
+    const owner=await sb.from('wallets').select('id,user_id,evm_address_ciphertext,encryption_version,key_version').eq('id',row.wallet_id).eq('user_id',row.user_id).maybeSingle()
+    if(owner.error)return {...base,ok:false,error:'Wallet read failed'}
+    if(!owner.data||owner.data.encryption_version!==1||owner.data.key_version!==1){record({status:'wallet_scope_unavailable'});continue}
+    let address:string
+    try{address=await decryptOwnEvmAddress(await walletUserDecryptionKey(row.user_id),row.user_id,row.wallet_id,owner.data.evm_address_ciphertext)}catch{record({status:'wallet_decryption_failed'});continue}
+    // Select one nonempty candidate range per wallet, not the newest empty ranges.
+    const blocks=row.payload.filter((r:any)=>contracts.includes(evmAddress(r?.rawContract?.address)||'')).map((r:any)=>typeof r?.blockNum==='string'&&/^0x[0-9a-f]{1,13}$/i.test(r.blockNum)?Number(BigInt(r.blockNum)):NaN).filter(Number.isSafeInteger)
+    if(!blocks.length){record({status:'no_relevant_candidate'});continue}
+    const from=blocks.reduce((a:number,b:number)=>Math.min(a,b)),to=Math.min(from+4999,row.last_scanned_block)
+    const p=projectRawEvidence1036(row,owner.data,address,contracts,from,to)
+    projectedEvents+=p.events.length
+    record({status:p.status,fromBlock:from,toBlock:to,projectedEvents:p.events.length,selfTransfers:p.selfTransfers})
+  }
+  return {...base,ok:true,executed:true,walletsSampled:results.length,moreWallets:raw.data.length>20,registryContracts:contracts.length,projectedEvents,statuses,results,notice:'Candidate projection only; current registry, one range per wallet. Row address consistency is not historical address binding or independent completeness. No staking calls, no live parity, no production reuse.'}
+}
+
 function reply(body: unknown, code = 200) {
   return new Response(JSON.stringify(body), {status:code,headers:{'content-type':'application/json','cache-control':'no-store'}})
 }
@@ -3050,6 +3114,11 @@ async function handleRewardRequest(req: Request): Promise<Response> {
   try {
     const sb=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}})
     const body=await req.json().catch(()=>({}))
+    if(body?.mode==='stored-raw-evidence-projection-preview'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Read-only mode accepts no options'},400)
+      const preview=await storedRawProjectionPreview1036(sb)
+      return reply(preview,preview.ok?200:503)
+    }
     if(body?.mode==='stored-evidence-raw-nonempty-parity-preview'){
       const page=body.page??0
       if(Object.keys(body).some(k=>k!=='mode'&&k!=='page')||!Number.isSafeInteger(page)||page<0||page>99)return reply({ok:false,error:'Read-only mode accepts page 0..99 only'},400)

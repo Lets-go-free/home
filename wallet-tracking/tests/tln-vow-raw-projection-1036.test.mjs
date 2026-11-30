@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {stripTypeScriptTypes} from 'node:module';
+const s=fs.readFileSync(new URL('../supabase/functions/tln-vow-reward-refresh/index.ts',import.meta.url),'utf8');
+const ctx=vm.createContext({});
+vm.runInContext(stripTypeScriptTypes(s.slice(s.indexOf('function projectRawEvidence1036('),s.indexOf('async function storedRawProjectionPreview1036(')),{mode:'strip'})+';globalThis.project=projectRawEvidence1036;',ctx);
+const a='0x'+'a'.repeat(40),b='0x'+'b'.repeat(40),c='0x'+'c'.repeat(40),hash='0x'+'d'.repeat(64);
+const owner={id:'w',user_id:'u'}, row={uniqueId:hash+':log:1',hash,from:b,to:a,blockNum:'0xa',rawContract:{address:c,value:'0x123'},_direction:'in'};
+const raw={user_id:'u',wallet_id:'w',scanner_version:'erc20-raw-v1',complete_from_block:0,last_scanned_block:100,payload:[row]};
+const run=(r=raw,o=owner,cs=[c],from=0,to=20)=>ctx.project(r,o,a,cs,from,to);
+let p=run();assert.equal(p.status,'projected_nonempty');assert.equal(p.events.length,1);assert.equal(p.events[0].rawValue,'0x123');assert.equal(p.events[0].direction,'incoming');assert.equal(p.events[0].block,10);
+assert.equal(run(raw,owner,[b]).status,'projected_empty');assert.equal(run(raw,owner,[c],0,101).status,'range_not_covered');assert.equal(run(raw,{...owner,id:'other'}).status,'invalid_scope');assert.equal(run({...raw,wallet_address:b}).status,'address_mismatch');
+assert.equal(run({...raw,payload:[{...row,to:b}]}).status,'address_mismatch');assert.equal(run({...raw,payload:[row,row]}).status,'invalid_raw_row');assert.equal(run({...raw,payload:[{...row,rawContract:{address:c,value:null}}]}).status,'invalid_amount');
+p=run({...raw,payload:[{...row,from:a}]});assert.equal(p.events.length,2);assert.equal(p.selfTransfers,1);assert.equal(p.events[1].direction,'outgoing');
+assert.equal(run({...raw,payload:[{...row,blockNum:'0x100'}]}).status,'invalid_raw_row');assert.equal(run({...raw,payload:Array.from({length:251},(_,i)=>({...row,uniqueId:hash+':log:'+i}))}).status,'event_budget_exceeded');
+stripTypeScriptTypes(s,{mode:'strip'});console.log('1036 projection tests and TypeScript syntax PASS');
