@@ -1009,6 +1009,44 @@ async function coverageCurrentBalances(addresses:string[],tokens:string[]):Promi
   }
   return {hits,unknown,checked:unknown.size===0}
 }
+// 10.32: private, versioned balance-relevance memo; never proof of historical absence.
+async function relevanceFingerprint(w:any,tokens:string[]):Promise<string>{
+  const bytes=new TextEncoder().encode(JSON.stringify(['tln-vow-bsc-relevance-v1',w.user_id,w.id,w.encryption_version,w.key_version,w.evm_address_ciphertext,[...tokens].sort()]))
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
+}
+async function cachedCoverageBalances(sb:any,wallets:{wallet:any,address:string,key:string}[],tokens:string[],write:boolean){
+  const hits=new Set<string>(),unknown=new Set<string>()
+  const stats={positiveHits:0,negativeHits:0,rpcWallets:0,saved:0,unknown:0}
+  // Do not accept a cached classification for an empty or unavailable registry.
+  if(!tokens.length){wallets.forEach(w=>unknown.add(w.key));stats.unknown=unknown.size;return {hits,unknown,checked:false,stats}}
+  for(const {wallet,address,key} of wallets){
+    const fingerprint=await relevanceFingerprint(wallet,tokens)
+    const {data:row,error}=await sb.from('tln_vow_wallet_relevance_1032').select('fingerprint,relevant,checked_at').eq('user_id',wallet.user_id).eq('wallet_id',wallet.id).maybeSingle()
+    if(error)throw Error('Wallet relevance cache read failed')
+    const observed=Date.parse(row?.checked_at||'')
+    if(row?.fingerprint===fingerprint&&Number.isFinite(observed)&&observed<=Date.now()){
+      if(row.relevant===true){hits.add(key);stats.positiveHits++;continue}
+      if(row.relevant===false&&Date.now()-observed<86400000){stats.negativeHits++;continue}
+    }
+    stats.rpcWallets++
+    const checkedAt=new Date().toISOString()
+    const fresh=await coverageCurrentBalances([address],tokens)
+    const positive=fresh.hits.has(address)
+    if(!positive&&!fresh.checked){unknown.add(key);continue}
+    if(positive)hits.add(key)
+    if(write){
+      // The DB function locks the wallet row, checks unchanged ciphertext and
+      // never downgrades a positive observation for the same fingerprint.
+      const {data,error}=await sb.rpc('wallettracking_tln_relevance_save_1032',{
+        p_user:wallet.user_id,p_wallet:wallet.id,p_ciphertext:wallet.evm_address_ciphertext,
+        p_fingerprint:fingerprint,p_relevant:positive,p_checked_at:checkedAt})
+      if(error||data!==true)throw Error('Wallet relevance cache save conflict')
+      stats.saved++
+    }
+  }
+  stats.unknown=unknown.size
+  return {hits,unknown,checked:unknown.size===0,stats}
+}
 async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStartAudit=false,scanBatchPlan=false,scanDryRun=false,scanEvidenceRun=false,scanWritePlan=false,scanRawParity=false,scanRawEvidence=false,scanAdaptiveParity=false,scanGuardedStage=false,commitGuardedStage=false,guardedChunkBlocks=100,exactRange?:{from:number,to:number},firstActivity=false,verifyEmptyPrefix=false){
   if(!WALLET_MASTER_V1)return {ok:false,mode:'encrypted-wallet-coverage-preview',
     error:'Encryption service not configured',canEnableWritingCron:false}
@@ -1035,9 +1073,9 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
     return (graph||[]).length>0
   }
   const userKeys=new Map<string,CryptoKey>()
-  const unknownAddresses:string[]=[]
+  const unknownWallets:{wallet:any,address:string,key:string}[]=[]
   const historicalRelevantKeys=new Set<string>()
-  const addressToKey=new Map<string,string>()
+  const keyToAddress=new Map<string,string>()
   const result={encryptedEvmWallets:wallets.length, historicalProjectMatch:0,
     historicalCacheMatch:0,historicalIdentityOrGraphMatch:0,
     noHistoricalMatchCurrentBalanceUnchecked:0,withBscHistoryCache:0,
@@ -1048,12 +1086,12 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
     if(!userKeys.has(w.user_id))userKeys.set(w.user_id,await walletUserDecryptionKey(w.user_id))
     const address=await decryptOwnEvmAddress(userKeys.get(w.user_id)!,w.user_id,w.id,w.evm_address_ciphertext)
     const k=`${w.user_id}|${w.id}`
-    addressToKey.set(address,k)
+    keyToAddress.set(k,address)
     const fromCache=scanKeys.has(k),fromIdentity=await hasHistoricalAddressEvidence(address)
     if(fromCache)result.historicalCacheMatch++
     if(fromIdentity)result.historicalIdentityOrGraphMatch++
     if(fromCache||fromIdentity){result.historicalProjectMatch++;historicalRelevantKeys.add(k)}
-    else unknownAddresses.push(address)
+    else unknownWallets.push({wallet:w,address,key:k})
     if(bscScanned.has(k))result.withBscHistoryCache++
     else if(fromCache||fromIdentity)result.historicalMatchWithoutBscHistoryCache++
   }
@@ -1063,7 +1101,13 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
     'address,enabled,historical_only,tln_vow_category,defi_category',
     q=>q.eq('chain','bsc').eq('defi_project_key','tln_vow'))
   const eligibleTokens=coverageProjectTokens(projectRows)
-  const balances=await coverageCurrentBalances(unknownAddresses,eligibleTokens)
+  // Only the explicitly writing guarded raw path can persist relevance metadata.
+  // All other coverage modes preserve their prior live/read-only semantics.
+  const balances=scanGuardedStage?await cachedCoverageBalances(sb,unknownWallets,eligibleTokens,commitGuardedStage):await (async()=>{
+    const fresh=await coverageCurrentBalances([...new Set(unknownWallets.map(w=>w.address))],eligibleTokens)
+    return {hits:new Set(unknownWallets.filter(w=>fresh.hits.has(w.address)).map(w=>w.key)),
+      unknown:new Set(unknownWallets.filter(w=>fresh.unknown.has(w.address)).map(w=>w.key)),checked:fresh.checked,stats:undefined}
+  })()
   const currentMatches=balances.hits.size
   result.noHistoricalMatchCurrentBalanceUnchecked=balances.unknown.size
   const complete=balances.checked&&eligibleTokens.length>0
@@ -1072,7 +1116,7 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
   let scanCoverage:any={}
   if(scanAudit){
     const relevant=new Set(historicalRelevantKeys)
-    for(const address of balances.hits){const key=addressToKey.get(address);if(key)relevant.add(key)}
+    for(const key of balances.hits)relevant.add(key)
     const rawByKey=new Map<string,any[]>()
     for(const r of scanRows){
       if(r.cache_key!=='erc20-history-v1'||!r.user_id||!r.wallet_id)continue
@@ -1207,7 +1251,7 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
         const from=Number(r.complete_from_block),to=Number(r.last_scanned_block)
         if(r.scanner_version!=='erc20-raw-v1'||!Array.isArray(r.payload)||
           !Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0||to<from||to>head)continue
-        const address=[...addressToKey].find(([,key])=>key===k)?.[0]
+        const address=keyToAddress.get(k)
         if(!address)throw Error('Internal wallet selection mismatch')
         for(const transfer of r.payload){
           if(!transfer||typeof transfer!=='object')continue
@@ -1234,7 +1278,7 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
         candidateTransfers:0,independentTransferMatchVerified:false,
         historicalScanCoverageVerified:false,rewardClassificationVerified:false,
         notice:scanRawEvidence?'No eligible cached ERC20 transfer anchor; no replay or writes.':'No eligible cached project-token transfer anchor. No RPC transfer replay, writes or reward assertions.'}
-      const address=[...addressToKey].find(([,k])=>k===candidate.key)?.[0]
+      const address=keyToAddress.get(candidate.key)
       if(!address)throw Error('Internal wallet selection mismatch')
       const fromBlock=Math.max(0,candidate.block-49)
       const toBlock=Math.min(head,fromBlock+99)
@@ -1283,7 +1327,7 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
       const results=[]
       for(const key of candidates){
         const row=rawByKey.get(key)![0]
-        const address=[...addressToKey].find(([,k])=>k===key)?.[0]
+        const address=keyToAddress.get(key)
         if(!address)return {ok:false,...base,error:'Internal wallet selection mismatch'}
         try{
           const [incoming,outgoing]=await Promise.all([
@@ -1339,7 +1383,7 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
       if(matches.length!==1)return {ok:false,...base,matchingWallets:matches.length,
         error:'Exact replay requires one wallet cache with transfer identities in the full window'}
       const [match]=matches
-      const address=[...addressToKey].find(([,key])=>key===match.key)?.[0]
+      const address=keyToAddress.get(match.key)
       if(!address)throw Error('Internal wallet selection mismatch')
       try{
         const blocks=to-from+1
@@ -1364,7 +1408,7 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
       // still scans only ONE selected wallet. Larger commits require a separate
       // exact confirmation; no job invokes this writing path automatically.
       if(!complete||head===null||invalid>0||!ALCHEMY_API_KEY||eligibleTokens.length===0)
-        return {ok:false,mode,error:'Wallet selection, cache validation or RPC incomplete',
+        return {ok:false,mode,error:'Wallet selection, cache validation or RPC incomplete',relevanceCache:balances.stats,
           persisted:false,canEnableWritingCron:false}
       // Bootstrap missing caches, then prefer full-sized historical chunks.
       // A one-hour age guard restores oldest-first priority for overdue caches.
@@ -1389,8 +1433,8 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
         a.lastUpdatedMs-b.lastUpdatedMs||a.start-b.start||a.key.localeCompare(b.key))
       const selected=candidates[0]
       if(!selected)return {ok:true,mode,dryRun:!commitGuardedStage,executed:false,persisted:false,
-        status:'no_pending_scan_range',canEnableWritingCron:false}
-      const address=[...addressToKey].find(([,key])=>key===selected.key)?.[0]
+        status:'no_pending_scan_range',relevanceCache:balances.stats,canEnableWritingCron:false}
+      const address=keyToAddress.get(selected.key)
       if(!address)throw Error('Internal wallet selection mismatch')
       let end=Math.min(head,selected.start+guardedChunkBlocks-1)
       const adaptive=guardedChunkBlocks>5000
@@ -1437,7 +1481,7 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
           newKeys.add(t.uniqueId)
         }
         const summary={mode,day:dayCH(),executed:true,selectedWallets:1,relevantWallets:relevant.size,
-          rawRowsCaptured:incoming.length,uniqueRawKeys:newKeys.size,selectionVerified:true,
+          rawRowsCaptured:incoming.length,uniqueRawKeys:newKeys.size,selectionVerified:true,selectionBasis:'historical-evidence-and-bounded-relevance-memo',relevanceCache:balances.stats,
           chunk:{fromBlock:selected.start,toBlock:end,overlapBlocks:selected.cached?24:0,blocks:end-selected.start+1},
           incomingComplete:true,outgoingComplete:true,
           paginationPages:inspected.directions.reduce((n:number,d:any)=>n+d.pages,0),
@@ -1448,7 +1492,8 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
           status:'staged-full-raw-payload-preview',notice:'Complete manual-compatible raw rows staged in memory. NO writes; server commit still requires a separate explicit call.'}
         // The same cooperative updated_at compare-and-swap protocol as the
         // existing manual savePersistentErc20Cache(), no extra SQL function.
-        // No writes until both RPC directions and every adaptive leaf complete.
+        // No raw-cache writes until both RPC directions and every adaptive leaf complete.
+        // Relevance observations above are separate metadata, not scan coverage.
         const [userId,walletId]=selected.key.split('|')
         if(!userId||!walletId)throw Error('Invalid selected encrypted wallet')
         let retryCount=0
@@ -1507,7 +1552,7 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
         console.error('TLN raw cache guarded stage failed',diagnostic)
         return {ok:false,mode,dryRun:!commitGuardedStage,persisted:false,executed:false,
           error:'Guarded scan/stage failed; no coverage progress claimed',
-          canEnableWritingCron:false,diagnostic}
+          relevanceCache:balances.stats,canEnableWritingCron:false,diagnostic}
       }
     }
     if(scanDryRun||scanRawParity){
@@ -1532,7 +1577,7 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
       const candidate=candidates[0]
       if(!candidate)return {ok:false,mode:scanRawParity?'encrypted-wallet-scan-raw-parity-preview':'encrypted-wallet-scan-chunk-dry-run',dryRun:true,
         error:'No pending raw scan window',persisted:false,canEnableWritingCron:false}
-      const address=[...addressToKey].find(([,k])=>k===candidate.key)?.[0]
+      const address=keyToAddress.get(candidate.key)
       if(!address)throw Error('Internal wallet selection mismatch')
       const end=Math.min(head,candidate.start+99)
       try{
@@ -1591,7 +1636,7 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
   return {ok:true,mode:scanBatchPlan?'encrypted-wallet-scan-batch-plan-preview':scanStartAudit?'encrypted-wallet-scan-start-audit-preview':scanAudit?'encrypted-wallet-scan-coverage-preview':'encrypted-wallet-coverage-preview',day:dayCH(),dryRun:true,
     ...result,currentBalanceGateExecuted:complete,currentProjectTokenMatch:currentMatches,
     currentBalanceUnknown:balances.unknown.size,
-    currentBalanceConfirmedNoMatch:complete?unknownAddresses.length-currentMatches:0,
+    currentBalanceConfirmedNoMatch:complete?unknownWallets.length-currentMatches:0,
     currentProjectTokensChecked:eligibleTokens.length,
     totalProjectRelevantWallets:result.historicalProjectMatch+currentMatches,
     fullWalletSelectionVerified:complete,historicalScanCoverageVerified:false,...scanCoverage,

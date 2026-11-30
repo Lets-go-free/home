@@ -44,6 +44,11 @@ const query=(name,action,payload)=>{
 let rpcCalls=0, approve=false;
 const db={rpc:async(name,args)=>{rpcCalls++;assert.equal(name,'wallettracking_tln_prefix_commit_1026');assert.equal(args.p_first,120);assert.equal(args.p_cursor,row.last_scanned_block);assert.equal(args.p_cipher,encrypted);if(!approve)return {error:{message:'not approved'}};return {data:{ok:true,persisted:true,auditPersisted:true},error:null}},from:(name)=>({select:()=>query(name,'select'),update:payload=>query(name,'update',payload),insert:payload=>query(name,'insert',payload)})};
 const fetch=async (_url,req)=>{
+ if(String(_url).includes('/rest/v1/rpc/')){
+   if(String(_url).endsWith('gate_1028'))return Response.json({allowed:true});
+   if(String(_url).endsWith('event_1028'))return new Response(null,{status:204});
+   throw Error('Unexpected guard RPC');
+ }
  const body=JSON.parse(req.body);
  if(Array.isArray(body))return {ok:true,json:async()=>body.map(c=>({id:c.id,result:'0x0'}))};
  if(body.method==='alchemy_getAssetTransfers'){
@@ -62,8 +67,8 @@ const fetch=async (_url,req)=>{
  }
  return {ok:true,json:async()=>({result:'0x30d40'})};
 };
-const ctx={fetch,Deno:{env:{get:k=>({SUPABASE_URL:'https://test.invalid',SUPABASE_SERVICE_ROLE_KEY:'service',TLN_REWARD_CRON_SECRET:'secret',ALCHEMY_API_KEY:'test_key',WALLET_ENCRYPTION_MASTER_KEY_V1:master.toString('hex')})[k]},serve:f=>handler=f},createClient:()=>db,crypto:webcrypto,TextEncoder,TextDecoder,atob,Response,Request,Date,Intl,Number,BigInt,AbortController,setTimeout,clearTimeout,JSON,Map,Set,Object,console};
-vm.runInNewContext(source,ctx);
+const ctx={fetch,URL,Deno:{env:{get:k=>({SUPABASE_URL:'https://test.invalid',SUPABASE_SERVICE_ROLE_KEY:'service',TLN_REWARD_CRON_SECRET:'secret',ALCHEMY_API_KEY:'test_key',WALLET_ENCRYPTION_MASTER_KEY_V1:master.toString('hex')})[k]},serve:f=>handler=f},createClient:()=>db,crypto:webcrypto,TextEncoder,TextDecoder,atob,Response,Request,Date,Intl,Number,BigInt,AbortController,setTimeout,clearTimeout,JSON,Map,Set,Object,console};
+vm.runInNewContext('(function(){'+source+'\n})()',ctx);
 const call=async(body)=>{const response=await handler(new Request('https://test.invalid',{method:'POST',headers:{'x-tln-reward-secret':'secret'},body:JSON.stringify({mode:'encrypted-wallet-scan-guarded-stage-preview',...body})}));return {status:response.status,value:await response.json()}};
 const mode='encrypted-wallet-scan-empty-prefix-cursor-preview';
 const args={mode,userId:user,walletId,observedFirstBlock:120,confirm:'manual-bscscan-observation-preview-only'};
