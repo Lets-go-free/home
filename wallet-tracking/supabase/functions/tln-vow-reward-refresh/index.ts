@@ -3181,6 +3181,28 @@ async function storedChainfactsReadiness1038(sb:any){
     uniqueHashes:hashes.size,duplicateHashes:[...hashes.values()].filter(n=>n>1).length,referralObjects,
     truncated:data.length>20||budgetExceeded}
 }
+// 10.39: Scheduling estimate only. Stored cursors and timestamps are not
+// proof of history completeness or successful daily refresh. Never defer live work here.
+function rawCadenceClass1039(row:any, reference:number, now:number){
+  const from=row.complete_from_block,to=row.last_scanned_block,updated=Date.parse(row.updated_at||'')
+  if(!Number.isSafeInteger(from)||from!==0||!Number.isSafeInteger(to)||to<from||!Number.isFinite(updated)||updated>now)return 'invalid_metadata'
+  if(to>reference)return 'ahead_of_reference'
+  if(reference-to>=100000)return 'catchup_backlog'
+  if(now-updated>=86400000)return 'near_reference_refresh_due'
+  return 'near_reference_recent_candidate'
+}
+async function rawCadencePreview1039(sb:any,now=Date.now()){
+  const base={mode:'stored-raw-cadence-preview',dryRun:true,persisted:false,blockchainRpcCalls:0,productionDeferralAuthorized:false,historicalScanCoverageVerified:false,
+    notice:'Stored cursor comparison only. Reference is maximum stored raw cursor, not live head; updated_at is not proof of a successful scan. No wallet is certified complete or deferred.'}
+  const {data,error}=await sb.from('tln_vow_staking_scan_cache').select('user_id,wallet_id,complete_from_block,last_scanned_block,updated_at').eq('project_key','tln_vow').eq('chain_key','bsc').eq('cache_key','erc20-history-v1').eq('scanner_version','erc20-raw-v1').order('user_id').order('wallet_id').limit(101)
+  if(error||!Array.isArray(data)||data.length>100)return {...base,ok:false,executed:false,status:'inventory_unavailable_or_truncated'}
+  const keys=new Set<string>();let reference=-1
+  for(const r of data){const key=`${r.user_id}|${r.wallet_id}`;if(!r.user_id||!r.wallet_id||keys.has(key))return {...base,ok:false,executed:false,status:'invalid_or_duplicate_scope'};keys.add(key)
+    if(r.complete_from_block===0&&Number.isSafeInteger(r.last_scanned_block)&&r.last_scanned_block>=0)reference=Math.max(reference,r.last_scanned_block)}
+  if(reference<0)return {...base,ok:false,executed:false,status:'no_reference'}
+  const statuses:Record<string,number>={};const results=data.map((r:any,i:number)=>{const status=rawCadenceClass1039(r,reference,now);statuses[status]=(statuses[status]||0)+1;return {walletNr:i+1,status,cursor:Number.isSafeInteger(r.last_scanned_block)?r.last_scanned_block:null,gapBlocks:status==='invalid_metadata'||status==='ahead_of_reference'?null:reference-r.last_scanned_block}})
+  return {...base,ok:true,executed:true,referenceBlock:reference,referenceSource:'maximum_stored_raw_cursor',walletsSampled:data.length,catchupThresholdBlocks:100000,proposedRefreshHours:24,statuses,results}
+}
 async function handleRewardRequest(req: Request): Promise<Response> {
   if(req.method !== 'POST') return reply({ok:false,error:'Method not allowed'},405)
   if(!SECRET || !URL || !SERVICE) return reply({ok:false,error:'Worker not configured'},503)
@@ -3193,6 +3215,11 @@ async function handleRewardRequest(req: Request): Promise<Response> {
   try {
     const sb=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}})
     const body=await req.json().catch(()=>({}))
+    if(body?.mode==='stored-raw-cadence-preview'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Read-only mode accepts no options'},400)
+      const preview=await rawCadencePreview1039(sb)
+      return reply(preview,preview.ok?200:503)
+    }
     if(body?.mode==='stored-chainfacts-readiness-preview'){
       if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Read-only mode accepts no options'},400)
       const preview=await storedChainfactsReadiness1038(sb)
