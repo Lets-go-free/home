@@ -3086,7 +3086,29 @@ async function storedRawProjectionPreview1036(sb:any,liveRange?:{from:number,to:
     sb.from('tln_vow_staking_scan_cache').select('user_id,wallet_id,wallet_address,scanner_version,complete_from_block,last_scanned_block,payload').eq('project_key','tln_vow').eq('chain_key','bsc').eq('cache_key','erc20-history-v1').eq('scanner_version','erc20-raw-v1').order('user_id').order('wallet_id').limit(21),
     sb.from('defi_staking_contracts').select('contract_address').eq('project_key','tln_vow').eq('chain_key','bsc').eq('enabled',true).limit(101),
     sb.from('defi_project_tokens').select('contract_address').eq('project_key','tln_vow').eq('chain_key','bsc').eq('enabled',true).limit(101)])
-  if(raw.error||staking.error||tokens.error||!Array.isArray(raw.data)||!Array.isArray(staking.data)||!Array.isArray(tokens.data)||staking.data.length>100||tokens.data.length>100)return {...base,ok:false,error:'Cache or registry read failed'}
+  const reads=[
+    {source:'tln_vow_staking_scan_cache',result:raw,limit:null},
+    {source:'defi_staking_contracts',result:staking,limit:100},
+    {source:'defi_project_tokens',result:tokens,limit:100}
+  ]
+  const readFailures=[]
+  for(const {source,result,limit} of reads){
+    if(result.error){
+      const code=String(result.error.code??'')
+      const message=String(result.error.message??'')
+      const reason=/permission denied/i.test(message)?'permission_denied'
+        : /expired/i.test(message)&&/jwt|token/i.test(message)?'token_expired'
+        : /api.?key/i.test(message)?'api_key_rejected'
+        : /jwt|token/i.test(message)?'token_rejected':'request_failed'
+      readFailures.push({source,reason,httpStatus:Number.isInteger(result.status)?result.status:null,
+        code:/^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(code)?code:null})
+    }else if(!Array.isArray(result.data)){
+      readFailures.push({source,reason:'invalid_response'})
+    }else if(limit!==null&&result.data.length>limit){
+      readFailures.push({source,reason:'registry_limit_exceeded',limit})
+    }
+  }
+  if(readFailures.length)return {...base,ok:false,error:'Cache or registry read failed',readFailures}
   const configured=[...staking.data,...tokens.data]
   if(configured.some((r:any)=>!evmAddress(r.contract_address)))return {...base,ok:false,error:'Invalid registry'}
   const contracts=[...new Set([...Object.keys(SCAN_CONTRACTS),...REFERRAL_MINT_CONTRACTS,...configured.map((r:any)=>evmAddress(r.contract_address)!)])]
