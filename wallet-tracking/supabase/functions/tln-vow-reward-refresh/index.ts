@@ -3177,6 +3177,10 @@ async function rawEvidenceCostPreview1047(sb:any){
     if((await wtGuardRpc('wallettracking_alchemy_gate_1028'))?.allowed!==true)
       return {...base,ok:false,status:'alchemy_blocked'}
   }catch{return {...base,ok:false,status:'guard_unavailable'}}
+  return compareRawEvidenceScan(base,raw,owner.data,address,contracts,stakingContracts,rawFrom,from,to)
+}
+async function compareRawEvidenceScan(base:Record<string,unknown>,raw:any,owner:any,address:string,
+  contracts:string[],stakingContracts:string[],rawFrom:number,from:number,to:number,storedEvents?:any[]){
   const deadline=Date.now()+20000
   try{
     const direct=await inspectWalletTransfers(address,from,to,5000,contracts,true,false,false,0,false,deadline,1)
@@ -3195,7 +3199,7 @@ async function rawEvidenceCostPreview1047(sb:any){
       rows.set(r.uniqueId,r)
     }
     const projected=projectRawEvidence1036({...raw,scanner_version:'erc20-raw-v1',complete_from_block:rawFrom,
-      last_scanned_block:to,payload:[...rows.values()]},owner.data,address,contracts,from,to)
+      last_scanned_block:to,payload:[...rows.values()]},owner,address,contracts,from,to)
     if(!['projected_empty','projected_nonempty'].includes(projected.status))
       return {...base,ok:false,status:projected.status}
     const comparison=compareLiveProjection1037(projected.events,direct.capturedEvents||[],true,true)
@@ -3209,16 +3213,21 @@ async function rawEvidenceCostPreview1047(sb:any){
       return {...base,ok:false,status:'stage_event_budget_exceeded'}
     const directPages=direct.directions.reduce((n,d)=>n+d.pages,0)
     const rawPages=fresh.directions.reduce((n,d)=>n+d.pages,0)
-    return {...base,ok:comparison.status==='match',...comparison,
+    const storedComparison=storedEvents===undefined?undefined
+      :compareLiveProjection1037(storedEvents,direct.capturedEvents||[],true)
+    const ok=comparison.status==='match'&&(storedComparison===undefined||storedComparison.status==='match')
+    return {...base,ok,...comparison,status:ok?'match':comparison.status==='match'?'stored_cache_difference':comparison.status,
+      ...(storedComparison===undefined?{}:{storedComparison}),
       emptyEvidence:evidenceCount(projected.events)===0&&evidenceCount(direct.capturedEvents||[])===0,
       stakingCalls:calls.length,stakingPages:stakingProbe.pages,rawTransferPages:rawPages,directTransferPages:directPages,
       directPathRpcPages:directPages+stakingProbe.pages,rawPathRpcPages:rawPages+stakingProbe.pages,
       rawPathWithPreexistingCacheRpcPages:stakingProbe.pages,
-      cuMeasured:false,productionReuseAuthorized:false}
-  }catch(error){return {...base,ok:false,status:'incomplete_scan',rpcDiagnostic:safeRpcDiagnostic(error)}}
+      blockchainRpcCalls:directPages+rawPages+stakingProbe.pages,
+      stakingCallsChecked:true,cuMeasured:false,productionReuseAuthorized:false}
+  }catch(error){return {...base,ok:false,status:'incomplete_scan',blockchainRpcCalls:null,rpcDiagnostic:safeRpcDiagnostic(error)}}
 }
-async function storedRawProjectionPreview1036(sb:any,liveRange?:{from:number,to:number}){
-  const mode=liveRange?'stored-raw-evidence-live-parity-preview':'stored-raw-evidence-projection-preview'
+async function storedRawProjectionPreview1036(sb:any,liveRange?:{from:number,to:number,cost?:boolean}){
+  const mode=liveRange?.cost?'stored-raw-evidence-cost-live-preview':liveRange?'stored-raw-evidence-live-parity-preview':'stored-raw-evidence-projection-preview'
   const base={mode,dryRun:true,persisted:false,blockchainRpcCalls:0,reuseAuthorized:false,historicalScanCoverageVerified:false,stakingCallsChecked:false}
   const [raw,staking,tokens]=await Promise.all([
     sb.from('tln_vow_staking_scan_cache').select('user_id,wallet_id,wallet_address,scanner_version,complete_from_block,last_scanned_block,payload').eq('project_key','tln_vow').eq('chain_key','bsc').eq('cache_key','erc20-history-v1').eq('scanner_version','erc20-raw-v1').order('user_id').order('wallet_id').limit(21),
@@ -3252,7 +3261,7 @@ async function storedRawProjectionPreview1036(sb:any,liveRange?:{from:number,to:
   const contracts=[...new Set([...Object.keys(SCAN_CONTRACTS),...REFERRAL_MINT_CONTRACTS,...configured.map((r:any)=>evmAddress(r.contract_address)!)])]
   if(contracts.length>100||!contracts.length)return {...base,ok:false,error:'Registry scope invalid'}
   const results:any[]=[];const statuses:Record<string,number>={};let projectedEvents=0
-  const liveCandidates:{address:string,events:any[]}[]=[]
+  const liveCandidates:{address:string,events:any[],raw:any,owner:any}[]=[]
   const record=(r:any)=>{results.push(r);statuses[r.status]=(statuses[r.status]||0)+1}
   for(const row of raw.data.slice(0,20)){
     if(!row.wallet_id||!row.user_id||!Array.isArray(row.payload)||row.payload.length>50000){record({status:'invalid_or_oversized_cache'});continue}
@@ -3267,16 +3276,23 @@ async function storedRawProjectionPreview1036(sb:any,liveRange?:{from:number,to:
     const from=blocks.reduce((a:number,b:number)=>Math.min(a,b)),to=Math.min(from+4999,row.last_scanned_block)
     const p=projectRawEvidence1036(row,owner.data,address,contracts,from,to)
     projectedEvents+=p.events.length
-    if(liveRange&&from===liveRange.from&&to===liveRange.to&&p.status==='projected_nonempty')liveCandidates.push({address,events:p.events})
+    if(liveRange&&from===liveRange.from&&to===liveRange.to&&p.status==='projected_nonempty')liveCandidates.push({address,events:p.events,raw:row,owner:owner.data})
     record({status:p.status,fromBlock:from,toBlock:to,projectedEvents:p.events.length,selfTransfers:p.selfTransfers})
   }
   if(liveRange){
-    const scope={...base,fromBlock:liveRange.from,toBlock:liveRange.to,guardMetadataMayChange:true,maxTransferRpcAttempts:2,registryContracts:contracts.length}
+    const scope={...base,fromBlock:liveRange.from,toBlock:liveRange.to,guardMetadataMayChange:true,...(liveRange.cost?{maxAlchemyRpcAttempts:5}:{maxTransferRpcAttempts:2}),registryContracts:contracts.length}
     if(raw.data.length>20||liveCandidates.length!==1)return {...scope,ok:false,status:'candidate_not_unique_or_unavailable',candidateCount:liveCandidates.length}
+    if(liveRange.cost&&liveCandidates[0].events.length!==9)
+      return {...scope,ok:false,status:'stored_projection_changed',projectedEvents:liveCandidates[0].events.length}
     let gate:any
     try{gate=await wtGuardRpc('wallettracking_alchemy_gate_1028')}catch{return {...scope,ok:false,status:'guard_unavailable'}}
     if(gate?.allowed!==true)return {...scope,ok:false,status:'alchemy_blocked'}
     const c=liveCandidates[0]
+    if(liveRange.cost){
+      const stakingContracts=[...new Set<string>(staking.data.map((r:any)=>evmAddress(r.contract_address)!))]
+      return compareRawEvidenceScan({...scope,blockchainRpcCalls:null},
+        c.raw,c.owner,c.address,contracts,stakingContracts,liveRange.from,liveRange.from,liveRange.to,c.events)
+    }
     try{
       const inspected=await inspectWalletTransfers(c.address,liveRange.from,liveRange.to,5000,contracts,true,false,false,0,false,Date.now()+20000,1)
       const comparison=compareLiveProjection1037(c.events,inspected.capturedEvents||[],inspected.complete&&inspected.directions.length===2)
@@ -3375,6 +3391,12 @@ async function handleRewardRequest(req: Request): Promise<Response> {
   try {
     const sb=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}})
     const body=await req.json().catch(()=>({}))
+    if(body?.mode==='stored-raw-evidence-cost-live-preview'){
+      if(body.confirm!=='single-live-stored-raw-evidence-cost'||Object.keys(body).some(k=>!['mode','confirm'].includes(k)))
+        return reply({ok:false,error:'Explicit fixed-window confirmation required'},400)
+      const preview=await storedRawProjectionPreview1036(sb,{from:43914121,to:43919120,cost:true})
+      return reply(preview,preview.ok?200:503)
+    }
     if(body?.mode==='raw-evidence-cost-live-preview'){
       if(body.confirm!=='single-live-raw-evidence-cost'||Object.keys(body).some(k=>!['mode','confirm'].includes(k)))
         return reply({ok:false,error:'Explicit fixed-window confirmation required'},400)
