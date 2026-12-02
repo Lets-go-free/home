@@ -2285,10 +2285,11 @@ async function inspectHistoricalInflowReceipt(wallet:string,hash:string,token:st
 function stagedReceiptMemo1035(limit=32){
   const pairs=new Map<string,{tx:any,receipt:any}>()
   const stats={pairHits:0,transactionRpcAttempts:0,receiptRpcAttempts:0}
-  return {stats,async get(hash:string,block:number,call:(method:string)=>Promise<any>){
+  return {stats,async get(hash:string,block:number,call:(method:string)=>Promise<any>,allowRpc=true){
     const key=hash+'|'+block
     const saved=pairs.get(key)
     if(saved){stats.pairHits++;return saved}
+    if(!allowRpc)throw Error('Cache miss: additional RPC disabled')
     stats.transactionRpcAttempts++;stats.receiptRpcAttempts++
     const [tx,receipt]=await Promise.all([call('eth_getTransactionByHash'),call('eth_getTransactionReceipt')])
     // Only structurally valid successful pairs can enter the memo. The existing
@@ -2302,16 +2303,57 @@ function stagedReceiptMemo1035(limit=32){
     return {tx,receipt}
   }}
 }
-// Receipt proof for previously staged transfers. No new wallet discovery and
-// no reward allocation: all original transfer rows must match on-chain logs.
-async function verifyStagedReceipt(wallet:string,hash:string,block:number,events:any[],lots:any[],memo:ReturnType<typeof stagedReceiptMemo1035>){
-  const address=evmAddress(wallet)
-  if(!address||!/^0x[0-9a-f]{64}$/.test(hash)||!Number.isSafeInteger(block)||block<1||
-    events.length<1||events.length>250||events.some(e=>num(e?.block)!==block||
-      String(e?.hash||'').toLowerCase()!==hash)||!ALCHEMY_API_KEY)
-    throw new RpcDiagnosticError('staged_receipt','invalid_evidence')
+async function receiptPairCacheLivePreview1045(sb:any){
+  const base={mode:'receipt-pair-cache-live-preview',dryRun:true,persisted:false}
+  const {data,error}=await sb.from('tln_vow_staking_scan_cache')
+    .select('user_id,wallet_id,payload').eq('project_key','tln_vow').eq('chain_key','bsc')
+    .eq('cache_key','erc20-history-v1').eq('scanner_version','erc20-raw-v1')
+    .order('user_id').order('wallet_id').limit(21)
+  if(error||!Array.isArray(data)||data.length>20)
+    return {...base,ok:false,status:'raw_cache_read_incomplete'}
+  const pairs=new Map<string,{hash:string,block:number,owner:string}>()
+  let candidate:{hash:string,block:number,owner:string}|undefined
+  for(const row of data){
+    if(!row.user_id||!row.wallet_id||!Array.isArray(row.payload)||row.payload.length>50000)
+      return {...base,ok:false,status:'raw_cache_invalid_or_oversized'}
+    const owner=String(row.user_id)+'|'+String(row.wallet_id)
+    for(const transfer of row.payload){
+      const hash=String(transfer?.hash||'').toLowerCase()
+      const blockHex=String(transfer?.blockNum||'')
+      if(!/^0x[0-9a-f]{64}$/.test(hash)||!/^0x[0-9a-f]{1,13}$/i.test(blockHex))continue
+      const block=Number(BigInt(blockHex))
+      if(block<1)continue
+      const key=hash+'|'+block
+      const seen=pairs.get(key)
+      if(seen&&seen.owner!==owner){candidate=seen;break}
+      if(!seen)pairs.set(key,{hash,block,owner})
+    }
+    if(candidate)break
+  }
+  if(!candidate)return {...base,ok:false,status:'no_shared_pair'}
+  if(!ALCHEMY_API_KEY)return {...base,ok:false,status:'alchemy_unconfigured'}
+  try{
+    const gate=await wtGuardRpc('wallettracking_alchemy_gate_1028')
+    if(gate?.allowed!==true)return {...base,ok:false,status:'alchemy_blocked'}
+  }catch{return {...base,ok:false,status:'guard_unavailable'}}
+  const {hash,block}=candidate
+  const memo=stagedReceiptMemo1035()
+  try{
+    await memo.get(hash,block,stagedReceiptRpc(hash))
+  }catch(error){
+    return {...base,ok:false,status:'pair_read_failed',receiptRpcReuse:memo.stats,
+      rpcDiagnostic:safeRpcDiagnostic(error)}
+  }
+  try{
+    await memo.get(hash,block,stagedReceiptRpc(hash),false)
+  }catch{
+    return {...base,ok:false,status:'pair_not_cacheable',receiptRpcReuse:memo.stats}
+  }
+  return {...base,ok:true,status:'pair_reused',blockNumber:block,walletScopes:2,receiptRpcReuse:memo.stats}
+}
+function stagedReceiptRpc(hash:string){
   const url=`https://bnb-mainnet.g.alchemy.com/v2/${encodeURIComponent(ALCHEMY_API_KEY)}`
-  const call=async(method:string)=>{
+  return async(method:string)=>{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000)
     try{
       const res=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},signal:controller.signal,
@@ -2325,6 +2367,16 @@ async function verifyStagedReceipt(wallet:string,hash:string,block:number,events
       throw new RpcDiagnosticError(method,e instanceof Error&&e.name==='AbortError'?'timeout':'network_error')
     }finally{clearTimeout(timer)}
   }
+}
+// Receipt proof for previously staged transfers. No new wallet discovery and
+// no reward allocation: all original transfer rows must match on-chain logs.
+async function verifyStagedReceipt(wallet:string,hash:string,block:number,events:any[],lots:any[],memo:ReturnType<typeof stagedReceiptMemo1035>){
+  const address=evmAddress(wallet)
+  if(!address||!/^0x[0-9a-f]{64}$/.test(hash)||!Number.isSafeInteger(block)||block<1||
+    events.length<1||events.length>250||events.some(e=>num(e?.block)!==block||
+      String(e?.hash||'').toLowerCase()!==hash)||!ALCHEMY_API_KEY)
+    throw new RpcDiagnosticError('staged_receipt','invalid_evidence')
+  const call=stagedReceiptRpc(hash)
   const {tx,receipt}=await memo.get(hash,block,call)
   if(String(tx?.hash||'').toLowerCase()!==hash||String(receipt?.transactionHash||'').toLowerCase()!==hash||
     Number(BigInt(tx?.blockNumber||0))!==block||Number(BigInt(receipt?.blockNumber||0))!==block||
@@ -3237,6 +3289,12 @@ async function handleRewardRequest(req: Request): Promise<Response> {
   try {
     const sb=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}})
     const body=await req.json().catch(()=>({}))
+    if(body?.mode==='receipt-pair-cache-live-preview'){
+      if(body.confirm!=='single-live-receipt-pair'||Object.keys(body).some(k=>!['mode','confirm'].includes(k)))
+        return reply({ok:false,error:'Explicit single-pair confirmation required'},400)
+      const preview=await receiptPairCacheLivePreview1045(sb)
+      return reply(preview,preview.ok?200:503)
+    }
     if(body?.mode==='stored-raw-cadence-preview'){
       if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Read-only mode accepts no options'},400)
       const preview=await rawCadencePreview1039(sb)
