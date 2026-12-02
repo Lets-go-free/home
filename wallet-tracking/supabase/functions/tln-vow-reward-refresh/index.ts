@@ -2109,7 +2109,7 @@ async function inspectStakingContractCalls(wallet:string,fromBlock:number,toBloc
 // The manual staking discovery also looks at direct wallet contract calls.
 // Capture their identities even when no ERC20 transfer is emitted. Calls are
 // verified against the on-chain transaction and receipt before use.
-async function captureStakingCallIdentities(wallet:string,fromBlock:number,toBlock:number,targets:string[]){
+async function captureStakingCallIdentities(wallet:string,fromBlock:number,toBlock:number,targets:string[],probe?:{pages:number,deadline:number}){
   const address=evmAddress(wallet),allowed=new Set(targets)
   if(!ALCHEMY_API_KEY||!address||targets.length>100||
     targets.some(t=>evmAddress(t)!==t)||allowed.size!==targets.length)
@@ -2118,12 +2118,15 @@ async function captureStakingCallIdentities(wallet:string,fromBlock:number,toBlo
   const url=`https://bnb-mainnet.g.alchemy.com/v2/${encodeURIComponent(ALCHEMY_API_KEY)}`
   const seenPages=new Set<string>(),events:any[]=[],seenHashes=new Set<string>()
   let pageKey:string|null=null,complete=false
-  for(let p=0;p<MAX_TRANSFER_PAGES_PER_DIRECTION;p++){
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000)
+  for(let p=0;p<(probe?1:MAX_TRANSFER_PAGES_PER_DIRECTION);p++){
+    const remaining=probe?probe.deadline-Date.now():15000
+    if(remaining<=0)throw new RpcDiagnosticError('staking_calls','timeout')
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),Math.min(15000,remaining))
     try{
       const query:Record<string,unknown>={fromBlock:hexBlock(fromBlock),toBlock:hexBlock(toBlock),
         fromAddress:address,category:['external'],excludeZeroValue:false,maxCount:'0x3e8'}
       if(pageKey)query.pageKey=pageKey
+      if(probe)probe.pages++
       const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},signal:controller.signal,
         body:JSON.stringify({jsonrpc:'2.0',id:51,method:'alchemy_getAssetTransfers',params:[query]})})
       if(!response.ok)throw new RpcDiagnosticError('staking_calls','http_error',response.status)
@@ -3118,18 +3121,101 @@ function projectRawEvidence1036(raw:any, owner:any, address:string, contracts:st
   }
   return {status:events.length?'projected_nonempty':'projected_empty',events,selfTransfers}
 }
-function compareLiveProjection1037(projected:any[],live:any[],complete:boolean){
+function compareLiveProjection1037(projected:any[],live:any[],complete:boolean,allowEmpty=false){
   const key=(e:any)=>`${e.direction}|${e.id}`
   const valid=(e:any)=>e&&typeof e.id==='string'&&e.id.length>0&&['incoming','outgoing'].includes(e.direction)&&Number.isSafeInteger(e.block)&&e.block>=0&&[e.token,e.from,e.to].every(v=>typeof v==='string'&&/^0x[0-9a-f]{40}$/.test(v))&&typeof e.hash==='string'&&/^0x[0-9a-f]{64}$/.test(e.hash)&&typeof e.rawValue==='string'&&/^0x[0-9a-f]{1,64}$/i.test(e.rawValue)
   const base={projectedEvents:projected.length,liveEvents:live.length,matched:0,missingInLive:0,additionalInLive:0,changed:0}
   if(!complete)return {...base,status:'incomplete_live_pagination'}
-  if(!projected.length||[...projected,...live].some(e=>!valid(e)))return {...base,status:'invalid_or_empty_projection'}
+  if((!projected.length&&!allowEmpty)||[...projected,...live].some(e=>!valid(e)))return {...base,status:'invalid_or_empty_projection'}
   const a=new Map(projected.map(e=>[key(e),e])),b=new Map(live.map(e=>[key(e),e]))
   if(a.size!==projected.length||b.size!==live.length)return {...base,status:'duplicate_identity'}
   for(const [k,e] of a){const f=b.get(k);if(!f){base.missingInLive++;continue}
     if(e.hash===f.hash&&e.block===f.block&&e.token===f.token&&e.from===f.from&&e.to===f.to&&BigInt(e.rawValue)===BigInt(f.rawValue))base.matched++;else base.changed++}
   for(const k of b.keys())if(!a.has(k))base.additionalInLive++
   return {...base,status:base.missingInLive||base.additionalInLive||base.changed?'difference':'match'}
+}
+async function rawEvidenceCostPreview1047(sb:any){
+  const rawEnd=136130929, from=136133858, to=136138857, rawFrom=rawEnd-23
+  const base={mode:'raw-evidence-cost-live-preview',dryRun:true,persisted:false,
+    fromBlock:from,toBlock:to,rawFromBlock:rawFrom,rawToBlock:to,maxAlchemyRpcAttempts:5}
+  const [cache,staking,tokens]=await Promise.all([
+    sb.from('tln_vow_staking_scan_cache').select('user_id,wallet_id,complete_from_block,last_scanned_block')
+      .eq('project_key','tln_vow').eq('chain_key','bsc').eq('cache_key','erc20-history-v1')
+      .eq('scanner_version','erc20-raw-v1').eq('last_scanned_block',rawEnd).limit(2),
+    sb.from('defi_staking_contracts').select('contract_address').eq('project_key','tln_vow').eq('chain_key','bsc').eq('enabled',true).limit(101),
+    sb.from('defi_project_tokens').select('contract_address').eq('project_key','tln_vow').eq('chain_key','bsc').eq('enabled',true).limit(101)
+  ])
+  if(cache.error||staking.error||tokens.error||cache.data?.length!==1||
+    !Array.isArray(staking.data)||!Array.isArray(tokens.data)||staking.data.length>100||tokens.data.length>100)
+    return {...base,ok:false,status:'scope_or_registry_unavailable'}
+  const raw=cache.data[0]
+  const stakingContracts=[...new Set<string>(staking.data.map((r:any)=>evmAddress(r.contract_address)!))]
+  const contracts=[...new Set<string>([...Object.keys(SCAN_CONTRACTS),...REFERRAL_MINT_CONTRACTS,
+    ...stakingContracts,...tokens.data.map((r:any)=>evmAddress(r.contract_address)!)])]
+  if(!contracts.length||contracts.length>100||contracts.some(c=>!c))
+    return {...base,ok:false,status:'invalid_registry'}
+  const [owner,snapshot,stage]=await Promise.all([
+    sb.from('wallets').select('id,user_id,evm_address_ciphertext,encryption_version,key_version')
+      .eq('id',raw.wallet_id).eq('user_id',raw.user_id).maybeSingle(),
+    sb.from('tln_vow_staking_scan_cache').select('payload').eq('project_key','tln_vow').eq('chain_key','bsc')
+      .eq('cache_key','verified-discovery-results').eq('user_id',raw.user_id).eq('wallet_id',raw.wallet_id).maybeSingle(),
+    sb.from('tln_vow_reward_delta_stage').select('from_block,to_block').eq('chain_key','bsc')
+      .eq('user_id',raw.user_id).eq('wallet_id',raw.wallet_id).order('from_block').limit(501)
+  ])
+  if(owner.error||snapshot.error||stage.error||!owner.data||!Array.isArray(stage.data)||stage.data.length>500||
+    owner.data.encryption_version!==1||owner.data.key_version!==1||
+    snapshot.data?.payload?.kind!=='verified_discovery_results'||
+    contiguousStagedForwardRange(stage.data,rawEnd-128,to).next!==from)
+    return {...base,ok:false,status:'stored_scope_changed'}
+  let address:string
+  try{
+    address=await decryptOwnEvmAddress(await walletUserDecryptionKey(raw.user_id),raw.user_id,raw.wallet_id,owner.data.evm_address_ciphertext)
+  }catch{return {...base,ok:false,status:'wallet_scope_unavailable'}}
+  if(evmAddress(snapshot.data.payload.wallet)!==address||!ALCHEMY_API_KEY)
+    return {...base,ok:false,status:'wallet_or_provider_unavailable'}
+  try{
+    if((await wtGuardRpc('wallettracking_alchemy_gate_1028'))?.allowed!==true)
+      return {...base,ok:false,status:'alchemy_blocked'}
+  }catch{return {...base,ok:false,status:'guard_unavailable'}}
+  const deadline=Date.now()+20000
+  try{
+    const direct=await inspectWalletTransfers(address,from,to,5000,contracts,true,false,false,0,false,deadline,1)
+    const fresh=await inspectWalletTransfers(address,rawFrom,to,to-rawFrom+1,contracts,false,true,false,0,true,deadline,1)
+    if(!direct.complete||!fresh.complete||direct.directions.length!==2||fresh.directions.length!==2)
+      return {...base,ok:false,status:'incomplete_transfer_pagination'}
+    if(fresh.rawDiscardedMissingContract||!Array.isArray(fresh.cacheRows))
+      return {...base,ok:false,status:'invalid_raw_transfer_response'}
+    const rows=new Map<string,any>()
+    for(const r of fresh.cacheRows||[]){
+      const prior=rows.get(r.uniqueId)
+      if(prior&&(prior._direction===r._direction||prior.from!==address||prior.to!==address||
+        r.from!==address||r.to!==address||prior.hash!==r.hash||prior.blockNum!==r.blockNum||
+        prior.rawContract.address!==r.rawContract.address||prior.rawContract.value!==r.rawContract.value))
+        return {...base,ok:false,status:'duplicate_raw_identity'}
+      rows.set(r.uniqueId,r)
+    }
+    const projected=projectRawEvidence1036({...raw,scanner_version:'erc20-raw-v1',complete_from_block:rawFrom,
+      last_scanned_block:to,payload:[...rows.values()]},owner.data,address,contracts,from,to)
+    if(!['projected_empty','projected_nonempty'].includes(projected.status))
+      return {...base,ok:false,status:projected.status}
+    const comparison=compareLiveProjection1037(projected.events,direct.capturedEvents||[],true,true)
+    const stakingProbe={pages:0,deadline}
+    const calls=await captureStakingCallIdentities(address,from,to,stakingContracts,stakingProbe)
+    const evidenceCount=(transfers:any[])=>{
+      const hashes=new Set(transfers.map(e=>e.hash))
+      return transfers.length+calls.filter(c=>!hashes.has(c.hash)).length
+    }
+    if(evidenceCount(projected.events)>250||evidenceCount(direct.capturedEvents||[])>250)
+      return {...base,ok:false,status:'stage_event_budget_exceeded'}
+    const directPages=direct.directions.reduce((n,d)=>n+d.pages,0)
+    const rawPages=fresh.directions.reduce((n,d)=>n+d.pages,0)
+    return {...base,ok:comparison.status==='match',...comparison,
+      emptyEvidence:evidenceCount(projected.events)===0&&evidenceCount(direct.capturedEvents||[])===0,
+      stakingCalls:calls.length,stakingPages:stakingProbe.pages,rawTransferPages:rawPages,directTransferPages:directPages,
+      directPathRpcPages:directPages+stakingProbe.pages,rawPathRpcPages:rawPages+stakingProbe.pages,
+      rawPathWithPreexistingCacheRpcPages:stakingProbe.pages,
+      cuMeasured:false,productionReuseAuthorized:false}
+  }catch(error){return {...base,ok:false,status:'incomplete_scan',rpcDiagnostic:safeRpcDiagnostic(error)}}
 }
 async function storedRawProjectionPreview1036(sb:any,liveRange?:{from:number,to:number}){
   const mode=liveRange?'stored-raw-evidence-live-parity-preview':'stored-raw-evidence-projection-preview'
@@ -3289,6 +3375,12 @@ async function handleRewardRequest(req: Request): Promise<Response> {
   try {
     const sb=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}})
     const body=await req.json().catch(()=>({}))
+    if(body?.mode==='raw-evidence-cost-live-preview'){
+      if(body.confirm!=='single-live-raw-evidence-cost'||Object.keys(body).some(k=>!['mode','confirm'].includes(k)))
+        return reply({ok:false,error:'Explicit fixed-window confirmation required'},400)
+      const preview=await rawEvidenceCostPreview1047(sb)
+      return reply(preview,preview.ok?200:503)
+    }
     if(body?.mode==='receipt-pair-cache-live-preview'){
       if(body.confirm!=='single-live-receipt-pair'||Object.keys(body).some(k=>!['mode','confirm'].includes(k)))
         return reply({ok:false,error:'Explicit single-pair confirmation required'},400)
