@@ -1,5 +1,14 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.52 · Build 20261203-221311
+
+Delta ab 10.51. Der Benutzer hat die SQL-Migration von 10.51 ausgeführt und die weiteren Installationsschritte mit «ok» beantwortet. Die Live-Abnahme für neue Wallets und Claims steht aus.
+
+1. In Supabase `supabase/migrations/20261203221311_dao_miner_transaction_prices_1052.sql` ausführen.
+2. Für die Edge Function `dao-reward-refresh` diese Dateien ersetzen: `supabase/functions/dao-reward-refresh/index.ts` und `supabase/functions/dao-reward-refresh/price-target-worker.ts`. Anschliessend `dao-reward-refresh` deployen.
+3. Frontend-Dateien `index.html` und `projects/dao1/dao1.js` übernehmen und publizieren. Die App soll 10.52 mit Build 20261203-221311 anzeigen.
+4. Live prüfen: erfolgreicher nativer Miner-Claim einer neu hinzugefügten Wallet und ein neuer Claim einer bestehenden Wallet. Nach dem jeweiligen normalen Refresh müssen Bot-ID, Transaktionskurs und Gas-USD vorhanden sein. Ein zweiter Refresh darf bestehende Werte weder ändern noch doppelte Claims erzeugen.
+
 ## Update 10.51 · Build 20261203-213544
 
 Vorbereitet am 03.12.2026. Letzter bestätigter Live-Stand ist 10.49. Dieses Paket enthält die Bot-Zuordnung aus 10.50 und die Prelaunch-Kennzeichnung. Es kann direkt ab 10.49 installiert werden.

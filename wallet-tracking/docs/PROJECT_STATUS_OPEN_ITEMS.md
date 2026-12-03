@@ -15,7 +15,8 @@ App-Version 10.49, Build 20261203-082717. Installation bestätigt. Ältere Statu
 
 - [x] 410 historische APTM-Kurse und Gas-USD-Werte für Monicas Legacy-Transaktionen aus vorhandenen blockgenauen Preisankern ergänzt. Kurs, Gaswert und Preisquelle sind für 410/410 verifiziert.
 - [ ] 10.51 kennzeichnet Zeilen vor dem APTM-Marktstart (Block 88’356) in der Transaktionshistorie sowie im Excel- und PDF-Export. Live-Export nach Installation prüfen.
-- [ ] Preisankerlücken der anderen Wallets und automatische Ergänzung älterer fehlender Transaktionskurse bleiben offen.
+- [x] Weitere 2’536 historische Miner-Transaktionskurse und fehlende Gaswerte ergänzt. Zusammen mit Monica 2’946 Kursfelder. Die Live-SQL-Abschlussprüfung für beide erfolgreichen Miner-Selektoren nach Marktstart meldet 0 fehlende Kurse und 0 fehlende Gas-USD-Werte im geprüften Umfang.
+- [ ] 10.52 ergänzt im Wallet-Erstimport und normalen Refresh fehlende Kurse und Gaswerte. Zuerst vorhandene Preisanker nutzen, danach höchstens 32 bislang offene Zielblöcke pro Wallet und Durchlauf nachweisen. Der Edge Worker ergänzt die Transaktionsfelder nach erfolgreicher Claim-Buchung. Bei einem fehlgeschlagenen Kursabruf bleiben die Felder für den nächsten Browser-Refresh offen. Keine neue Cron-Konfiguration. Lokale Tests vorhanden. SQL-Ausführung, Deployment und Live-Abnahme stehen aus.
 
 ## Alchemy – Live-Abnahme
 

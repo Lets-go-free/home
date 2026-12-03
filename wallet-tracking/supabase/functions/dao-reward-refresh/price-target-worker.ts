@@ -101,11 +101,11 @@ async function exactAnchor(block:number,rpc:(method:string,params:unknown[])=>Pr
 }
 // 8.73: independent single-block proof using the very same exactAnchor logic.
 // Intentionally no anchor cache, upsert, flow-pricing RPC or database writes.
-export async function previewExactPriceAtBlock873(sb:SupabaseLike,block:number){
+export async function previewExactPriceAtBlock873(sb:SupabaseLike,block:number,deadline=Infinity){
  if(!Number.isSafeInteger(block)||block<MARKET_START)
   return {status:'unpriced_before_exact_anchor',valueUsd:null,priceUsd:null,
    source:'before-first-proven-pool-block',targetBlock:block};
- const rpc=await rpcFactory(sb);
+ const rpc=await rpcFactory(sb,deadline);
  const meta=await poolMetadata(rpc);
  const proof=await exactAnchor(block,rpc,meta);
  if(!(Number(proof.aptm_usd)>0)||!Number.isSafeInteger(proof.sync_block)||proof.sync_block>block)

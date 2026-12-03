@@ -1013,6 +1013,34 @@ async function verifiedClaimTokenDecimals(token:string,block:number){
 
 // Controlled one-claim path: one import page per stream, then at most ONE
 // fresh native claim. Historical reference classifications are excluded in SQL.
+async function fillFinalizedMinerTransactionPrice(job:any, tx:any){
+ const block=Number(tx?.block_number);
+ if(!isSuccessfulClaim(tx)||!Number.isSafeInteger(block)||block<88356)return null;
+ try{
+  const args={p_wallet:job.wallet_id,p_tx_hash:tx.tx_hash};
+  const cached=await sb.rpc('wallettracking_dao_fill_miner_tx_prices_1052',args);
+  if(cached.error)throw cached.error;
+  if(Number(cached.data)>0)return {status:'priced'};
+  const {data:current,error}=await sb.from('project_transactions')
+   .select('aptm_usd,price_is_manual').match({
+    user_id:job.user_id,wallet_id:job.wallet_id,project_key:PROJECT,chain_key:CHAIN,tx_hash:tx.tx_hash
+   }).single();
+  if(error)throw error;
+  if(current.price_is_manual||current.aptm_usd!=null)return {status:'already-priced'};
+  const proof=await previewExactPriceAtBlock873(sb,block,Date.now()+12000);
+  if(proof.status!=='exact_v13_verified')return {status:'pending'};
+  const applied=await sb.rpc('wallettracking_dao_fill_miner_tx_prices_1052',{
+   ...args,p_prices:[{block,proof_block:proof.proofBlock,price:proof.priceUsd}]
+  });
+  if(applied.error)throw applied.error;
+  return {status:Number(applied.data)>0?'priced':'unchanged'};
+ }catch(error){
+  // A price RPC failure must not invalidate an already committed reward.
+  console.warn('DAO miner transaction price deferred',String((error as any)?.message||error));
+  return {status:'pending'};
+ }
+}
+
 async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=false,skipImport=false){
  // Staged phase reuses the existing canonical single-claim implementation
  // without rescanning or moving any raw cursor a second time.
@@ -1125,7 +1153,8 @@ async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=
    finalized=retry.data;
   }
  }
- return {...(finalized||{}),priceProof,imported,payout,candidateTxHash:candidate.tx_hash,ownershipProofReason,
+ const transactionPrice=finalized?.status==='completed' ? await fillFinalizedMinerTransactionPrice(job,tx) : null;
+ return {...(finalized||{}),priceProof,transactionPrice,imported,payout,candidateTxHash:candidate.tx_hash,ownershipProofReason,
   payoutReason:payout?.results?.[0]?.reason??(candidate.payout_status==='verified'?'already-verified':null),
   ...(includeErc20?{assetEvidence}:{})};
 }
@@ -1453,7 +1482,7 @@ async function runOneStagedReward(){
    p_day:day,p_user:job.user_id,p_wallet:job.wallet_id,p_lease:job.lease_token,p_state:state,p_error:queueError});
   if(transition.error)throw transition.error;
   return {statusCode:200,walletId:job.wallet_id,body:{ok:true,mode:'cron-staged-one',status:state,queueStep:job.step_count,
-   priceProof:one.priceProof??null,claimStatus:one.status||'unknown',claimTxHash:one.candidateTxHash??null,claimReason:one.reason??null,
+   priceProof:one.priceProof??null,transactionPrice:one.transactionPrice??null,claimStatus:one.status||'unknown',claimTxHash:one.candidateTxHash??null,claimReason:one.reason??null,
    ownershipProofReason:one.ownershipProofReason??null,payoutReason:one.payoutReason??null,
    blockReason,claimsCreated:created,readiness,
    referralFlowsVerified:referral?.verifiedFlows??null,unreviewedWusdt:referral?referral.unverifiedIncomingWusdt:null,
@@ -2925,7 +2954,7 @@ Deno.serve(async request=>{
   }
   return Response.json({ok:true,mode:'cron-daily-step-899',day,phase:'reward',walletId:reward.walletId,
    status:reward.body.status,queueStep:reward.body.queueStep,claimStatus:reward.body.claimStatus,
-   claimTxHash:reward.body.claimTxHash,claimReason:reward.body.claimReason,priceProof:reward.body.priceProof??null,
+   claimTxHash:reward.body.claimTxHash,claimReason:reward.body.claimReason,priceProof:reward.body.priceProof??null,transactionPrice:reward.body.transactionPrice??null,
    ownershipProofReason:reward.body.ownershipProofReason,payoutReason:reward.body.payoutReason,
    blockReason:reward.body.blockReason,claimsCreated:reward.body.claimsCreated,readiness:reward.body.readiness,
    referralCoverage:reward.body.referralCoverage,referralFlowsVerified:reward.body.referralFlowsVerified,

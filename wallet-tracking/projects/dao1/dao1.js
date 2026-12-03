@@ -4561,9 +4561,60 @@ window.DAO1Project = (() => {
     return projectWallets().filter(w=>walletAddress(w));
   }
 
+  function isSuccessfulMinerPriceRow(row){
+    return isKnownClaimSelector(row.selector) && ["ok","success"].includes(lower(row.status));
+  }
+
+  const minerPriceLastAttemptByWallet=new Map();
+
+  async function fillMinerTransactionPrices(address,jobToken=transactionJobToken){
+    const walletId=walletIdForAddress(address);
+    if(!walletId || jobToken!==transactionJobToken)return {updated:0,missing:0};
+    const pending=async()=> (await loadTransactionRows(address,null)).filter(r=>
+      isSuccessfulMinerPriceRow(r) && !r.price_is_manual && Number(r.block_number)>=APTM_MARKET_START_BLOCK
+      && (r.aptm_usd==null || (Number(r.gas_aptm||0)>0 && r.gas_usd==null)));
+    async function apply(prices){
+      const {data,error}=await sb.rpc("wallettracking_dao_fill_miner_tx_prices_1052",{
+        p_wallet:walletId,p_prices:prices
+      });
+      if(error)throw error;
+      if(Number(data)>0){
+        daoHistoryTxCache.delete(`wallet:${walletId}`);
+        daoHistoryTxCache.delete("all");
+      }
+      return Number(data||0);
+    }
+    const initial=await pending();
+    if(!initial.length || jobToken!==transactionJobToken)return {updated:0,missing:initial.length};
+    let updated=await apply([]);
+    const remaining=await pending();
+    const blocks=[...new Set(remaining.filter(r=>r.aptm_usd==null).map(r=>Number(r.block_number)))].sort((a,b)=>b-a);
+    const previous=minerPriceLastAttemptByWallet.get(walletId);
+    const next=blocks.findIndex(b=>b<previous);
+    const batch=(next>0 ? blocks.slice(next).concat(blocks.slice(0,next)) : blocks).slice(0,32);
+    if(!batch.length || jobToken!==transactionJobToken)return {updated,missing:remaining.length};
+
+    minerPriceLastAttemptByWallet.set(walletId,batch.at(-1));
+    setTransactionStatus("loading","Historische Miner-Kurse werden ergänzt…",
+      `${batch.length} offene Preisblöcke werden geprüft.`);
+    const history=await ensurePricesForClaimBlocks(batch,document.getElementById("dao1TransactionStatus"));
+    const prices=[];
+    for(const block of batch){
+      const anchor=history._anchorByTarget.get(block);
+      const proofBlock=Number(anchor?.sync_block);
+      const price=Number(anchor?.aptm_usd);
+      if(Number.isSafeInteger(proofBlock) && proofBlock>=APTM_MARKET_START_BLOCK && proofBlock<=block
+          && Number.isFinite(price) && price>0){
+        prices.push({block,proof_block:proofBlock,price});
+      }
+    }
+    if(prices.length && jobToken===transactionJobToken)updated+=await apply(prices);
+    return {updated,missing:(await pending()).length};
+  }
+
   async function enrichTransactionHistoricalPrices(address,jobToken=transactionJobToken,minBlock=null){
     const txs=await loadTransactionRows(address,null);
-    const pending=txs.filter(r=>(minBlock==null || Number(r.block_number)>=Number(minBlock)) && !r.price_is_manual && Number(r.block_number)>0 && (
+    const pending=txs.filter(r=>!isSuccessfulMinerPriceRow(r) && (minBlock==null || Number(r.block_number)>=Number(minBlock)) && !r.price_is_manual && Number(r.block_number)>0 && (
       r.aptm_usd==null ||
       (Number(r.gas_aptm||0)>0 && r.gas_usd==null) ||
       !String(r.price_source||"").includes(PRICE_SOURCE_TAG)
@@ -4825,6 +4876,9 @@ window.DAO1Project = (() => {
             await backfillCachedClaimPrices(address,null,document.getElementById("dao1TransactionStatus"));
             if(job!==transactionJobToken)return;
           }
+          try{await fillMinerTransactionPrices(address,job);}
+          catch(error){console.warn("DAO1 historische Miner-Transaktionskurse",error);}
+          if(job!==transactionJobToken)return;
           // Nur neue/überlappende Blöcke prüfen. Alte bereits gecachte Historie wird
           // beim normalen Update nicht erneut durch die Preisengine geschickt.
           await enrichTransactionHistoricalPrices(address,job,txSync?.fromBlock);
@@ -8916,6 +8970,10 @@ window.DAO1Project = (() => {
     }else{
       parts.claims=dao1LifecyclePart("deferred","Keine DAO1/APTMDAO-Claim-Quelle belegt.",{required:false});
     }
+
+    await dao1RunLifecyclePart(parts,"minerTransactionPrices",()=>fillMinerTransactionPrices(address),{
+      required:false,successStatus:r=>r?.missing>0?"partial":"complete"
+    });
 
     if(projectRelevant){
       await dao1RunLifecyclePart(parts,"claimPrices",()=>refreshMissingNativeClaimPrices({force:true,reason:"wallet-refresh"}),{required:false});
