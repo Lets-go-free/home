@@ -2491,11 +2491,16 @@ window.DAO1Project = (() => {
     for (const [k,v] of Object.entries(next)) if (v != null) u.searchParams.set(k, String(v));
     return u.toString();
   }
-  async function fetchAll(path) {
+  async function fetchAll(path, limits=null) {
     let url = EXPLORER_API + path, out = [];
+    const visited=new Set();
     while (url) {
+      if(limits && (visited.size>=limits.pages || visited.has(url)))throw new Error("Unvollständige Explorer-Pagination");
+      if(limits)visited.add(url);
       const j = await fetchJson(url, `Apertum Explorer ${path}`);
+      if(limits && !Array.isArray(j?.items))throw new Error("Ungültige Explorer-Log-Antwort");
       out.push(...(j.items || []));
+      if(limits && out.length>limits.items)throw new Error("Explorer-Log-Limit überschritten");
       url = nextUrl(EXPLORER_API + path, j.next_page_params);
     }
     return out;
@@ -4042,7 +4047,7 @@ window.DAO1Project = (() => {
 
       // Explorer nur noch als Fallback, falls das RPC-Receipt keine Logs liefert.
       try{
-        return await fetchAll(`/transactions/${hash}/logs`);
+        return await fetchAll(`/transactions/${hash}/logs`,{pages:21,items:1000});
       }catch(e){
         console.warn("DAO1 Claim Logs via Explorer Fallback",hash,e);
         return [];
@@ -4880,21 +4885,12 @@ window.DAO1Project = (() => {
     claimPerf.loadBaseMs=Math.round(performance.now()-baseStarted);
     const claimByHash=new Map(cachedClaims.map(c=>[String(c.tx_hash||"").toLowerCase(),c]));
 
-    // v47: Zuerst nur aus den bereits vorhandenen Transaktionen Claim-Kandidaten bilden.
-    // Für neue Mining-Bots genügt zunächst eine bekannte NFT-ID in den ersten ABI-Wörtern.
-    // Nur für noch nicht verarbeitete Kandidaten werden anschließend deren Token-Transfers
-    // direkt über /transactions/<hash>/token-transfers nachgeladen und persistent gecacht.
+    // A successful Miner call is a candidate. The reward logs establish the bot ID.
     function candidateEvidence(t){
       const selector=String(t?.selector||"").toLowerCase();
       if(selector===CLAIM_SELECTOR)return {legacy:true,newMiner:false,id:null};
-      // v48: der neue Apertum Miner verwendet 0x19da4078 und claimt nicht
-      // zwingend ein einzelnes NFT per ABI-Parameter. Deshalb reicht der
-      // verifizierte Selector als Kandidat; zum echten Claim wird die TX erst
-      // bei einem tatsächlichen eingehenden Reward-Asset-Flow.
       if(selector===NEW_MINER_CLAIM_SELECTOR){
-        const id=knownNewMinerNftIdFromInventory(nftMap)
-          || uniqueKnownNftIdFromInput(t?.raw_input||"",nftMap);
-        return {legacy:false,newMiner:true,id:id||null};
+        return ["ok","success"].includes(lower(t.status)) ? {legacy:false,newMiner:true,id:null} : null;
       }
       const ps=words(t?.raw_input||"");
       const knownId=uniqueKnownNftIdFromInput(t?.raw_input||"",nftMap);
@@ -5061,37 +5057,52 @@ window.DAO1Project = (() => {
       const ps=words(t.raw_input||"");
       const evidence=evidenceByHash.get(String(t.tx_hash||"").toLowerCase());
       const isNewMiner=!!evidence?.newMiner;
-      let knownId=evidence?.id
-        || (isNewMiner?knownNewMinerNftIdFromInventory(nftMap):null)
-        || uniqueKnownNftIdFromInput(t.raw_input||"",nftMap);
-      if(isNewMiner && !knownId){
-        setTransactionStatus("loading",`Neuer Miner · NFT-Zuordnung ${i+1}/${claimTxs.length}…`,`NFT-Bestand war nicht eindeutig; Tx-Detail und Event-Logs werden nur als Fallback gegen bekannte Wallet-NFTs geprüft.`);
-        knownId=await resolveNewMinerNftId(t,nftMap);
-      }
-      const decodedId=knownId || (!isNewMiner ? (ps[0]?.toString() || ps[1]?.toString()) : null);
-      if(!isNewMiner && (!decodedId || !/^\d+$/.test(decodedId)))continue;
-      const nft=(decodedId && nftMap.has(String(decodedId)))
-        ? nftMap.get(String(decodedId))
-        : isNewMiner
-          ? {
-              id:null,contract:lower(t.to_address||""),name:"Apertum Miner",
-              classification:{nft_name:"Apertum Miner",subtype:"Mining-Bot"}
-            }
-          : {
-              id:String(decodedId),contract:lower(DEFAULT_MINER_NFT_CONTRACT),
-              name:`NFT #${decodedId}`,classification:null
-            };
-
-      const incoming=(flowsByTx.get(String(t.tx_hash||"").toLowerCase())||[])
+      const hash=lower(t.tx_hash);
+      const incoming=(flowsByTx.get(hash)||[])
         .filter(f=>f.direction==="eingang")
         .sort((a,b)=>Number(b.value_usd||0)-Number(a.value_usd||0));
       const primary=incoming[0]||null;
+      const existing=claimByHash.get(hash);
+      const miner=window.WTDaoMinerClaimEvidence;
+      const hasNativeProof=isNewMiner && incoming.length===1 && lower(primary?.token_address)==="native"
+        && Number(primary.token_decimals)===18 && Number(primary.block_number)===Number(t.block_number)
+        && primary.flow_key===nativeClaimFlowKey(hash) && lower(primary.counterparty_address)===miner?.contract;
+      const storedId=existing?.nft_id ?? t.claim_nft_id;
+      let decodedId;
+      if(isNewMiner){
+        // Preserve an existing assignment on retries. Current inventory cannot prove a claim.
+        decodedId=storedId!=null ? String(storedId) : null;
+        if(!decodedId && hasNativeProof && miner.tokenFromCall(t)){
+          const logs=await fetchClaimTransferLogs(hash);
+          if(jobToken!==transactionJobToken)return;
+          decodedId=miner.verifyRewardLogs(logs,t,lower(address),primary.amount_raw);
+        }
+      }else{
+        decodedId=evidence?.id || uniqueKnownNftIdFromInput(t.raw_input||"",nftMap)
+          || ps[0]?.toString() || ps[1]?.toString() || null;
+      }
+      if(!isNewMiner && (!decodedId || !/^\d+$/.test(decodedId)))continue;
+      const contract=isNewMiner ? lower(t.to_address) : lower(DEFAULT_MINER_NFT_CONTRACT);
+      const nft=(decodedId && (nftMap.get(`${contract}|${decodedId}`) || nftMap.get(String(decodedId)))) || {
+        contract,
+        name:decodedId ? `NFT #${decodedId}` : "Apertum Miner",
+        classification:isNewMiner ? {subtype:"Mining-Bot"} : null
+      };
+      if(isNewMiner && existing?.reward_asset_symbol && Number(existing.reward_asset_amount)>0
+          && (existing.reward_asset_usd!=null || primary?.value_usd==null)){
+        if(decodedId)claimRows.push({
+          ...existing,nft_contract:nft.contract,nft_id:decodedId,
+          nft_name:nft.classification?.nft_name||nft.name,nft_subtype:"Mining-Bot",updated_at:new Date().toISOString()
+        });
+        continue;
+      }
 
       // Native APTM-Fallback wurde für alle offenen Claims bereits parallel
       // vorab ermittelt. Im Claim-Loop selbst entstehen keine seriellen Netzrequests.
       const nativeRewardAptm=primary?0:Number(nativeFallbackByHash.get(String(t.tx_hash||"").toLowerCase())||0);
 
       const rewardAmount=primary?Number(primary.amount||0):Number(nativeRewardAptm||0);
+      if(isNewMiner && !(rewardAmount>0))continue;
       const rewardSymbol=primary?String(primary.token_symbol||"TOKEN"):"APTM";
       let rewardUsd=primary?.value_usd==null?null:Number(primary.value_usd);
       let rewardPrice=primary?.price_usd==null?null:Number(primary.price_usd);
@@ -5110,7 +5121,7 @@ window.DAO1Project = (() => {
 
       claimRows.push({
         user_id:getContext?.().currentUser.id,project_key:PROJECT_KEY,chain_key:CHAIN_KEY,
-        wallet_id:walletIdForAddress(address),nft_contract:nft.contract||null,nft_id:decodedId?Number(decodedId):null,
+        wallet_id:walletIdForAddress(address),nft_contract:nft.contract||null,nft_id:decodedId?(isNewMiner?decodedId:Number(decodedId)):null,
         nft_name:nft.classification?.nft_name || nft.name || (decodedId?`NFT #${decodedId}`:"Apertum Miner"),
         nft_subtype:nft.classification?.subtype||null,tx_hash:t.tx_hash,
         block_number:Number(t.block_number),tx_timestamp:t.tx_timestamp,
@@ -8352,78 +8363,6 @@ window.DAO1Project = (() => {
   function uniqueKnownNftIdFromInput(input,nftMap){
     const matches=[...new Set(words(input||"").map(v=>v.toString()).filter(id=>nftMap.has(id)))];
     return matches.length===1?matches[0]:null;
-  }
-
-  function knownNewMinerNftIdFromInventory(nftMap){
-    // Führende Quelle ist der vorhandene NFT-Bestand. Ein expliziter
-    // "MinerBot MB1" wird vor generischen Apertum-Miner-Einträgen priorisiert.
-    const current=[...nftMap.values()].filter(n=>!!n?.current);
-    const exactMb1=current.filter(n=>{
-      const name=String(n?.name||"").toLowerCase();
-      const clsName=String(n?.classification?.nft_name||"").toLowerCase();
-      return name.includes("minerbot mb1") || clsName.includes("minerbot mb1");
-    });
-    if(exactMb1.length===1)return String(exactMb1[0].id);
-
-    const generic=current.filter(n=>{
-      const name=String(n?.name||"").toLowerCase();
-      const collection=String(n?.collectionName||"").toLowerCase();
-      const subtype=String(n?.classification?.subtype||"").toLowerCase();
-      return collection.includes("apertum miner")
-        || (name.includes("apertum miner") && subtype==="mining-bot");
-    });
-    return generic.length===1?String(generic[0].id):null;
-  }
-
-  function collectKnownNftIdsFromValue(value,nftMap,out=new Set(),depth=0){
-    if(depth>8 || value==null)return out;
-    if(typeof value==="string"){
-      const raw=value.trim();
-      if(/^\d+$/.test(raw) && nftMap.has(raw))out.add(raw);
-      if(/^0x[0-9a-f]+$/i.test(raw)){
-        const hex=raw.slice(2);
-        // ABI/Event-Wörter prüfen; bekannte NFT-IDs sind die einzige zulässige Referenz.
-        for(let i=0;i+64<=hex.length;i+=64){
-          try{
-            const id=BigInt("0x"+hex.slice(i,i+64)).toString();
-            if(nftMap.has(id))out.add(id);
-          }catch{}
-        }
-        // Einzelnes Topic kann ebenfalls genau ein uint256 enthalten.
-        if(hex.length<=64){
-          try{const id=BigInt("0x"+(hex||"0")).toString();if(nftMap.has(id))out.add(id);}catch{}
-        }
-      }
-      return out;
-    }
-    if(typeof value==="number" || typeof value==="bigint"){
-      const id=String(value);if(nftMap.has(id))out.add(id);return out;
-    }
-    if(Array.isArray(value)){for(const x of value)collectKnownNftIdsFromValue(x,nftMap,out,depth+1);return out;}
-    if(typeof value==="object"){for(const v of Object.values(value))collectKnownNftIdsFromValue(v,nftMap,out,depth+1);}
-    return out;
-  }
-
-  async function resolveNewMinerNftId(t,nftMap){
-    const direct=uniqueKnownNftIdFromInput(t?.raw_input||"",nftMap);
-    if(direct)return direct;
-    const hash=String(t?.tx_hash||"").toLowerCase();
-    if(!/^0x[0-9a-f]{64}$/.test(hash))return null;
-    const matches=new Set();
-    try{
-      const detail=await fetchJson(`${EXPLORER_API}/transactions/${hash}`,"Apertum Explorer · Miner Claim Detail");
-      collectKnownNftIdsFromValue(detail?.raw_input||detail?.input||"",nftMap,matches);
-      collectKnownNftIdsFromValue(detail?.decoded_input||detail?.decodedInput||null,nftMap,matches);
-    }catch(e){console.warn("DAO1 neuer Miner · Tx-Detail NFT-Zuordnung",hash,e);}
-    try{
-      const logs=await fetchAll(`/transactions/${hash}/logs`);
-      for(const log of logs||[]){
-        collectKnownNftIdsFromValue(log?.topics||[],nftMap,matches);
-        collectKnownNftIdsFromValue(log?.data||"",nftMap,matches);
-        collectKnownNftIdsFromValue(log?.decoded||log?.decoded_event||null,nftMap,matches);
-      }
-    }catch(e){console.warn("DAO1 neuer Miner · Log NFT-Zuordnung",hash,e);}
-    return matches.size===1?[...matches][0]:null;
   }
 
   function filterClaimsForSelectedNfts(rows,selectedNfts){

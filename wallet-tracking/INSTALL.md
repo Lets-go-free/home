@@ -1,5 +1,14 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.50 · Build 20261203-211433
+
+Vorbereitet am 03.12.2026. Letzter bestätigter Live-Stand ist 10.49.
+
+1. `supabase/migrations/20261203211433_dao_miner_claim_assignment_1050.sql` einmal in Supabase ausführen. Das Skript prüft den Fingerabdruck der live gelesenen Buchungsfunktion und ersetzt deren Besitzprüfung für den letzten Transferblock.
+2. Für die Edge Function `dao-reward-refresh` die Datei `supabase/functions/dao-reward-refresh/index.ts` ersetzen und `supabase/functions/dao-reward-refresh/miner-claim-evidence.js` ergänzen. Die Funktion `dao-reward-refresh` deployen.
+3. Die Dateien aus dem ZIP in die bestehenden gleichnamigen Repository-Pfade übernehmen. Nach dem Publizieren muss die App 10.50 mit Build 20261203-211433 anzeigen.
+4. Live-Abnahme gemäss `docs/PROJECT_STATUS_OPEN_ITEMS.md`.
+
 ## Aktueller Stand vom 03.12.2026
 
 Version 10.49, App-Build 20261203-082717. Installation bestätigt. Der Screenshot zeigt diesen Build.

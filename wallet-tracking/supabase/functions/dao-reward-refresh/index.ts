@@ -7,6 +7,8 @@ import { createClient } from 'npm:@supabase/supabase-js@^2'
 import { inspectClaimPayoutCoverage, noPayoutEvidenceAllowed } from './payout-coverage.ts'
 import { processExactPriceTargets, previewExactPriceAtBlock873, processClaimExactPrice1003 } from './price-target-worker.ts'
 import './asset-policy.js'
+import './miner-claim-evidence.js'
+const minerClaimEvidence=(globalThis as any).WTDaoMinerClaimEvidence
 import { rewardFlowCounterparty } from './counterparty-policy.js'
 import { uniqueMinerRewardEvent853 } from './miner-event-853.js'
 import { evaluateMinerPreview856 } from './miner-batch-preview-856.js'
@@ -481,8 +483,8 @@ async function historicalNftOwnership(nft:any,wallet:string,claimBlock:number){
  if(!/^0x[0-9a-f]{40}$/.test(contract)||!/^[0-9]+$/.test(id)||
     !Number.isSafeInteger(claimBlock)||claimBlock<=0)return {verified:false,reason:'invalid-input'};
  const root=`${EXPLORER}/tokens/${contract}/instances/${BigInt(id).toString()}/transfers`;
- let next=root;const visited=new Set<string>();let preceding:any=null;let precedingBlock=-1;
- let precedingCount=0,lastBlock=Infinity,finished=false;
+ let next=root;const visited=new Set<string>();const preceding:any[]=[];let precedingBlock=-1;
+ let lastBlock=Infinity,finished=false;
  for(let page=0;next;page++){
   if(page>=100||visited.has(next))return {verified:false,reason:'pagination-incomplete'};
   visited.add(next);
@@ -494,8 +496,8 @@ async function historicalNftOwnership(nft:any,wallet:string,claimBlock:number){
    lastBlock=block;
    if(block===claimBlock)return {verified:false,reason:'same-block-ambiguous'};
    if(block<claimBlock){
-    if(precedingBlock===-1){precedingBlock=block;preceding=item;}
-    if(block===precedingBlock){precedingCount++;continue;}
+    if(precedingBlock===-1)precedingBlock=block;
+    if(block===precedingBlock){preceding.push(item);continue;}
     // A strictly older block means we have inspected every transfer in the
     // latest prior block, even if its entries spanned multiple pages.
     finished=true;break;
@@ -507,16 +509,11 @@ async function historicalNftOwnership(nft:any,wallet:string,claimBlock:number){
   for(const [k,v] of Object.entries(response.next_page_params))if(v!=null)url.searchParams.set(k,String(v));
   next=url.toString();
  }
- if(!preceding)return {verified:false,reason:'no-prior-transfer'};
- // Without transaction/log ordering, two transfers in the same prior block
- // cannot establish the final owner, even if they name the same recipient.
- if(precedingCount!==1)return {verified:false,reason:'prior-block-ambiguous'};
- const tokenType=String(preceding.token?.type||preceding.token_type||'').toUpperCase();
- if(tokenType!=='ERC-721')return {verified:false,reason:'not-proven-erc721'};
- const tokenId=String(preceding.total?.token_id??preceding.token_id??preceding.token_ids?.[0]??'');
- if(!/^\d+$/.test(tokenId)||BigInt(tokenId)!==BigInt(id))return {verified:false,reason:'token-mismatch'};
- const recipient=lower(preceding.to);
- if(!/^0x[0-9a-f]{40}$/.test(recipient))return {verified:false,reason:'missing-recipient'};
+ if(!preceding.length)return {verified:false,reason:'no-prior-transfer'};
+ if(preceding.length>1 && contract!==minerClaimEvidence.contract)
+  return {verified:false,reason:'prior-block-ambiguous'};
+ const recipient=minerClaimEvidence.lastRecipient(preceding,BigInt(id).toString());
+ if(!recipient)return {verified:false,reason:preceding.length>1?'prior-block-ambiguous':'invalid-prior-transfer'};
  return recipient===wallet?{verified:true,reason:'prior-transfer-recipient'}:{verified:false,reason:'owned-by-other-wallet'};
 }
 // Read-only end-to-end evidence: an NFT proof alone is not a paid claim.
@@ -549,7 +546,11 @@ async function enqueueCandidates(job:any, rows:any[], nfts:Map<string,any>){
  const candidates=[];
  for(const row of rows){
   if(![CLAIM_SELECTOR,NEW_MINER_CLAIM_SELECTOR].includes(row.selector))continue;
-  const match=unequivocalClaimNft(row.raw_input,nfts);
+  const minerId=row.selector===NEW_MINER_CLAIM_SELECTOR && isSuccessfulClaim(row)
+    ? minerClaimEvidence.tokenFromCall(row) : null;
+  const match=row.selector===NEW_MINER_CLAIM_SELECTOR
+    ? (minerId ? {id:minerId,nft:{_contract:minerClaimEvidence.contract}} : null)
+    : unequivocalClaimNft(row.raw_input,nfts);
   // Neither older claimReward nor newer Miner Claim calls are safe to discard
   // when no unambiguous NFT-ID appears in calldata. Preserve separate,
   // unassigned staging candidates; never manufacture bot ownership or rewards.
@@ -1026,7 +1027,8 @@ async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=
  // Current NFT inventory was only a candidate. Reuse historical owner proof;
  // incomplete evidence never manufactures an NFT or a positive owner decision.
  let ownershipProofReason=candidate.proof_reason??null;
- if(['pending','needs_review'].includes(candidate.status)&&candidate.nft_contract&&candidate.nft_id!=null){
+ if(['pending','needs_review'].includes(candidate.status)&&candidate.nft_contract&&candidate.nft_id!=null
+    && lower(candidate.nft_contract)!==minerClaimEvidence.contract){
   const proof=await historicalNftOwnership({_contract:candidate.nft_contract,tokenId:candidate.nft_id},address,Number(candidate.claim_block));
   ownershipProofReason=proof.reason;
   const temporary=['pagination-incomplete','missing-history','history-out-of-order'].includes(proof.reason);
@@ -1054,10 +1056,64 @@ async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=
    fixedQuote=(globalThis as any).WTDaoAssetPolicy?.fixedQuote(paid.payout_token_address)||null;
   }
  }
- const rpcName=includeErc20?'wallettracking_dao_finalize_single_claim_with_metadata':'wallettracking_dao_finalize_single_native_claim';
+ const scope={user_id:job.user_id,wallet_id:job.wallet_id,project_key:PROJECT,chain_key:CHAIN,tx_hash:candidate.tx_hash};
+ const {data:tx,error:txError}=await sb.from('project_transactions')
+  .select('tx_hash,block_number,selector,raw_input,from_address,to_address,status').match(scope).maybeSingle();
+ if(txError)throw txError;
+ const isMiner=tx?.selector===NEW_MINER_CLAIM_SELECTOR && lower(tx.to_address)===minerClaimEvidence.contract;
+ const useMetadata=includeErc20 || isMiner;
+ if(isMiner){
+  const blockMinerClaim=async(reason:string)=>{
+   const {error}=await sb.from('dao_reward_claim_candidates').update({
+    claim_pipeline_status:'blocked',claim_pipeline_reason:reason,claim_pipeline_checked_at:new Date().toISOString()
+   }).match(scope).eq('canonical_existing_verified',false).is('audit_classification',null)
+    .neq('claim_pipeline_status','completed');
+   if(error)throw error;
+   return {status:'blocked',claimsCreated:0,reason,candidateTxHash:tx.tx_hash};
+  };
+  const {data:paid,error:paidError}=await sb.from('dao_reward_claim_candidates')
+   .select('status,nft_id,nft_contract,payout_status,payout_token_address,payout_amount_raw')
+   .match(scope).single();
+  if(paidError)throw paidError;
+  if(paid.payout_status==='verified' && paid.payout_token_address==='native'){
+   const root=`${EXPLORER}/transactions/${tx.tx_hash}/logs`;
+   const logs:any[]=[];const seen=new Set<string>();
+   let next=root;
+   while(next){
+    if(seen.size>=21 || seen.has(next))throw Error('Incomplete miner reward log pagination');
+    seen.add(next);
+    const page=await json(next);
+    if(!Array.isArray(page?.items))throw Error('Invalid miner reward log page');
+    logs.push(...page.items);
+    if(logs.length>1000)throw Error('Miner reward log limit exceeded');
+    next='';
+    if(page.next_page_params){
+     const url=new URL(root);
+     for(const [key,value] of Object.entries(page.next_page_params))
+      if(value!=null)url.searchParams.set(key,String(value));
+     next=url.toString();
+    }
+   }
+   const id=minerClaimEvidence.verifyRewardLogs(logs,tx,address,paid.payout_amount_raw);
+   if(!id || (paid.nft_id!=null && String(paid.nft_id)!==id) ||
+      (paid.nft_contract!=null && lower(paid.nft_contract)!==minerClaimEvidence.contract))
+    return await blockMinerClaim('miner-reward-event-proof-missing');
+   if(paid.status!=='ownership_verified'){
+    const proof=await historicalNftOwnership({_contract:minerClaimEvidence.contract,tokenId:id},address,tx.block_number);
+    if(!proof.verified)return await blockMinerClaim(proof.reason);
+    const {error}=await sb.from('dao_reward_claim_candidates').update({
+     nft_id:id,nft_contract:minerClaimEvidence.contract,status:'ownership_verified',
+     proof_reason:proof.reason,checked_at:new Date().toISOString()
+    }).match(scope).eq('canonical_existing_verified',false).is('audit_classification',null)
+     .neq('claim_pipeline_status','completed').eq('status',paid.status);
+    if(error)throw error;
+   }
+  }
+ }
+ const rpcName=useMetadata?'wallettracking_dao_finalize_single_claim_with_metadata':'wallettracking_dao_finalize_single_native_claim';
  const params:any={p_user:job.user_id,p_wallet:job.wallet_id,p_tx:candidate.tx_hash};
- if(includeErc20)Object.assign(params,{p_verified_token:assetEvidence?.token??null,
-  p_verified_decimals:assetEvidence?.decimals??null,p_metadata_source:assetEvidence?.source??null,p_fixed_price:fixedQuote?.price??null,p_include_erc20:true});
+ if(useMetadata)Object.assign(params,{p_verified_token:assetEvidence?.token??null,
+  p_verified_decimals:assetEvidence?.decimals??null,p_metadata_source:assetEvidence?.source??null,p_fixed_price:fixedQuote?.price??null,p_include_erc20:includeErc20});
  let {data:finalized,error:finalizeError}=await sb.rpc(rpcName,params);
  if(finalizeError)throw finalizeError;
  let priceProof:any=null;

@@ -2,14 +2,14 @@
 
 App-Version 10.49, Build 20261203-082717. Installation bestätigt. Ältere Statusangaben weiter unten dienen als historischer Stand.
 
-## DAO1/APTMDAO – fehlende Bot-Zuordnung
+## DAO1/APTMDAO – Bot-Zuordnung und Live-Abnahme
 
-**Offen.** Die Ansicht «Bot-Claims» zeigt beim Wallet «Dao1 Monica» und NFT-Filter «Alle NFTs» mehrere native APTM-Auszahlungen vom 02.12.2026 um 20:58 Uhr mit NFT «Nicht zugeordnet». Beispiele aus dem Screenshot sind die gekürzten TX-Präfixe `0x36a4c3c9a0…`, `0x84c7561679…` und `0x9c4566bc02…`. Die Ansicht zeigt insgesamt 581 Bot-Claims, davon 563 APTM- und 9 wAPTM-Auszahlungen sowie 9 Claims ohne ermittelte Auszahlung. Zwei Auszahlungen haben keinen historischen USD-Wert. Die 581 sind die Gesamtzahl der sichtbaren Auswahl. Der Screenshot belegt die fehlende Zuordnung für die gezeigten Zeilen. Umfang und Ursache sind offen.
-
-- [ ] Die betreffenden vollständigen TX-Hashes und die gespeicherten Zuordnungsfelder je Wallet rein lesend ermitteln. Anzahl fehlender Bot-Zuordnungen nach Aufruf- und Auszahlungstyp zählen.
-- [ ] Bei zwei bis drei neuen nativen Claims die Bot-/NFT-ID anhand von Transaktionsdaten und Receipt-Logs sowie die Wallet-Bindung zum Claim-Block prüfen. Abgleichen, ob die ID bei Erkennung, Speicherung oder Anzeige verloren geht.
-- [ ] Nur belegte Zuordnungen korrigieren. Bereits korrekte IDs, Auszahlungsbeträge und historische USD-Werte erhalten. Erneute Verarbeitung auf Duplikate und stabilen NFT-Filter prüfen.
-- [ ] Legacy-wAPTM-Nachzahlungen ohne eindeutigen NFT-Nachweis weiterhin als «Alte MineBots · NFT nicht zugeordnet» führen. DID-Referral-Zahlungen bleiben ausserhalb der Bot-Claims.
+- [x] «Dao1 Monica» mit 162 und Wallet `4c16c7a8-…` mit 34 per Receipt bestätigten Zuordnungen korrigiert. Beide Nachprüfungen bestätigen die Bot-IDs in Transaktionen und Claims sowie die nativen Wei-Beträge.
+- [x] Für Wallet `8a3c5dc6-…` fünf Claims für Bot 21 gebucht. Der Rücktransfer an den Staker im gleichen Transferblock wurde im Receipt mit Log-Index 7 bestätigt. Für alle fünf Buchungen sind Bot-ID, APTM und historische USD-Werte in der Datenbank geprüft.
+- [ ] 16 fehlgeschlagene Transaktionen ohne gespeicherten Eingang haben weiterhin Pipeline-Status `pending`.
+- [ ] Update 10.50 installieren. Der Browser leitet bei nativen Miner-Claims die Bot-ID aus den passenden `RewardClaimed`-Logs ab und gleicht den Gesamtbetrag in Wei mit dem nativen Eingang ab. Der Edge Worker prüft die Log-Evidenz vor der regulären Buchung. Die Besitzprüfung akzeptiert mehrere Transfers im letzten vorherigen Block bei eindeutigen Log-Indizes und durchgehender Transferkette. Ein Transfer im Claim-Block bleibt ein Prüffall.
+- [ ] Live nach Installation eine Wallet mit nativem Miner-Claim beim Erstimport und einen nachfolgenden neuen Claim per normalem Refresh prüfen. Je Hash muss genau ein Claim mit derselben Bot-ID wie die Transaktion gespeichert sein. Einen zweiten Refresh durchführen und dieselben IDs und Beträge sowie die Anzahl erneut prüfen. Für den serverseitigen Pfad zusätzlich die vorhandene historische Besitzabdeckung und den Pipeline-Abschluss prüfen.
+- [ ] Lokale Tests decken Erstimport mit leerem NFT-Bestand, erneuten Refresh, Wiederaufnahme einer fehlenden Transaktionszuordnung, Wei-Abgleich und Transferreihenfolge ab. SQL-Ausführung in Supabase und Deno-Typprüfung stehen aus.
 
 ## Alchemy – Live-Abnahme
 
