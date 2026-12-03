@@ -211,6 +211,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = null;
 let isAdmin = false;
+let tlnTradeAutomation = { userId: null, enabled: null, busy: false, error: "" };
 let adminDebugMode = false;
 const ADMIN_DEBUG_SESSION_KEY = "wallet_tracking_admin_debug_v1";
 const UI_FONT_SCALE_KEY = "wallet_tracking_font_scale_v1";
@@ -409,6 +410,7 @@ function applyAdminDebugMode(){
   renderAccountDeletionState();
   const enabled=!!(isAdmin&&adminDebugMode);
   document.body.classList.toggle("admin-user",!!isAdmin);
+  renderTlnTradeAutomation();
   document.body.classList.toggle("admin-debug-mode",enabled);
   const nftOwnershipBtn=document.getElementById("nftOwnershipBtn");
   if(nftOwnershipBtn)nftOwnershipBtn.style.display=isAdmin?"inline-block":"none";
@@ -3162,7 +3164,7 @@ function showTab(name) {
   if(window.isDataJobActive?.()) return;
   markRequestAudit(`tab:${name}`);
   // TLN/VOW ist nur erreichbar, wenn ein passender Projekt-Token im Summary-Bestand liegt.
-  if (name === "tlnvow" && !hasTlnVowTokenInSummary()) name = "tracking";
+  if (name === "tlnvow" && !isAdmin && !hasTlnVowTokenInSummary()) name = "tracking";
   updateContextNavigation(name);
 
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
@@ -3214,6 +3216,7 @@ function showTab(name) {
     }).catch(e=>console.warn("Discovery-Cache:",e));
   }
   if (name === "tlnvow" && window.TLNVOWProject) {
+    void refreshTlnTradeAutomation();
     Promise.resolve(window.TLNVOWDiscovery?.ensureInitialized?.())
       .then(()=>window.TLNVOWDiscovery?.loadDashboardSummary?.())
       // Phase 5.78: Der normale Projekt-Einstieg braucht nur den bereits gespeicherten
@@ -3614,6 +3617,94 @@ function openTlnDiscoveryTab(panel,button){
   if(api?.switchProjectUserTab)api.switchProjectUserTab(panel||'overview');
 }
 window.openTlnDiscoveryTab=openTlnDiscoveryTab;
+
+function renderTlnTradeAutomation(){
+  const button = document.getElementById("tlnTradeTabBtn");
+  const control = document.getElementById("tlnTradeAdminControl");
+  const input = document.getElementById("tlnTradeAutoSwitch");
+  const status = document.getElementById("tlnTradeAutoStatus");
+  if (!button || !control || !input || !status) return;
+  const userId = currentUser?.id || null;
+  if (tlnTradeAutomation.userId !== userId) {
+    tlnTradeAutomation = { userId, enabled: null, busy: false, error: "" };
+  }
+  const state = tlnTradeAutomation;
+  const admin = !!userId && isAdmin;
+  const visible = !!userId && (admin || state.enabled === true);
+  button.style.display = visible ? "" : "none";
+  control.style.display = admin ? "" : "none";
+  input.checked = state.enabled === true;
+  input.disabled = !admin || state.busy || state.enabled === null;
+  status.textContent = state.error || (state.enabled === null ? "Status wird geladen …" :
+    state.enabled ? "Ein · Der Handelsjob läuft alle fünf Minuten." : "Aus · Der Handelsjob ist pausiert.");
+  if (!visible && button.classList.contains("active")) {
+    const overview = document.querySelector("#tab-tlnvow .tln-vow-main-subtabs .tab-btn");
+    openTlnDiscoveryTab("overview", overview);
+  }
+}
+
+async function refreshTlnTradeAutomation(){
+  renderTlnTradeAutomation();
+  const state = tlnTradeAutomation;
+  if (!state.userId || state.busy) return;
+  state.busy = true;
+  renderTlnTradeAutomation();
+  try {
+    const {data, error} = await sb.rpc("wallettracking_trade_sync_status_1049");
+    if (error || typeof data !== "boolean") throw error || new Error("Ungültiger Status");
+    state.enabled = data;
+    state.error = "";
+  } catch (error) {
+    state.enabled = null;
+    state.error = "Der Status des Handelsjobs konnte nicht geladen werden.";
+    console.warn("Handelsjob-Status:", error);
+  } finally {
+    state.busy = false;
+    renderTlnTradeAutomation();
+  }
+}
+
+async function setTlnTradeAutomation(enabled){
+  renderTlnTradeAutomation();
+  const state = tlnTradeAutomation;
+  if (!isAdmin || !state.userId || state.busy || state.enabled === null) return;
+  state.busy = true;
+  state.error = "";
+  renderTlnTradeAutomation();
+  try {
+    const {data, error} = await sb.rpc("wallettracking_trade_sync_set_1049", {p_enabled: enabled});
+    if (error || typeof data !== "boolean") throw error || new Error("Ungültiger Status");
+    state.enabled = data;
+  } catch (error) {
+    state.error = "Der Handelsjob konnte nicht umgeschaltet werden.";
+    console.warn("Handelsjob umschalten:", error);
+  } finally {
+    state.busy = false;
+    renderTlnTradeAutomation();
+  }
+}
+
+async function openTlnTradingTab(button){
+  const userId = currentUser?.id;
+  if (!userId || (!isAdmin && tlnTradeAutomation.enabled !== true)) return;
+  switchProjectSubtab("tlnvow", "trading", button);
+  void refreshTlnTradeAutomation();
+  try {
+    await window.TLNVOWProject?.ensureTradingLoaded();
+  } catch (error) {
+    console.warn("TLN/VOW Handel:", error);
+  }
+}
+
+function refreshVisibleTlnTradeAutomation(){
+  if (!document.hidden && document.getElementById("tab-tlnvow")?.classList.contains("active")) {
+    void refreshTlnTradeAutomation();
+  }
+}
+document.addEventListener("visibilitychange", refreshVisibleTlnTradeAutomation);
+setInterval(refreshVisibleTlnTradeAutomation, 30000);
+window.openTlnTradingTab = openTlnTradingTab;
+window.setTlnTradeAutomation = setTlnTradeAutomation;
 function openTlnPoolsTab(button){
   switchProjectSubtab('tlnvow','overview',button);
   Promise.resolve(window.TLNVOWProject?.ensureLoaded?.()).catch(e=>console.warn('TLN/VOW Kurse/Pools:',e));
@@ -9044,7 +9135,7 @@ function updateDefiProjectsNavGroupVisibility() {
 
 function updateTlnVowTabVisibility() {
   const btn = document.getElementById("tlnVowTabBtn");
-  const visible = hasTlnVowTokenInSummary();
+  const visible = isAdmin || hasTlnVowTokenInSummary();
 
   if (btn) btn.style.display = visible ? "inline-block" : "none";
   const persistentBtn=document.getElementById("tlnVowProjectSwitchBtn");if(persistentBtn)persistentBtn.style.display=visible?"inline-block":"none";
