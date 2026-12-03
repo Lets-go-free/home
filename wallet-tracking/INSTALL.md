@@ -1,5 +1,19 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Aktueller Stand vom 03.12.2026
+
+Version 10.49, App-Build 20261203-082717. Installation bestätigt. Der Screenshot zeigt diesen Build.
+
+- Update `wt-update-10.49-20261203-082717.zip`: `index.html`, `js/app.js` und `supabase/migrations/20261203082717_tln_vow_trade_sync_toggle_1049.sql`. Für dieses Update war kein Edge-Deployment nötig.
+- Die Migration setzt den automatischen Handelsjob zunächst aus. Job 4 aus und Job 6 an wurden per SQL bestätigt. Der Handelstab ist für Admins jederzeit sichtbar. Der Schalter ist Admins vorbehalten und steuert Job 4 sowie die Sichtbarkeit für andere Nutzer.
+- Dieses Dokumentationspaket enthält nur Markdown-Dateien. Beim Übernehmen sind die gleichen Repository-Pfade zu verwenden. App-Build, Datenbank und Edge Functions bleiben unverändert.
+- Aktuelle Prüfungen stehen in [Betriebsstand und offene Punkte](docs/PROJECT_STATUS_OPEN_ITEMS.md).
+
+---
+
+## Historischer Installationsstand 10.40
+
+
 Dokumentationsbuild: 20261130-203935 (30.11.2026 20:39:35 CET), Release 10.40. GitHub-Installation dieses Pakets noch offen. Letzter bestätigter Funktionsbuild: 20261130-172502. Keine funktionale Änderung; index.html nur Build-/Versionsanzeige und Cache-Parameter. Kein SQL, kein Edge-Deployment.
 
 

@@ -1,4 +1,16 @@
-# WalletTracking – Kurzübergabe 30.11.2026
+# WalletTracking – Kurzübergabe vom 03.12.2026
+
+**Live-Stand:** Version 10.49, Build 20261203-082717, Installation bestätigt. Zuerst [Pendenzen](PROJECT_STATUS_OPEN_ITEMS.md) und [Installation](../INSTALL.md) lesen.
+
+- **DAO1/APTMDAO:** Bei «Dao1 Monica» erscheinen mehrere neue native APTM-Bot-Claims vom 02.12.2026 um 20:58 Uhr mit Auszahlung, aber ohne NFT-/Bot-Zuordnung. Zuerst ausgewählte Transaktionen und gespeicherte Zuordnungsfelder lesend prüfen. Ursache und Gesamtzahl betroffener Claims sind offen.
+- **Alchemy:** Lauf 19919 über 100’000 BSC-Blöcke hatte sieben negative Cache-Treffer und null Wallet-Relevanzprüfungen per RPC. Das Messfenster verzeichnete +250 CU. Nächster Vergleich nach Ablauf der sieben negativen Einträge am 03.12. um 22:08 Uhr CH. Zuerst Cache und CU-Ausgangswert lesend abfragen, dann separat den Dry-Run starten.
+- **Cron:** Job 4 (Handel) aus, Job 6 (Wallet-Tagesrefresh) an. Jobs 7/8/13/14 zuletzt aus. `manual_hold=true`. Handelsschalter ab 10.49 nur für Admins, Tab für andere nur bei aktivem Job 4.
+- **Arbeitsweise:** Ein SQL-Skript pro Schritt. pg_net-Aufrufe und Antworten sind asynchron. DAO-Claims nur mit belegter Bot-Zuordnung korrigieren.
+
+---
+
+## Historische Übergabe vom 30.11.2026
+
 
 Dokumentationsbuild: 20261130-203935 (30.11.2026 20:39:35 CET), Release 10.40. GitHub-Installation dieses Pakets noch offen. Letzter bestätigter Funktionsbuild: 20261130-172502. Keine funktionale Änderung; index.html nur Build-/Versionsanzeige und Cache-Parameter. Kein SQL, kein Edge-Deployment.
 

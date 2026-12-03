@@ -1,4 +1,30 @@
-# Aktueller Betriebsstand und offene Punkte – Release 10.40
+# Aktueller Betriebsstand und offene Punkte – 03.12.2026
+
+App-Version 10.49, Build 20261203-082717. Installation bestätigt. Ältere Statusangaben weiter unten dienen als historischer Stand.
+
+## DAO1/APTMDAO – fehlende Bot-Zuordnung
+
+**Offen.** Die Ansicht «Bot-Claims» zeigt beim Wallet «Dao1 Monica» und NFT-Filter «Alle NFTs» mehrere native APTM-Auszahlungen vom 02.12.2026 um 20:58 Uhr mit NFT «Nicht zugeordnet». Beispiele aus dem Screenshot sind die gekürzten TX-Präfixe `0x36a4c3c9a0…`, `0x84c7561679…` und `0x9c4566bc02…`. Die Ansicht zeigt insgesamt 581 Bot-Claims, davon 563 APTM- und 9 wAPTM-Auszahlungen sowie 9 Claims ohne ermittelte Auszahlung. Zwei Auszahlungen haben keinen historischen USD-Wert. Die 581 sind die Gesamtzahl der sichtbaren Auswahl. Der Screenshot belegt die fehlende Zuordnung für die gezeigten Zeilen. Umfang und Ursache sind offen.
+
+- [ ] Die betreffenden vollständigen TX-Hashes und die gespeicherten Zuordnungsfelder je Wallet rein lesend ermitteln. Anzahl fehlender Bot-Zuordnungen nach Aufruf- und Auszahlungstyp zählen.
+- [ ] Bei zwei bis drei neuen nativen Claims die Bot-/NFT-ID anhand von Transaktionsdaten und Receipt-Logs sowie die Wallet-Bindung zum Claim-Block prüfen. Abgleichen, ob die ID bei Erkennung, Speicherung oder Anzeige verloren geht.
+- [ ] Nur belegte Zuordnungen korrigieren. Bereits korrekte IDs, Auszahlungsbeträge und historische USD-Werte erhalten. Erneute Verarbeitung auf Duplikate und stabilen NFT-Filter prüfen.
+- [ ] Legacy-wAPTM-Nachzahlungen ohne eindeutigen NFT-Nachweis weiterhin als «Alte MineBots · NFT nicht zugeordnet» führen. DID-Referral-Zahlungen bleiben ausserhalb der Bot-Claims.
+
+## Alchemy – Live-Abnahme
+
+- [x] Acht Transfer-Paritätstests mit zusammen 25 übereinstimmenden Events. Die Stichproben geben keine vollständige historische Abdeckung frei.
+- [x] Receipt-Paar-Wiederverwendung in Request 19676 für zwei Wallet-Sichten belegt. Ein Paar-Treffer, je ein TX- und Receipt-RPC-Versuch.
+- [x] Request 19919: BSC-Blöcke 136130510–136230509, ein Wallet, zwei vollständige Transferseiten, null Rohzeilen, sieben negative Cache-Treffer, null Wallet-Relevanzprüfungen per RPC. Dry-Run ohne Speicherung. Messfenster 08:15–08:30 CH: 52’228 → 52’478 CU (+250). Die Differenz umfasst den Gesamtverbrauch des Fensters.
+- [ ] Nach Ablauf der sieben negativen Cache-Einträge am 03.12.2026 ab 22:08 CH Ablauf, frischen CU-Ausgangswert und Schutzstatus mit einer lesenden Abfrage prüfen. Erinnerung ist eingerichtet. Dry-Run separat starten. Wallet, Fenster, Transferseiten und Relevanz-RPCs vergleichen. Bei abweichendem Fenster ist die CU-Differenz ein Richtwert.
+- [ ] Dauerhafte Rohdaten-/Chainfacts-Wiederverwendung und Änderungen der Scan-Frequenz bleiben bis zur fachlichen Abnahme offen.
+
+Job 4 aus und Job 6 an sind am 03.12. gemeinsam bestätigt. Jobs 7, 8, 13 und 14 waren zuletzt aus. `manual_hold=true` beim CU-Stand um 08:30 CH, `quota_hold=false` zuletzt beim Ausgangsstand. Der manuelle Refresh im Dashboard kann Wallet-Daten und DAO1/APTMDAO abgleichen. Alchemy-geschützte Teilabfragen können bei aktiver Sperre ausfallen.
+
+---
+
+## Historischer Betriebsstand vom 30.11.2026
+
 
 Dokumentationsbuild: 20261130-203935 (30.11.2026 20:39:35 CET), Release 10.40. GitHub-Installation dieses Pakets noch offen. Letzter bestätigter Funktionsbuild: 20261130-172502. Keine funktionale Änderung; index.html nur Build-/Versionsanzeige und Cache-Parameter. Kein SQL, kein Edge-Deployment.
 
