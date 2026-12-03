@@ -2,7 +2,7 @@
 
 **Live-Stand:** Version 10.49, Build 20261203-082717, Installation bestätigt. Zuerst [Pendenzen](PROJECT_STATUS_OPEN_ITEMS.md) und [Installation](../INSTALL.md) lesen.
 
-- **DAO1/APTMDAO:** 196 Bot-IDs nachgetragen und fünf Claims für Bot 21 gebucht. Die Datenbankprüfungen sind bestanden. 10.50 korrigiert Import und Besitzprüfung im Programm. Installation und Live-Abnahme für neue Wallets und neue Claims stehen aus. 16 fehlgeschlagene Transaktionen ohne Auszahlung sind weiter als `pending` erfasst.
+- **DAO1/APTMDAO:** 196 Bot-IDs nachgetragen und fünf Claims für Bot 21 gebucht. Die Datenbankprüfungen sind bestanden. 10.51 enthält die Import- und Besitzkorrektur aus 10.50 sowie die Prelaunch-Kennzeichnung in Historie und Exporten. Installation und Live-Abnahme für neue Wallets und neue Claims stehen aus. 16 fehlgeschlagene Transaktionen ohne Auszahlung sind weiter als `pending` erfasst.
 - **Alchemy:** Lauf 19919 über 100’000 BSC-Blöcke hatte sieben negative Cache-Treffer und null Wallet-Relevanzprüfungen per RPC. Das Messfenster verzeichnete +250 CU. Nächster Vergleich nach Ablauf der sieben negativen Einträge am 03.12. um 22:08 Uhr CH. Zuerst Cache und CU-Ausgangswert lesend abfragen, dann separat den Dry-Run starten.
 - **Cron:** Job 4 (Handel) aus, Job 6 (Wallet-Tagesrefresh) an. Jobs 7/8/13/14 zuletzt aus. `manual_hold=true`. Handelsschalter ab 10.49 nur für Admins, Tab für andere nur bei aktivem Job 4.
 - **Arbeitsweise:** Ein SQL-Skript pro Schritt. pg_net-Aufrufe und Antworten sind asynchron. DAO-Claims nur mit belegter Bot-Zuordnung korrigieren.

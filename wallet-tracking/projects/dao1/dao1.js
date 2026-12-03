@@ -3089,10 +3089,24 @@ window.DAO1Project = (() => {
     return {price:null,priceBlock:null,source:`Kein belastbarer historischer Poolpreis · ${PRICE_MISSING_TAG}`};
   }
 
+  const PRELAUNCH_PRICE_STATUS = "Prelaunch-Phase, kein historischer APTM-Marktpreis vorhanden";
+
+  function isPrelaunchTransaction(row){
+    const block=Number(row?.block_number);
+    return Number.isSafeInteger(block) && block>0 && block<APTM_MARKET_START_BLOCK;
+  }
+
+  function transactionExportStatus(row){
+    const status=String(row?.status||"");
+    return isPrelaunchTransaction(row)
+      ? [status,PRELAUNCH_PRICE_STATUS].filter(Boolean).join(" · ")
+      : status;
+  }
+
   function historicalPriceQuality(row){
     if(row?.price_is_manual && row?.aptm_usd!=null)return "manual";
     const source=String(row?.price_source||"");
-    if(source.includes(PRICE_PRELAUNCH_TAG))return "prelaunch";
+    if(isPrelaunchTransaction(row) || source.includes(PRICE_PRELAUNCH_TAG))return "prelaunch";
     if(row?.aptm_usd==null)return "missing";
     if(source.includes("APTM/wUSDT Pool · Sync Block"))return "exact";
     return "fallback";
@@ -8099,7 +8113,7 @@ window.DAO1Project = (() => {
       const payouts=claimPayoutEntriesForTx(r);
       return payouts.length && payouts.some(f=>f.value_usd==null && !isPrelaunchClaimPayout(f,r));
     }).length;
-    const gasUsdMissing=rows.filter(r=>Number(r.gas_aptm||0)>0 && r.gas_usd==null).length;
+    const gasUsdMissing=rows.filter(r=>Number(r.gas_aptm||0)>0 && r.gas_usd==null && !isPrelaunchTransaction(r)).length;
     const priceQuality=historicalPriceQualityCounts(rows);
     if(summary)summary.innerHTML=`<div class="project-summary">
       <div class="custom-token-card project-summary-box"><span class="field-label">Transaktionen</span><strong>${rows.length}</strong></div>
@@ -8127,7 +8141,7 @@ window.DAO1Project = (() => {
         <td class="dao1-col-time">${r.tx_timestamp?new Date(r.tx_timestamp).toLocaleString("de-CH",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"–"}</td>${txFilterWallet==="__all"?`<td class="dao1-col-wallet"><code>${r.wallet_address||"–"}</code></td>`:""}<td class="dao1-col-type"><strong>${dao1TransactionType(r)}</strong></td><td class="dao1-col-direction">${r.direction||"–"}</td><td class="dao1-col-method">${r.method||"–"}</td>
         <td class="dao1-col-assets">${txAssetSummary(r)}</td>
         <td class="dao1-col-claim">${claim?`<strong>${currentName||"NFT"}</strong><div class="meta">#${r.claim_nft_id}${currentSubtype?" · "+currentSubtype:""} · Auszahlung siehe Assets</div>`:"–"}</td>
-        <td class="dao1-col-price">${r.aptm_usd==null?`–<div class="meta">${historicalPriceQuality(r)==="prelaunch"?"Noch kein On-Chain-Marktpreis vorhanden":(r.price_source||"Kein belastbarer historischer Preis")}</div>`:`${fmt(r.aptm_usd)}<div class="meta">${historicalPriceQuality(r)} · ${r.price_source||"historischer Poolpreis"}</div>`}</td><td class="dao1-col-usd">${usdVal?usd(usdVal):"–"}</td>
+        <td class="dao1-col-price">${r.aptm_usd==null?`–<div class="meta">${historicalPriceQuality(r)==="prelaunch"?PRELAUNCH_PRICE_STATUS:(r.price_source||"Kein belastbarer historischer Preis")}</div>`:`${fmt(r.aptm_usd)}<div class="meta">${historicalPriceQuality(r)} · ${r.price_source||"historischer Poolpreis"}</div>`}</td><td class="dao1-col-usd">${usdVal?usd(usdVal):"–"}</td>
         <td>${fmt(r.gas_aptm)}</td><td>${r.gas_usd==null?"–":usd(Number(r.gas_usd))}</td><td><a href="${EXPLORER}/tx/${r.tx_hash}" target="_blank" rel="noopener">${r.tx_hash.slice(0,12)}…</a></td>
       </tr>`;
     }).join("")}</tbody></table></div></div>`;
@@ -8158,8 +8172,8 @@ window.DAO1Project = (() => {
         r.tx_timestamp,r.wallet_address,r.direction,r.method,r.tx_hash,Number(r.block_number||0),
         r.from_address,r.to_address,Number(r.value_aptm||0),claim?`${currentName||"NFT"} #${r.claim_nft_id}`:"",
         currentSubtype,payoutText,
-        r.aptm_usd==null?"":Number(r.aptm_usd),r.price_source||"",r.price_is_manual?"JA":"NEIN",valUsd||0,Number(r.gas_aptm||0),
-        r.gas_usd==null?"":Number(r.gas_usd),r.status
+        r.aptm_usd==null?"":Number(r.aptm_usd),r.price_source||"",r.price_is_manual?"JA":"NEIN",valUsd||(isPrelaunchTransaction(r)?"":0),Number(r.gas_aptm||0),
+        r.gas_usd==null?"":Number(r.gas_usd),transactionExportStatus(r)
       ];
       body+=`<Row>${values.map(v=>xCell(v)).join("")}</Row>`;
     }
@@ -8190,7 +8204,7 @@ window.DAO1Project = (() => {
     const totalGas=rows.reduce((a,r)=>a+Number(r.gas_aptm||0),0);
     const totalGasUsd=rows.reduce((a,r)=>a+Number(r.gas_usd||0),0);
     const missingPrice=rows.filter(r=>{
-      if(Number(r.gas_aptm||0)>0 && r.gas_usd==null)return true;
+      if(Number(r.gas_aptm||0)>0 && r.gas_usd==null && !isPrelaunchTransaction(r))return true;
       if(r.claim_nft_id!=null){const payouts=claimPayoutEntriesForTx(r);return payouts.length && payouts.some(f=>f.value_usd==null && !isPrelaunchClaimPayout(f,r));}
       return false;
     }).length;
@@ -8201,16 +8215,16 @@ window.DAO1Project = (() => {
     </style></head><body><h1>DAO1 / Apertum Transaktionshistorie</h1>
     <p><strong>Wallet:</strong> ${xmlEsc(walletLabel)}<br><strong>Datumsbereich:</strong> ${xmlEsc(txFilterFrom||"offen")} bis ${xmlEsc(txFilterTo||"offen")}<br><strong>Filter:</strong> Typ ${xmlEsc(txFilterKind)}, Klassifizierung ${xmlEsc(txFilterClass)}, NFT ${xmlEsc(txFilterNft)}</p>
     <table style="margin-bottom:10px"><thead><tr><th>Transaktionen</th><th>Claims</th><th>Claim-Auszahlungen</th><th>Claim USD historisch</th><th>Gas APTM</th><th>Gas USD historisch</th><th>ohne historischen Preis</th></tr></thead><tbody><tr><td>${rows.length}</td><td>${claims.length}</td><td>${xmlEsc(totalClaimText)}</td><td>${usd(totalClaimUsd)}</td><td>${fmt(totalGas)}</td><td>${usd(totalGasUsd)}</td><td>${missingPrice}</td></tr></tbody></table>
-    <table><thead><tr><th>Zeit</th><th>Wallet</th><th>Richtung</th><th>Methode</th><th>APTM</th><th>Claim / NFT</th><th>APTM/USD</th><th>USD</th><th>Gas APTM</th><th>Gas USD historisch</th><th>Tx Hash</th></tr></thead><tbody>
+    <table><thead><tr><th>Zeit</th><th>Wallet</th><th>Richtung</th><th>Methode</th><th>APTM</th><th>Claim / NFT</th><th>APTM/USD</th><th>USD</th><th>Gas APTM</th><th>Gas USD historisch</th><th>Tx Hash</th><th>Status</th></tr></thead><tbody>
     ${rows.map(r=>{
       const claim=r.claim_nft_id!=null;
       const currentSubtype=claim?currentSubtypeForClaim(r.claim_nft_id,r.claim_nft_subtype):"";
       const currentName=claim?currentNameForClaim(r.claim_nft_id,r.claim_nft_name):"";
       const valUsd=claim?claimPayoutUsdForTx(r):Number(r.value_usd||0);
       const payoutText=claim?claimPayoutEntriesForTx(r).map(f=>`${fmt(Number(f.amount||0))} ${f.token_symbol||"TOKEN"}`).join(" · "):"";
-      return `<tr><td>${xmlEsc(r.tx_timestamp)}</td><td><code>${xmlEsc(r.wallet_address)}</code></td><td>${xmlEsc(r.direction)}</td><td>${xmlEsc(r.method)}</td><td>${fmt(Number(r.value_aptm||0))}</td><td>${claim?`${xmlEsc(currentName||"NFT")} #${r.claim_nft_id}<div class="meta">${xmlEsc(currentSubtype)} · Reward ${xmlEsc(payoutText||"–")}</div>`:"–"}</td><td>${r.aptm_usd==null?"–":`${fmt(r.aptm_usd)}<div class="meta">${xmlEsc(r.price_source||"historischer Poolpreis")}</div>`}</td><td>${valUsd?usd(valUsd):"–"}</td><td>${fmt(r.gas_aptm)}</td><td>${r.gas_usd==null?"–":usd(Number(r.gas_usd))}</td><td><code>${xmlEsc(r.tx_hash)}</code></td></tr>`;
+      return `<tr><td>${xmlEsc(r.tx_timestamp)}</td><td><code>${xmlEsc(r.wallet_address)}</code></td><td>${xmlEsc(r.direction)}</td><td>${xmlEsc(r.method)}</td><td>${fmt(Number(r.value_aptm||0))}</td><td>${claim?`${xmlEsc(currentName||"NFT")} #${r.claim_nft_id}<div class="meta">${xmlEsc(currentSubtype)} · Reward ${xmlEsc(payoutText||"–")}</div>`:"–"}</td><td>${r.aptm_usd==null?"–":`${fmt(r.aptm_usd)}<div class="meta">${xmlEsc(r.price_source||"historischer Poolpreis")}</div>`}</td><td>${valUsd?usd(valUsd):"–"}</td><td>${fmt(r.gas_aptm)}</td><td>${r.gas_usd==null?"–":usd(Number(r.gas_usd))}</td><td><code>${xmlEsc(r.tx_hash)}</code></td><td>${xmlEsc(transactionExportStatus(r))}</td></tr>`;
     }).join("")}
-    <tr style="font-weight:bold;background:#eee"><td colspan="4">TOTAL</td><td>–</td><td>${xmlEsc(totalClaimText)} · ${claims.length} Claims</td><td>–</td><td>${usd(totalClaimUsd)}</td><td>${fmt(totalGas)}</td><td>${usd(totalGasUsd)}</td><td>–</td></tr>
+    <tr style="font-weight:bold;background:#eee"><td colspan="4">TOTAL</td><td>–</td><td>${xmlEsc(totalClaimText)} · ${claims.length} Claims</td><td>–</td><td>${usd(totalClaimUsd)}</td><td>${fmt(totalGas)}</td><td>${usd(totalGasUsd)}</td><td>–</td><td>–</td></tr>
     </tbody></table><script>window.onload=()=>window.print();<\/script></body></html>`);
     w.document.close();
   }

@@ -7,9 +7,15 @@ App-Version 10.49, Build 20261203-082717. Installation bestätigt. Ältere Statu
 - [x] «Dao1 Monica» mit 162 und Wallet `4c16c7a8-…` mit 34 per Receipt bestätigten Zuordnungen korrigiert. Beide Nachprüfungen bestätigen die Bot-IDs in Transaktionen und Claims sowie die nativen Wei-Beträge.
 - [x] Für Wallet `8a3c5dc6-…` fünf Claims für Bot 21 gebucht. Der Rücktransfer an den Staker im gleichen Transferblock wurde im Receipt mit Log-Index 7 bestätigt. Für alle fünf Buchungen sind Bot-ID, APTM und historische USD-Werte in der Datenbank geprüft.
 - [ ] 16 fehlgeschlagene Transaktionen ohne gespeicherten Eingang haben weiterhin Pipeline-Status `pending`.
-- [ ] Update 10.50 installieren. Der Browser leitet bei nativen Miner-Claims die Bot-ID aus den passenden `RewardClaimed`-Logs ab und gleicht den Gesamtbetrag in Wei mit dem nativen Eingang ab. Der Edge Worker prüft die Log-Evidenz vor der regulären Buchung. Die Besitzprüfung akzeptiert mehrere Transfers im letzten vorherigen Block bei eindeutigen Log-Indizes und durchgehender Transferkette. Ein Transfer im Claim-Block bleibt ein Prüffall.
+- [ ] Update 10.51 installieren. Der Browser leitet bei nativen Miner-Claims die Bot-ID aus den passenden `RewardClaimed`-Logs ab und gleicht den Gesamtbetrag in Wei mit dem nativen Eingang ab. Der Edge Worker prüft die Log-Evidenz vor der regulären Buchung. Die Besitzprüfung akzeptiert mehrere Transfers im letzten vorherigen Block bei eindeutigen Log-Indizes und durchgehender Transferkette. Ein Transfer im Claim-Block bleibt ein Prüffall.
 - [ ] Live nach Installation eine Wallet mit nativem Miner-Claim beim Erstimport und einen nachfolgenden neuen Claim per normalem Refresh prüfen. Je Hash muss genau ein Claim mit derselben Bot-ID wie die Transaktion gespeichert sein. Einen zweiten Refresh durchführen und dieselben IDs und Beträge sowie die Anzahl erneut prüfen. Für den serverseitigen Pfad zusätzlich die vorhandene historische Besitzabdeckung und den Pipeline-Abschluss prüfen.
 - [ ] Lokale Tests decken Erstimport mit leerem NFT-Bestand, erneuten Refresh, Wiederaufnahme einer fehlenden Transaktionszuordnung, Wei-Abgleich und Transferreihenfolge ab. SQL-Ausführung in Supabase und Deno-Typprüfung stehen aus.
+
+## Apertum – Historische Kurse und Prelaunch
+
+- [x] 410 historische APTM-Kurse und Gas-USD-Werte für Monicas Legacy-Transaktionen aus vorhandenen blockgenauen Preisankern ergänzt. Kurs, Gaswert und Preisquelle sind für 410/410 verifiziert.
+- [ ] 10.51 kennzeichnet Zeilen vor dem APTM-Marktstart (Block 88’356) in der Transaktionshistorie sowie im Excel- und PDF-Export. Live-Export nach Installation prüfen.
+- [ ] Preisankerlücken der anderen Wallets und automatische Ergänzung älterer fehlender Transaktionskurse bleiben offen.
 
 ## Alchemy – Live-Abnahme
 
