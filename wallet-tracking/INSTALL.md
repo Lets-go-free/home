@@ -1,5 +1,14 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.56 · Build 20261206-160519
+
+1. In Supabase `supabase/migrations/20261206160519_dao_transaction_prices_1056.sql` einmal ausführen.
+2. `index.html` und `projects/dao1/dao1.js` veröffentlichen. Kein Edge-Deployment.
+3. Für den Altbestand `sql/maintenance/dao-apertum-price-backfill-1056.sql` separat einmal im SQL Editor ausführen. Das Skript ist auf den Eigentümer der geprüften Wallet begrenzt und korrigiert mit vorhandenen Kursen und Ankern.
+4. In DAO1 → Transaktionen jeweils eine Apertum-Wallet auswählen und «Daten aktualisieren» ausführen. Die neue Bewertung ergänzt fehlende Felder zuerst aus bestehenden Kursen und Ankern, danach prüft sie bis zu 32 weitere Zielblöcke pro Wallet und Lauf. Offene Blöcke erneut schrittweise prüfen. Die Installation der SQL-Funktion führt selbst noch keinen Backfill aus.
+
+Erstimport und Refresh führen die Bewertung für alle Transaktionstypen aus. Bestehende USD-Werte, manuelle Preise, Pre-Launch und Claim-Buchungen werden geschützt. Live-Abnahme mit einer regulären Transaktion und einem Wiederholungslauf steht aus.
+
 ## Update 10.55 · Build 20261206-143640
 
 Delta ab 10.54. Für die Edge Function `dao-reward-refresh` nur `supabase/functions/dao-reward-refresh/index.ts` ersetzen und die Funktion neu deployen. Die vorhandenen Begleitdateien im Funktionsordner werden für das Deployment benötigt. Danach `index.html` veröffentlichen. Keine neue SQL-Migration. Voraussetzung ist die installierte Migration `20261125123433_dao_automatic_exact_price_1003.sql`.

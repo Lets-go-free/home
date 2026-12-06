@@ -3,14 +3,14 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 const src=fs.readFileSync(new URL('../projects/dao1/dao1.js',import.meta.url),'utf8');
-const start=src.indexOf('  function isSuccessfulMinerPriceRow(');
-const end=src.indexOf('  async function enrichTransactionHistoricalPrices(',start);
+const start=src.indexOf('  const transactionPriceLastAttemptByWallet=');
+const end=src.indexOf('  async function repriceCachedTransactionHistory(',start);
 const code=src.slice(start,end);
 
-test('first refresh prices a fresh and an older miner row; second run only retries unresolved blocks',async()=>{
+test('first refresh prices a fresh and an older regular transfer; second run only retries unresolved blocks',async()=>{
   const rows=[
     {block_number:120000,selector:'0x19da4078',status:'ok',aptm_usd:null,gas_usd:null,gas_aptm:0.1},
-    {block_number:110000,selector:'0x86bb8f37',status:'success',aptm_usd:null,gas_usd:null,gas_aptm:0.2},
+    {block_number:110000,selector:'0xa9059cbb',status:'success',aptm_usd:null,gas_usd:null,gas_aptm:0.2},
     {block_number:100000,selector:'0x19da4078',status:'ok',aptm_usd:null,gas_usd:null,gas_aptm:0.1},
     {block_number:88000,selector:'0x86bb8f37',status:'ok',aptm_usd:null},
     {block_number:130000,selector:'0x19da4078',status:'error',aptm_usd:null},
@@ -20,11 +20,12 @@ test('first refresh prices a fresh and an older miner row; second run only retri
   const network=[];
   const deps={
     isKnownClaimSelector:s=>['0x86bb8f37','0x19da4078'].includes(s),lower:s=>s.toLowerCase(),
+    isPrelaunchTransaction:r=>r.block_number<88356,PRICE_PRELAUNCH_TAG:'prelaunch-no-market-v13',
     walletIdForAddress:()=>'wallet',transactionJobToken:1,loadTransactionRows:async()=>rows,
     APTM_MARKET_START_BLOCK:88356,daoHistoryTxCache:new Map(),setTransactionStatus:()=>{},
     document:{getElementById:()=>null},
     sb:{rpc:async(name,{p_prices})=>{
-      assert.equal(name,'wallettracking_dao_fill_miner_tx_prices_1052');
+      assert.equal(name,'wallettracking_dao_fill_transaction_prices_1056');
       let data=0;
       const gas=rows.at(-1);
       if(gas.gas_usd==null){gas.gas_usd=0.1;data++;}
@@ -43,24 +44,26 @@ test('first refresh prices a fresh and an older miner row; second run only retri
         .map(b=>[b,{sync_block:b,aptm_usd:0.5}]))};
     }
   };
-  const fill=new Function(...Object.keys(deps),code+'\nreturn fillMinerTransactionPrices;')(...Object.values(deps));
-  assert.deepEqual(await fill('address'),{updated:3,missing:1});
+  const fill=new Function(...Object.keys(deps),code+'\nreturn fillHistoricalTransactionPrices;')(...Object.values(deps));
+  assert.deepEqual(await fill('address'),{updated:4,missing:1});
   assert.deepEqual(await fill('address'),{updated:1,missing:0});
   assert.deepEqual(await fill('address'),{updated:0,missing:0});
-  assert.deepEqual(network,[[120000,110000,100000],[100000]]);
+  assert.deepEqual(network,[[130000,120000,110000,100000],[100000]]);
   assert.equal(rows[3].aptm_usd,null);
-  assert.equal(rows[4].aptm_usd,null);
+  assert.equal(rows[4].aptm_usd,0.5);
   assert.equal(rows[5].aptm_usd,null);
 });
 
 test('wallet creation, normal refresh and staged completion run the price path',()=>{
   const worker=fs.readFileSync(new URL('../supabase/functions/dao-reward-refresh/index.ts',import.meta.url),'utf8');
-  const sql=fs.readFileSync(new URL('../supabase/migrations/20261203221311_dao_miner_transaction_prices_1052.sql',import.meta.url),'utf8');
-  assert.match(src,/await fillMinerTransactionPrices\(address,job\)/);
-  assert.match(src,/"minerTransactionPrices",\(\)=>fillMinerTransactionPrices\(address\)/);
+  const dir=new URL('../supabase/migrations/',import.meta.url);
+  const sql=fs.readFileSync(new URL(fs.readdirSync(dir).find(name=>name.endsWith('_dao_transaction_prices_1056.sql')),dir),'utf8');
+  assert.match(src,/await fillHistoricalTransactionPrices\(address,job\)/);
+  assert.match(src,/"transactionPrices",\(\)=>fillHistoricalTransactionPrices\(address\)/);
   assert.match(worker,/finalized\?\.status==='completed' \? await fillFinalizedMinerTransactionPrice/);
   assert.match(sql,/SECURITY INVOKER/);
   assert.match(sql,/FOR UPDATE OF t/);
+  assert.doesNotMatch(sql,/t\.selector|t\.status/);
   assert.doesNotMatch(sql,/UPDATE public\.project_nft_claims|SET claim_reward_usd/);
 });
 
@@ -72,6 +75,7 @@ test('one import fills 850 stored anchors before requesting the five missing blo
   const batches=[];
   const deps={
     isKnownClaimSelector:()=>true,lower:s=>s.toLowerCase(),
+    isPrelaunchTransaction:r=>r.block_number<88356,PRICE_PRELAUNCH_TAG:'prelaunch-no-market-v13',
     walletIdForAddress:()=>'wallet',transactionJobToken:1,loadTransactionRows:async()=>rows,
     APTM_MARKET_START_BLOCK:88356,daoHistoryTxCache:new Map(),setTransactionStatus:()=>{},
     document:{getElementById:()=>null},
@@ -92,7 +96,7 @@ test('one import fills 850 stored anchors before requesting the five missing blo
       return {_anchorByTarget:new Map(blocks.map(b=>[b,{sync_block:b,aptm_usd:0.5}]))};
     }
   };
-  const fill=new Function(...Object.keys(deps),code+'\nreturn fillMinerTransactionPrices;')(...Object.values(deps));
+  const fill=new Function(...Object.keys(deps),code+'\nreturn fillHistoricalTransactionPrices;')(...Object.values(deps));
   assert.deepEqual(await fill('address'),{updated:855,missing:0});
   assert.deepEqual(batches,[500,350,5]);
   assert.deepEqual(await fill('address'),{updated:0,missing:0});
