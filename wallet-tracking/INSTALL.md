@@ -1,6 +1,6 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
-## Update 10.55 · Build 20261206-142956
+## Update 10.55 · Build 20261206-143640
 
 Delta ab 10.54. Für die Edge Function `dao-reward-refresh` nur `supabase/functions/dao-reward-refresh/index.ts` ersetzen und die Funktion neu deployen. Die vorhandenen Begleitdateien im Funktionsordner werden für das Deployment benötigt. Danach `index.html` veröffentlichen. Keine neue SQL-Migration. Voraussetzung ist die installierte Migration `20261125123433_dao_automatic_exact_price_1003.sql`.
 
