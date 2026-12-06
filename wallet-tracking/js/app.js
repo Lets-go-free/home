@@ -3328,7 +3328,7 @@ window.loadAdminTaxPrices=loadAdminTaxPrices;window.saveAdminTaxFxRate=saveAdmin
 
 
 const ADMIN_SYSTEM_TREE = [
-  {id:"support",level:0,label:"💬 Support & Info",status:"planning",start:"DB Basis",daily:"–",open:"–",manual:"–",details:[]},
+  {id:"support",level:0,label:"💬 Support & Hilfe",status:"planning",start:"DB Basis",daily:"–",open:"–",manual:"–",details:[]},
   {id:"chat",level:1,label:"Chat",status:"planning",start:"DB + Realtime",daily:"–",open:"DB",manual:"DB",details:[
     ["Nachrichten","–","Supabase · Chat-Tabellen","–","Login/Tab öffnen/Realtime"],["Ungelesen-Zähler","–","Supabase","–","App-Start"]]},
   {id:"help",level:1,label:"Hilfe",status:"planning",start:"Datei/DOM",daily:"–",open:"lokal",manual:"–",details:[["Allgemeine Hilfe","JS-Modul","–","–","Tab öffnen"]]},

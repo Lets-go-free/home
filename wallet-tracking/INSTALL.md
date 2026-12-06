@@ -1,3 +1,9 @@
+# Update 10.67 · 20261206-212640
+
+Delta auf 10.66. Alle mitgelieferten Dateien veröffentlichen. Support & Hilfe, acht Kapitel, Artikelsuche, Entdecken & prüfen und Fragezeichen per Hover, Fokus und Antippen prüfen; dynamisch geladene DAO1/TLN-Titel und mobile Darstellung prüfen. Keine SQL-/Edge-/Secret-/Cron-Änderungen. Job 18 unverändert; Job 17 bis zur Abnahme deaktiviert.
+
+---
+
 # Update 10.66 · 20261206-211752
 
 Delta auf 10.65. Alle mitgelieferten Dateien veröffentlichen; Admin → Dokumentation, Suche, Themenfilter, aufklappbare Artikel, Exportwerkzeuge, Version und Nicht-Admin-Ansicht prüfen. Keine SQL-, Edge-, Secret- oder Cron-Änderung. Job 18 und Job 17 unverändert. `node tools/sync-admin-documentation.mjs --check` und `node tools/sync-open-items.mjs --check` prüfen die synchronen Markdown-Quellen.

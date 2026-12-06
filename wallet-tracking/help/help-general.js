@@ -4,7 +4,7 @@ const articles = [
   {
     "group": "Erste Schritte",
     "title": "Wallet erfassen",
-    "answer": "Erfasse deine öffentlichen Wallet-Adressen, damit WalletTracking deine Bestände anzeigen kann.",
+    "answer": "WalletTracking liest öffentliche Blockchain-Daten zu deinen Wallet-Adressen und zeigt Bestände und projektbezogene Erträge an. Du kannst eigene und fremde Wallets zur Beobachtung erfassen, ohne Zugriff auf deren Guthaben zu benötigen.",
     "steps": [
       "Öffne Meine Wallets und klicke auf + Wallet hinzufügen.",
       "Gib der Wallet einen Namen und trage die passenden öffentlichen Adressen ein.",
@@ -18,7 +18,7 @@ const articles = [
   {
     "group": "Erste Schritte",
     "title": "Wallet ändern oder entfernen",
-    "answer": "Du kannst die Angaben einer erfassten Wallet jederzeit ändern.",
+    "answer": "Wenn sich eine Bezeichnung, ein Besitzer oder eine Adresse ändert, kannst du die erfassten Angaben anpassen. Entferne eine Wallet, wenn du ihre Bestände und Aktivitäten nicht mehr in WalletTracking verfolgen möchtest.",
     "steps": [
       "Öffne Meine Wallets und klappe die gewünschte Wallet auf.",
       "Ändere Name, Besitzer oder Adresse und klicke auf Speichern.",
@@ -31,7 +31,7 @@ const articles = [
   {
     "group": "Dashboard",
     "title": "Eigene und verwaltete Wallets anzeigen",
-    "answer": "Die Wallet-Ansicht bestimmt, welche Bestände du siehst.",
+    "answer": "Die Wallet-Ansicht hilft dir, dein eigenes Vermögen von den Wallets anderer Personen zu trennen. So kannst du zum Beispiel die Bestände einer bestimmten Person untersuchen, ohne sie mit deinen eigenen zu vermischen.",
     "steps": [
       "Wähle oben bei Wallet-Ansicht Eigene Wallets, Wallets aller Personen oder eine erfasste Person.",
       "Kontrolliere den Filter, wenn eine Wallet oder ein Betrag fehlt."
@@ -43,7 +43,7 @@ const articles = [
   {
     "group": "Dashboard",
     "title": "Daten aktualisieren",
-    "answer": "Du siehst zunächst den letzten gespeicherten Stand.",
+    "answer": "WalletTracking zeigt zuerst die zuletzt gespeicherten Bestände und Preise an. Mit Daten aktualisieren kannst du einen neuen Abruf anstossen, wenn du beispielsweise nach einem Transfer den neuen Bestand sehen möchtest.",
     "steps": [
       "Öffne Dashboard → Übersicht.",
       "Kontrolliere Datenstatus und Preisstand.",
@@ -56,7 +56,7 @@ const articles = [
   {
     "group": "Dashboard",
     "title": "Vermögen und Rewards verstehen",
-    "answer": "Gesamtvermögen umfasst bewertbare freie und gebundene Bestände.",
+    "answer": "Die Übersicht unterscheidet freie Bestände, gebundene Anlagen und Erträge. So erkennst du, welcher Teil deines Vermögens nicht als gebunden ausgewiesen ist und welche Rewards in der gewählten Periode erfasst wurden.",
     "steps": [
       "Frei verfügbar zeigt den nicht als gebunden ausgewiesenen Anteil.",
       "Aktuell gebunden zeigt belegte gebundene Positionen; ein abgelaufenes Staking ist nicht automatisch ausbezahlt.",
@@ -69,7 +69,7 @@ const articles = [
   {
     "group": "Dashboard",
     "title": "Was muss ich tun?",
-    "answer": "Hier findest du Hinweise auf ausstehende Prüfungen.",
+    "answer": "Dieser Bereich sammelt Aufgaben, bei denen deine Entscheidung benötigt wird, etwa unbekannte Token oder mögliche Miner-Nachzahlungen. Durch die Prüfung hilfst du, Bestände und Erträge korrekt einzuordnen.",
     "steps": [
       "Öffne die betreffende Aufgabe im Dashboard.",
       "Prüfe die angezeigte Wallet und die Angaben.",
@@ -82,7 +82,7 @@ const articles = [
   {
     "group": "Token",
     "title": "Unbekannte Token prüfen",
-    "answer": "Unbekannte Token sind nicht automatisch Spam.",
+    "answer": "Entdecken & prüfen sucht nach Token auf deinen Wallets, die WalletTracking noch nicht kennt. Damit kannst du auch neue oder unerwartete Guthaben finden und entscheiden, welche Token in deiner Übersicht berücksichtigt werden sollen. Unerwünschte Token lassen sich als Spam markieren; dadurch werden sie nicht auf der Blockchain gelöscht. Prüfe unbekannte Token anhand ihrer Contract-Adresse, ohne Links zu öffnen oder Transaktionen zu signieren.",
     "steps": [
       "Öffne Meine Token → Entdecken & prüfen.",
       "Wähle Wallets und Chains und prüfe die gefundenen Token.",
@@ -95,7 +95,7 @@ const articles = [
   {
     "group": "Token",
     "title": "Eigene sichere Token",
-    "answer": "Hier verwaltest du deine persönlich als sicher erfassten Token.",
+    "answer": "Hier verwaltest du Token, die du persönlich als sicher eingestuft hast. So kannst du dir bekannte Token gezielt berücksichtigen lassen, auch wenn sie nicht in der allgemeinen Liste vordefinierter Token stehen.",
     "steps": [
       "Öffne Meine Token → Eigene sichere Token.",
       "Kontrolliere Chain und Contract-Adresse des Tokens.",
@@ -108,7 +108,7 @@ const articles = [
   {
     "group": "Analyse & Berichte",
     "title": "Wallet-Bestände im Zeitverlauf",
-    "answer": "Die historischen Bestände zeigen gespeicherte Bewertungen zu verschiedenen Tagen.",
+    "answer": "Die historischen Wallet-Bestände helfen dir, die Entwicklung deiner erfassten Vermögenswerte über mehrere Tage zu verfolgen. Änderungen können sowohl durch Zu- und Abgänge als auch durch Kursbewegungen entstehen.",
     "steps": [
       "Öffne Dashboard → Wallet-Bestände.",
       "Kontrolliere die Wallet-Ansicht und den angezeigten Zeitraum.",
@@ -121,7 +121,7 @@ const articles = [
   {
     "group": "Analyse & Berichte",
     "title": "Bestand per 31.12.",
-    "answer": "Erstelle eine Stichtagsübersicht für deine Unterlagen.",
+    "answer": "Die Stichtagsübersicht zeigt Bestände zu einem bestimmten Jahresende und dient als Grundlage für deine persönlichen Unterlagen, etwa für die Steuererklärung. Kontrolliere dabei die gewählte Währung und allfällige fehlende Bewertungen.",
     "steps": [
       "Öffne Dashboard → Bestand per 31.12.",
       "Wähle Stichtag, Zeitzone, Wallet und Preisgrundlage USD oder CHF (ESTV).",
@@ -134,7 +134,7 @@ const articles = [
   {
     "group": "Analyse & Berichte",
     "title": "NFTs, Gebühren und Freigaben",
-    "answer": "Unter Analyse / Berichte findest du die Detailansichten.",
+    "answer": "Die Detailansichten zeigen neben Tokenbeständen weitere Aktivitäten und Positionen: NFTs, Liquidität in Pools, bezahlte Netzwerkgebühren und bestehende Token-Freigaben. Damit kannst du einzelne Wallets gezielter untersuchen.",
     "steps": [
       "Wähle NFTs, Liquidity Pools, Gebühren (sofern verfügbar) oder Freigaben.",
       "Wähle die gewünschte Wallet.",
@@ -147,7 +147,7 @@ const articles = [
   {
     "group": "Konto & Support",
     "title": "Anmelden oder Passwort vergessen",
-    "answer": "Melde dich mit E-Mail und Passwort an; Google ist optional.",
+    "answer": "Du kannst dich mit deiner E-Mail-Adresse und einem Passwort anmelden oder optional Google nutzen. Wenn du dein Passwort vergessen hast, kannst du es über die Wiederherstellungsfunktion neu setzen.",
     "steps": [
       "Nutze das Login-Formular.",
       "Falls nötig, wähle Passwort vergessen und folge der E-Mail.",
@@ -160,9 +160,9 @@ const articles = [
   {
     "group": "Konto & Support",
     "title": "Daten oder Konto löschen",
-    "answer": "Daten zurücksetzen und Konto löschen sind verschiedene Aktionen.",
+    "answer": "Dieser Bereich gibt dir Kontrolle über deine gespeicherten WalletTracking-Daten. Du kannst deine Daten zurücksetzen, ohne dein Login zu löschen, oder dein Konto endgültig entfernen. Blockchain-Guthaben werden dadurch nicht gelöscht.",
     "steps": [
-      "Öffne Support & Info → Daten & Konto.",
+      "Öffne Support & Hilfe → Daten & Konto.",
       "Wähle die passende Aktion und lies die Warnung.",
       "Bestätige nur, wenn du die Daten wirklich löschen möchtest."
     ],
@@ -173,11 +173,11 @@ const articles = [
   {
     "group": "Konto & Support",
     "title": "Hilfe bei fehlenden Daten",
-    "answer": "Prüfe zuerst, ob die richtige Wallet ausgewählt und der Stand aktuell ist.",
+    "answer": "Wenn ein Betrag, eine Transaktion oder ein Ertrag fehlt, überprüfe zuerst die ausgewählte Wallet, Chain und den Zeitraum sowie den Datenstand. Falls das Problem bestehen bleibt, kannst du es im Support-Chat mit den relevanten Angaben melden.",
     "steps": [
       "Kontrolliere Wallet-Ansicht, Chain und Zeitraum.",
       "Aktualisiere die Daten bei Bedarf einmal.",
-      "Öffne Support & Info → Chat und nenne Funktion, Wallet-Bezeichnung, Fehlermeldung und gegebenenfalls Transaktionshash."
+      "Öffne Support & Hilfe → Chat und nenne Funktion, Wallet-Bezeichnung, Fehlermeldung und gegebenenfalls Transaktionshash."
     ],
     "note": "Niemals Seed-Phrase, Private Key oder Passwort weitergeben.",
     "keywords": "support problem fehler",
@@ -186,7 +186,7 @@ const articles = [
   {
     "group": "Projekte",
     "title": "DAO1 / APTMDAO öffnen",
-    "answer": "Hier findest du Bot-Claims, Referral Rewards, Team und Transaktionen.",
+    "answer": "Die DAO1/APTMDAO-Projektansicht fasst deine Miner-Bots, Auszahlungen, Empfehlungsvergütungen und Partneraktivitäten zusammen. Du kannst einzelne Wallets oder die angebotene Gesamtansicht verwenden, um deine Aktivitäten nachzuvollziehen.",
     "steps": [
       "Öffne Dashboard → DeFi-Projekte → DAO1, sofern das Projekt angezeigt wird.",
       "Wähle den gewünschten Untertab oder Hilfe."
@@ -198,7 +198,7 @@ const articles = [
   {
     "group": "Projekte",
     "title": "TLN / VOW öffnen",
-    "answer": "Hier findest du Stakings, Loans, VOW.ID und Rewards.",
+    "answer": "Die TLN/VOW-Projektansicht bündelt deine projektbezogenen Anlagen und Erträge, darunter Stakings, Loans, VOW.ID Member Rewards und Empfehlungsvergütungen. Sie hilft dir, die unterschiedlichen Arten von Positionen getrennt zu betrachten.",
     "steps": [
       "Öffne Dashboard → DeFi-Projekte → TLN / VOW.",
       "Wähle den gewünschten Untertab oder Hilfe."
@@ -210,7 +210,7 @@ const articles = [
   {
     "group": "DAO1 / APTMDAO",
     "title": "Bot-Claims ansehen",
-    "answer": "Bot-Claims sind nachgewiesene Miner-Auszahlungen.",
+    "answer": "Bot-Claims zeigen nachgewiesene Auszahlungen deiner Miner-Bots. Du kannst nachvollziehen, wann welcher Betrag eingegangen ist, welchem Bot er zugeordnet wurde und welchen historischen Wert die Auszahlung hatte, sofern ein Kurs vorhanden ist.",
     "steps": [
       "Öffne DAO1 → Bot-Claims.",
       "Wähle Alle Wallets oder eine einzelne Wallet und bei Bedarf einen Bot.",
@@ -223,7 +223,7 @@ const articles = [
   {
     "group": "DAO1 / APTMDAO",
     "title": "Referral Rewards prüfen",
-    "answer": "Empfehlungsvergütungen sind getrennt von Bot-Claims.",
+    "answer": "Referral Rewards zeigen Vergütungen aus Empfehlungen getrennt von deinen eigenen Miner-Auszahlungen. So kannst du nachvollziehen, welche Beträge aus dem Empfehlungsprogramm stammen, ohne sie mit Bot-Erträgen zu vermischen.",
     "steps": [
       "Öffne DAO1 → Referral Rewards.",
       "Wähle die gewünschte Wallet oder Alle Wallets.",
@@ -236,7 +236,7 @@ const articles = [
   {
     "group": "DAO1 / APTMDAO",
     "title": "Team und Partnerkäufe",
-    "answer": "DAO1 und APTMDAO haben getrennte Teamstrukturen.",
+    "answer": "Der Team-Bereich zeigt die erfassten Partnerbeziehungen und Partnerkäufe. DAO1 und APTMDAO besitzen getrennte Teamstrukturen; wähle das passende System, um die verfügbaren Partneraktivitäten richtig einzuordnen.",
     "steps": [
       "Öffne DAO1 → Team und wähle die gewünschte Struktur.",
       "Öffne Partneraktivitäten, um Käufe zu prüfen.",
@@ -249,7 +249,7 @@ const articles = [
   {
     "group": "DAO1 / APTMDAO",
     "title": "Apertum-Transaktionen prüfen",
-    "answer": "Die Transaktionshistorie zeigt erfasste Blockchain-Aktivitäten.",
+    "answer": "Die Apertum-Transaktionshistorie zeigt die erfassten Blockchain-Aktivitäten deiner Wallets. Damit kannst du Zahlungen, Gebühren, Claims und fehlgeschlagene Transaktionen nachvollziehen und die angebotenen Exporte für deine Unterlagen nutzen.",
     "steps": [
       "Öffne DAO1 → Transaktionen.",
       "Wähle Wallet und Zeitraum.",
@@ -262,7 +262,7 @@ const articles = [
   {
     "group": "DAO1 / APTMDAO",
     "title": "Miner-Nachzahlungen prüfen",
-    "answer": "Einige wAPTM-Eingänge benötigen deine Entscheidung.",
+    "answer": "Bei einigen wAPTM-Eingängen lässt sich nicht automatisch feststellen, ob es sich um eine Miner-Nachzahlung handelt. Diese Prüffunktion ermöglicht dir, den Eingang anhand der Transaktion zu beurteilen und gegebenenfalls als Bot-Claim zu bestätigen.",
     "steps": [
       "Öffne die Aufgabe im Dashboard oder Bot-Claims.",
       "Prüfe Betrag, Datum und Transaktionslink.",
@@ -275,7 +275,7 @@ const articles = [
   {
     "group": "DAO1 / APTMDAO",
     "title": "Mining-Bot Upgrade",
-    "answer": "Ein Upgrade kann den ursprünglichen Kauf mit einem neuen Bot verbinden.",
+    "answer": "Bei einem Mining-Bot-Upgrade kann ein neuer Bot aus einer früheren Position entstehen. Die Ansicht hilft dir, ursprünglichen Kauf und Upgrade nachzuvollziehen, sofern die Verbindung zwischen beiden eindeutig belegt ist.",
     "steps": [
       "Prüfe den neuen Bot im Projekt bzw. im NFT-Bereich.",
       "Vergleiche ursprünglichen Kauf und Upgrade-Transaktion."
@@ -287,7 +287,7 @@ const articles = [
   {
     "group": "TLN / VOW",
     "title": "Kurse und Pools",
-    "answer": "Hier findest du Projekt-Token und Liquidity Pools.",
+    "answer": "Die Kurs- und Poolübersicht zeigt die verfügbaren Marktwerte der Projekt-Token und Liquiditätspools. Sie hilft dir, den Wert von Token und LP-Positionen zu verstehen und zwischen einzelnen Chains zu unterscheiden.",
     "steps": [
       "Öffne TLN / VOW → Kurse und Pools.",
       "Wähle die gewünschte Chain und prüfe Token- oder Pool-Kurs."
@@ -299,7 +299,7 @@ const articles = [
   {
     "group": "TLN / VOW",
     "title": "Stakings und Rewards",
-    "answer": "Hier findest du laufende und abgeschlossene Stakings.",
+    "answer": "Die Staking-Ansicht zeigt, welche Positionen noch gebunden sind, wann ihre Laufzeit endet und welche Erträge oder Auszahlungen erfasst wurden. So kannst du laufende und abgeschlossene Anlagen getrennt beurteilen.",
     "steps": [
       "Öffne Staking/Rewards.",
       "Wähle die Wallet und prüfe Laufzeit, gebundenen Bestand und Rewards.",
@@ -312,7 +312,7 @@ const articles = [
   {
     "group": "TLN / VOW",
     "title": "Loans verstehen",
-    "answer": "Die Loan-Ansicht unterscheidet Auszahlung, Zins und Sicherheit.",
+    "answer": "Die Loan-Ansicht hilft dir, deine Kreditpositionen nachzuvollziehen: ausgegebene Beträge, Sicherheiten, Zinsen und den verfügbaren Status. Damit kannst du zwischen einem Kreditbetrag und dem tatsächlich erhaltenen Betrag unterscheiden.",
     "steps": [
       "Öffne Loans und wähle die Wallet.",
       "Prüfe Brutto-Mint, Nettoauszahlung, Collateral und Status.",
@@ -325,7 +325,7 @@ const articles = [
   {
     "group": "TLN / VOW",
     "title": "VOW.ID – Member Rewards erfassen",
-    "answer": "Du kannst erhaltene Member Rewards manuell dokumentieren.",
+    "answer": "Mit Member Rewards kannst du deine bei VOW.ID erhaltenen Einkaufsvergütungen dokumentieren. Die Erfassung berücksichtigt den historischen Wert der erhaltenen v$ und der eingesetzten VOW, damit der Nettoertrag nachvollziehbar wird.",
     "steps": [
       "Öffne VOW.ID und wähle im Formular Claim erfassen die Wallet.",
       "Erfasse MR-Datum, Claim-Zeit, erhaltene v$, eingesetzte VOW und die historischen Kurse.",
@@ -338,7 +338,7 @@ const articles = [
   {
     "group": "TLN / VOW",
     "title": "Referral- und Bonus-Rewards",
-    "answer": "Empfehlungsvergütungen und Bonuszahlungen werden getrennt angezeigt.",
+    "answer": "Diese Ansichten trennen Empfehlungsvergütungen und Bonuszahlungen von Staking-Erträgen. Dadurch kannst du erkennen, aus welcher Art von Vergütung ein erfasster Ertrag stammt.",
     "steps": [
       "Öffne Referral Rewards oder Bonus-Rewards.",
       "Kontrolliere Wallet, Zeitraum und Originaltoken."
@@ -350,7 +350,7 @@ const articles = [
   {
     "group": "TLN / VOW",
     "title": "Team ansehen",
-    "answer": "Der Team-Bereich zeigt die erfassten TLN-Partnerbeziehungen.",
+    "answer": "Der Team-Bereich zeigt die erfassten TLN-Partnerbeziehungen und die verfügbaren Details zu einzelnen Partnern. Damit kannst du deine Teamstruktur nachvollziehen, soweit entsprechende Daten vorhanden sind.",
     "steps": [
       "Öffne Team.",
       "Wähle die gewünschte Wallet oder die angebotene Gesamtansicht.",
@@ -363,7 +363,7 @@ const articles = [
   {
     "group": "TLN / VOW",
     "title": "VOW/v$ Handel",
-    "answer": "Der Handelstab zeigt Marktdaten, sofern er freigeschaltet ist.",
+    "answer": "Der VOW/v$-Handelstab zeigt erfasste Marktaktivitäten wie Käufe und Verkäufe. Die Auswahl nach Zeitraum und Chain hilft dir, die Handelsaktivität zu vergleichen, ohne selbst eine Transaktion auszulösen.",
     "steps": [
       "Öffne VOW/v$ Handel, wenn der Tab sichtbar ist.",
       "Wähle den angebotenen Zeitraum und die Chain."
@@ -373,6 +373,16 @@ const articles = [
     "scope": "tlnvow"
   }
 ];
+const groupDescriptions = {
+  "Erste Schritte": "Hier lernst du, wie du deine Wallets erfasst und verwaltest. WalletTracking beobachtet öffentliche Adressen; es verwahrt keine Coins und benötigt keinen privaten Schlüssel.",
+  "Dashboard": "Das Dashboard gibt dir einen Überblick über deine erfassten Vermögenswerte, gebundenen Positionen und Erträge. Du kannst zwischen eigenen und verwalteten Wallets wechseln und den Datenstand kontrollieren.",
+  "Token": "Hier entscheidest du, welche Token du beobachten möchtest. Du kannst unbekannte Guthaben entdecken, vertrauenswürdige Token aufnehmen und unerwünschte Spam-Token aus der Anzeige ausschliessen.",
+  "Analyse & Berichte": "Untersuche Bestände, historische Entwicklungen, NFTs, Pools, Gebühren und Freigaben im Detail. Die Auswertungen helfen dir auch bei der Vorbereitung deiner Unterlagen.",
+  "Konto & Support": "Hier findest du Unterstützung beim Login, bei fehlenden Daten und bei der Verwaltung deines Kontos. Du erfährst auch, wie du deine Daten zurücksetzen oder dein Konto löschen kannst.",
+  "Projekte": "Die Projektansichten bündeln die Aktivitäten und Anlagen bestimmter DeFi-Projekte, damit du projektbezogene Erträge und Positionen getrennt vom allgemeinen Wallet-Bestand nachvollziehen kannst.",
+  "DAO1 / APTMDAO": "Hier geht es um Miner-Bots, deren Auszahlungen, Empfehlungsvergütungen, Teamstrukturen und die Apertum-Transaktionshistorie. Du kannst nachvollziehen, welche Aktivitäten zu deinen Wallets gehören.",
+  "TLN / VOW": "Dieser Bereich erklärt die verschiedenen Anlagen und Vergütungen im TLN/VOW-Umfeld: Liquiditätspools, Stakings, Loans, VOW.ID Member Rewards, Empfehlungsvergütungen und Handel."
+};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function render(id,scope='all'){
   const el=document.getElementById(id); if(!el)return;
@@ -386,15 +396,15 @@ function render(id,scope='all'){
   let topic='';
   function update(){
     const terms=input.value.toLocaleLowerCase('de-CH').trim().split(/\s+/).filter(Boolean);
-    const filtered=rows.filter(a=>(!topic||a.group===topic)&&terms.every(t=>Object.values(a).flat().join(' ').toLocaleLowerCase('de-CH').includes(t)));
+    const filtered=rows.filter(a=>(!topic||a.group===topic)&&terms.every(t=>[...Object.values(a).flat(),groupDescriptions[a.group]].join(' ').toLocaleLowerCase('de-CH').includes(t)));
     count.textContent=`${filtered.length} von ${rows.length} Anleitungen`;
-    results.innerHTML=filtered.length?groups.map(g=>{const items=filtered.filter(a=>a.group===g);return items.length?`<section class="wt-help-group"><h3>${esc(g)}</h3>${items.map(a=>`<details class="custom-token-card wt-help-article" ${terms.length?'open':''}><summary>${esc(a.title)}</summary><p>${esc(a.answer)}</p><ol>${a.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><p class="note"><strong>Gut zu wissen:</strong> ${esc(a.note)}</p></details>`).join('')}</section>`:'';}).join(''):'<p>Keine passende Anleitung gefunden. Wähle Alle Themen oder suche mit einem anderen Begriff. Bei Fragen hilft dir Support &amp; Info → Chat.</p>';
+    results.innerHTML=filtered.length?groups.map(g=>{const items=filtered.filter(a=>a.group===g);return items.length?`<section class="wt-help-group"><h3>${esc(g)}</h3><p class="wt-help-intro">${esc(groupDescriptions[g])}</p>${items.map(a=>`<details class="custom-token-card wt-help-article" ${terms.length?'open':''}><summary>${esc(a.title)}</summary><p>${esc(a.answer)}</p><ol>${a.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><p class="note"><strong>Gut zu wissen:</strong> ${esc(a.note)}</p></details>`).join('')}</section>`:'';}).join(''):'<p>Keine passende Anleitung gefunden. Wähle Alle Themen oder suche mit einem anderen Begriff. Bei Fragen hilft dir Support &amp; Hilfe → Chat.</p>';
   }
   input.addEventListener('input',update);
   el.querySelectorAll('[data-topic]').forEach(b=>b.addEventListener('click',()=>{topic=b.dataset.topic;el.querySelectorAll('[data-topic]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));update();}));
   update();
 }
-window.WTUserHelp=Object.freeze({render});
+window.WTUserHelp=Object.freeze({render,description:title=>articles.find(a=>a.title===title)?.answer||groupDescriptions[title]||null});
 window.renderGeneralHelp=()=>render('generalHelpContent');
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',window.renderGeneralHelp,{once:true});else window.renderGeneralHelp();
 })();

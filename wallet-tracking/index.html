@@ -132,7 +132,7 @@
 <title>Token-Übersicht Wallets</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><text y=%2250%22 x=%2250%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 font-size=%2252%22>💼</text></svg>">
 <link rel="stylesheet" href="./css/wallet-tracking.css?v=20261118-162315">
-<link rel="stylesheet" href="./help/help.css?v=20261206-211333">
+<link rel="stylesheet" href="./help/help.css?v=20261206-212640">
 <link rel="stylesheet" href="./projects/tln-vow/tln-vow-discovery.css?v=20261122-220523">
 <style>
   /* Phase 7.06: Login bleibt auch mit Browser-/iCloud-/1Password-Popups bedienbar.
@@ -189,11 +189,11 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="secondary" onclick="signInWithGoogle()">Mit Google anmelden</button>
       </div>
-      <div class="note" style="margin-top:6px">Google ist optional. Bestehende Konten sollten Google zuerst eingeloggt unter <strong>Support &amp; Info → Daten &amp; Konto</strong> verknüpfen.</div>
+      <div class="note" style="margin-top:6px">Google ist optional. Bestehende Konten sollten Google zuerst eingeloggt unter <strong>Support &amp; Hilfe → Daten &amp; Konto</strong> verknüpfen.</div>
     </div>
     <details style="margin-top:12px">
       <summary class="note" style="cursor:pointer">Übergang / Recovery für bestehende Konten ohne Passwort</summary>
-      <div class="note" style="margin-top:8px">Nur für bestehende Konten, die noch kein Passwort eingerichtet haben: einmaligen Login-Link per E-Mail öffnen und danach unter <strong>Support &amp; Info → Daten &amp; Konto</strong> ein Passwort setzen. Dies ist kein Standard-Login.</div>
+      <div class="note" style="margin-top:8px">Nur für bestehende Konten, die noch kein Passwort eingerichtet haben: einmaligen Login-Link per E-Mail öffnen und danach unter <strong>Support &amp; Hilfe → Daten &amp; Konto</strong> ein Passwort setzen. Dies ist kein Standard-Login.</div>
       <button class="secondary" style="margin-top:8px" onclick="sendMagicLink()">Recovery-/Übergangslink senden</button>
     </details>
     <div id="authStatus" class="note" style="margin-top:10px"></div>
@@ -228,7 +228,7 @@
         <button type="button" class="main-nav-btn" data-main-section="settings" onclick="showMainSection('settings')"><span class="main-nav-icon">⚙️</span> <span>Einstellungen</span></button>
         <button type="button" class="main-nav-btn" data-main-section="tokens" onclick="showMainSection('tokens')"><span class="main-nav-icon">🪙</span> <span>Meine Token</span></button>
         <button type="button" class="main-nav-btn" data-main-section="analysis" onclick="showMainSection('analysis')"><span class="main-nav-icon">📊</span> <span>Analyse / Berichte</span></button>
-        <button type="button" class="main-nav-btn" data-main-section="support" onclick="showMainSection('support')"><span class="main-nav-icon">💬</span> <span>Support &amp; Info</span></button>
+        <button type="button" class="main-nav-btn" data-main-section="support" onclick="showMainSection('support')"><span class="main-nav-icon">💬</span> <span>Support &amp; Hilfe</span></button>
         <button type="button" class="main-nav-btn" data-main-section="admin" id="adminMainNavBtn" onclick="showMainSection('admin')" style="display:none"><span class="main-nav-icon">⚙️</span> <span>Admin-Bereich</span></button>
       </nav>
     </aside>
@@ -293,6 +293,7 @@
     </div>
 
     <div id="tab-tracking" class="tab-panel">
+      <div class="section-title">Wallet-Bestände</div>
       <div id="centralProjectRefreshScratch" style="display:none"></div>
       <div class="note" style="margin-bottom:14px">
         Beim Login wird der letzte benutzerbezogene Tages-Snapshot geladen. Eine zusätzliche Live-Prüfung erfolgt nur nach Klick auf «Daten aktualisieren». Der Zeitstempel im Tab «Wallet-Bestände» bezeichnet den Wallet-Snapshot; der globale Tokenpreisstand wird separat ausgewiesen. Der zentrale manuelle Button „Daten aktualisieren“ bleibt im Dashboard. Aktuelle Kurse werden global automatisch je 15-Minuten-Slot nachgeführt; der manuelle Preis-Refresh ist nur für Admins sichtbar. Die Token-Discovery läuft bei einer neu erfassten Wallet genau einmal automatisch; spätere Discovery-Aktualisierungen und Gebühren bleiben bewusst manuell.
@@ -397,6 +398,7 @@
     </div>
 
     <div id="tab-wallets" class="tab-panel">
+      <div class="section-title">Meine Wallets</div>
       <div class="note" id="evmWalletChainsNote" style="margin-bottom:14px"></div>
       <div class="wallet-input-toolbar" role="group" aria-label="Wallets auf- und zuklappen">
         <button type="button" class="secondary" onclick="toggleAllWalletInputs(true)">Alle aufklappen</button>
@@ -409,6 +411,7 @@
     </div>
 
     <div id="tab-predefined" class="tab-panel">
+      <div class="section-title">Vordefinierte Token</div>
       <div class="action-row">
         <button class="secondary" onclick="refreshPredefinedTokens()">🔄 Liste neu laden (nach SQL-Änderungen)</button>
       </div>
@@ -473,6 +476,7 @@
     </div>
 
     <div id="tab-custom" class="tab-panel">
+      <div class="section-title">Eigene sichere Token</div>
       <div class="custom-token-card">
         <div class="custom-token-grid">
           <div>
@@ -501,7 +505,7 @@
       <div class="section-title">🔍 Entdecken &amp; prüfen</div>
       <div class="custom-token-card">
         <div class="note" style="margin-bottom:12px">
-          Eine neu erfasste Wallet wird genau einmal automatisch auf unbekannte Token geprüft. Danach zeigt das Dashboard unter „Was muss ich tun?“ offene Treffer, bis jeder Token als sicher oder als Spam klassifiziert wurde.
+          Mit Entdecken &amp; prüfen findest du Token auf deinen Wallets, die WalletTracking noch nicht kennt. So kannst du unerwartete Guthaben entdecken und entscheiden, welche Token du in deiner Übersicht berücksichtigen möchtest. Als Spam markierte Token werden aus der Anzeige ausgeschlossen, aber nicht von der Blockchain gelöscht. Prüfe unbekannte Token anhand ihrer Contract-Adresse, ohne verdächtige Links zu öffnen oder Transaktionen zu signieren.<br><br>Eine neu erfasste Wallet wird genau einmal automatisch auf unbekannte Token geprüft. Danach zeigt das Dashboard unter „Was muss ich tun?“ offene Treffer, bis jeder Token als sicher oder als Spam klassifiziert wurde.
           Standardmäßig siehst du die gespeicherten Ergebnisse aller Wallets; eine einzelne Wallet bleibt auswählbar. Die Chain-Auswahl gilt für Anzeige und Scan. Freigegebene Wallets werden nacheinander geprüft, gesperrte übersprungen. Du kannst alle offenen entdeckten Tokens gemeinsam als Spam markieren, auch ohne bisherigen Verdacht; bereits sichere Tokens bleiben ausgeschlossen und gleiche Tokens je Chain zählen bei der Bestätigung einmal. EVM-Chains nutzen dafür aktuell noch Alchemy. Um das API-Kontingent zu schützen, ist für normale Benutzer nach einem Scan
           <strong>je Wallet 30 Tage bis zur nächsten manuellen Aktualisierung</strong> vorgesehen; Admins sind von dieser Sperre ausgenommen. Das Ergebnis wird in Supabase gespeichert.
         </div>
@@ -532,6 +536,7 @@
     </div>
 
     <div id="tab-fees" class="tab-panel">
+      <div class="section-title">Gebühren</div>
       <div class="custom-token-card">
         <div class="note" style="margin-bottom:12px">
           Summiert die tatsächlich bezahlten Netzwerk-Gebühren einer Wallet. In Phase 1 werden ausschließlich die tatsächlich bezahlten Gebühren im jeweiligen nativen Coin angezeigt. Gespeicherte ETH/BSC-Werte werden sofort aus Supabase angezeigt;
@@ -578,6 +583,7 @@
     </div>
 
     <div id="tab-approvals" class="tab-panel">
+      <div class="section-title">Freigaben</div>
       <div class="custom-token-card">
         <div class="note" style="margin-bottom:12px">
           Zeigt aktive Token-Freigaben ("Approvals") an Dapps/Contracts – ein häufig unterschätztes Sicherheitsrisiko,
@@ -649,6 +655,7 @@
     </div>
 
     <div id="tab-nfts" class="tab-panel">
+      <div class="section-title">NFTs</div>
       <div class="custom-token-card">
         <div class="note" style="margin-bottom:12px">
           Zeigt die NFTs (ERC-721/ERC-1155) einer Wallet. Verwendet je Chain den konfigurierten NFT-Provider und läuft bewusst
@@ -684,6 +691,7 @@
     </div>
 
     <div id="tab-chat" class="tab-panel">
+      <div class="section-title">Support-Chat</div>
       <div id="userChatView" class="custom-token-card">
         <div class="note" style="margin-bottom:12px">Direkter Draht zum Support – Nachrichten hier sind nur für dich und die Admins sichtbar.</div>
         <div id="chatMessagesContainer" style="max-height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:14px;padding:4px"></div>
@@ -1515,7 +1523,7 @@
   </div>
 
   <footer>
-          <span id="footerVersionLine">Version: 06.12.2026 21:17:52 CET · Phase 10.66 · Build 20261206-211752</span><br>
+          <span id="footerVersionLine">Version: 06.12.2026 21:26:40 CET · Phase 10.67 · Build 20261206-212640</span><br>
     Datenquellen: PublicNode-RPCs (kostenlose EVM-Wallet-Bestände), explorer.apertum.io, api.trongrid.io, blockstream.info, xrpscan.com, Alchemy Solana Account Archive, CoinGecko via Supabase Edge Proxy + api.geckoterminal.com (Fallback-Kurse) sowie integrierte TLN/VOW-On-Chain-Poolpreise (Vorrang per Contract-Adresse). Alchemy wird aktuell nur noch für verbleibende Spezialfunktionen (Token-Discovery, Freigaben, NFTs) verwendet. Gebühren: ETH/Avalanche über Routescan, BSC über NodeReal/BSCTrace, Polygon/Arbitrum/Base über Blockscout. Keine Gewähr für Vollständigkeit oder Richtigkeit der Drittanbieter-Daten.
   </footer>
 </div>
@@ -1536,15 +1544,16 @@
 
 <!-- Ausgelagerte Module: normale Script-Tags mit Cache-Buster.
      Kein dynamischer document.write-Loader mehr. -->
-<script src="./admin/ideas.js?v=20261206-211752"></script>
-<script src="./help/help-general.js?v=20261206-211333"></script>
+<script src="./admin/ideas.js?v=20261206-212640"></script>
+<script src="./help/help-general.js?v=20261206-212640"></script>
+<script src="./help/context-help.js?v=20261206-212640"></script>
 <script src="./projects/tln-vow/help.js?v=20261206-211333"></script>
 <script src="./projects/dao1/help.js?v=20261206-211333"></script>
 <script src="./admin/exports.js?v=20261206-211752"></script>
 <script src="./js/current-price-comparison.js?v=20261009-014029"></script>
-<script>window.APP_VERSION="10.66";window.BUILD_ID="20261206-211752";</script>
+<script>window.APP_VERSION="10.67";window.BUILD_ID="20261206-212640";</script>
 <script src="./admin/documentation.js?v=20261206-211752"></script>
-<script src="./js/app.js?v=20261206-211752"></script>
+<script src="./js/app.js?v=20261206-212640"></script>
 <script src="./admin/dao-native-verification-846.js?v=20261114-161405"></script>
 <script src="./admin/dao-historical-flow-preview-886.js?v=20261117-886"></script>
 <script src="./admin/dao-historical-flow-commit-889.js?v=20261117-890"></script>
@@ -1568,7 +1577,7 @@
 
 
 
-<div id="buildVersion" style="position:fixed;right:10px;bottom:8px;z-index:9999;font-size:11px;opacity:.72;background:var(--card,#fff);padding:4px 7px;border:1px solid rgba(128,128,128,.25)">Version: 06.12.2026 21:17:52 CET · Phase 10.66 · Build 20261206-211752</div>
+<div id="buildVersion" style="position:fixed;right:10px;bottom:8px;z-index:9999;font-size:11px;opacity:.72;background:var(--card,#fff);padding:4px 7px;border:1px solid rgba(128,128,128,.25)">Version: 06.12.2026 21:26:40 CET · Phase 10.67 · Build 20261206-212640</div>
 <script src="./js/bitget-browser-probe.js?v=20261130-203935"></script>
 <script src="./js/bitget-proxy-probe.js?v=20261130-203935"></script>
 <script src="./js/bitget-local-vault.js?v=20261130-203935"></script>

@@ -7,3 +7,8 @@
 .wt-help-article summary{cursor:pointer;font-weight:650;line-height:1.5}
 .wt-help-article li{margin:.45rem 0;line-height:1.55}
 .wt-help-article p{line-height:1.55}
+.wt-help-intro{line-height:1.6;max-width:85ch;margin:.3rem 0 .85rem}
+button.wt-context-help{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;flex:0 0 auto;width:1.25rem;height:1.25rem;min-width:1.25rem;padding:0;margin-inline-start:.45rem;border:1px solid currentColor;border-radius:50%;background:transparent;color:inherit;opacity:.75;font:600 .8rem/1 sans-serif;box-shadow:none;cursor:help}
+button.wt-context-help:hover,button.wt-context-help:focus-visible{opacity:1;outline:2px solid var(--accent,#4285f4);outline-offset:2px;background:transparent;color:inherit}
+.wt-context-tooltip{position:fixed;z-index:10050;max-width:min(27rem,calc(100vw - 16px));box-sizing:border-box;padding:.8rem 1rem;border:1px solid #687386;border-radius:.6rem;background:#253246;color:#fff;font:400 .875rem/1.55 system-ui,sans-serif;box-shadow:0 4px 18px #0004;overflow-wrap:anywhere;pointer-events:none}
+.wt-context-tooltip[hidden]{display:none!important}

@@ -1,3 +1,11 @@
+# WalletTracking – 10.67
+
+**Build 20261206-212640 · 06.12.2026 21:26:40 CET**
+
+Support & Hilfe, ausführliche Nutzen-Erklärungen und kontextbezogene Fragezeichen für zentrale Ansichten. Hilfe-Texte werden aus der zentralen Benutzerhilfe wiederverwendet; zusätzliche Kurztexte für weitere Ansichten liegen in context-help.js. Systemübersicht noch offen.
+
+---
+
 # WalletTracking – 10.66
 
 **Build 20261206-211752 · 06.12.2026 21:17:52 CET**

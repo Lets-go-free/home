@@ -1,3 +1,9 @@
+# 10.67 – Kontextbezogene Hilfe · 20261206-212640
+
+Support & Hilfe, ausführlichere Einleitungen für 29 Artikel und acht Themen, Entdecken-Nutzen, Fragezeichen an zugeordneten statischen und dynamischen Titeln (Hover, Tastatur, Touch). Keine fachliche Datenlogik geändert.
+
+---
+
 # 10.66 – Technische Dokumentation · 20261206-211752
 
 14 thematische Artikel, Suche, Filter, synchronisiertes Markdown, archivierte Alttexte, unveränderte Exportlogik und vereinfachte Werkzeuganzeige. Kein Eingriff in Daten oder Worker. Systemübersicht und Browser-Abnahme offen.

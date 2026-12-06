@@ -1,0 +1,70 @@
+/* Contextual help: reuse the central help descriptions, no network or data refresh. */
+(() => {
+  const links = {
+    'Dashboard':'Dashboard','Persönliches Dashboard':'Dashboard','Vermögen':'Vermögen und Rewards verstehen','Projekte':'Projekte', 'Meine Wallets':'Wallet erfassen', 'Wallet-Bestände':'Wallet-Bestände im Zeitverlauf',
+    'Entdecken & prüfen':'Unbekannte Token prüfen','Eigene sichere Token':'Eigene sichere Token',
+    'Bestandesaufnahme per 31.12':'Bestand per 31.12.','Bestand per 31.12.':'Bestand per 31.12.',
+    'Login & Sicherheit':'Anmelden oder Passwort vergessen','Daten & Konto':'Daten oder Konto löschen',
+    'DeFi-Projekte':'Projekte','Meine DeFi-Projekte':'Projekte','Support-Chat':'Hilfe bei fehlenden Daten',
+    'DAO1 · Apertum':'DAO1 / APTMDAO öffnen','Bot-Claims':'Bot-Claims ansehen','Apertum Transaktionshistorie':'Apertum-Transaktionen prüfen',
+    'DAO Team':'Team und Partnerkäufe','TLN/VOW · Projektansicht':'TLN / VOW öffnen',
+    'TLN/VOW · On-Chain Preise & Liquidity Pools':'Kurse und Pools','Member Rewards (VOW.ID)':'VOW.ID – Member Rewards erfassen',
+    'Claim erfassen':'VOW.ID – Member Rewards erfassen','Loans':'Loans verstehen','Loans · Summary':'Loans verstehen',
+    'Laufende Stakings':'Stakings und Rewards','Abgeschlossene Stakings':'Stakings und Rewards','Staking-Laufzeiten / Ausläufe':'Stakings und Rewards',
+    'Staking/Rewards':'Stakings und Rewards','TLN/VOW Team-/Referral-Baum':'Team ansehen',
+    'VOW / v$ · Käufe & Verkäufe':'VOW/v$ Handel','Was muss ich tun?':'Was muss ich tun?',
+    'Gesamtvermögen':'Vermögen und Rewards verstehen'
+  };
+  const extra = {
+    'Vordefinierte Token':'Hier findest du die von WalletTracking zentral hinterlegten Token. Deren Bestände können ohne eigene Token-Erfassung berücksichtigt werden. Die Liste ist keine Kaufempfehlung.',
+    'Liquidity Pools':'Ein Liquidity Pool stellt Token für den dezentralen Handel bereit. Diese Ansicht zeigt die erfassten Pool-Positionen deiner Wallets, damit du gebundene Liquidität und ihren verfügbaren Wert nachvollziehen kannst.',
+    'NFTs':'Hier siehst du die erfassten NFTs deiner Wallet, zum Beispiel digitale Sammlerstücke oder Miner-Bots. Wähle eine Wallet und aktualisiere die Liste bei Bedarf.',
+    'Gebühren':'Hier siehst du die erfassten Netzwerkgebühren, die deine Wallet bei ausgehenden Blockchain-Transaktionen bezahlt hat. Wähle eine Wallet und die verfügbaren Chains, um die Kosten nachzuvollziehen.',
+    'Freigaben':'Token-Freigaben erlauben einem Smart Contract, bestimmte Token deiner Wallet zu verwenden. Die Übersicht hilft dir, bestehende Berechtigungen zu erkennen. WalletTracking zeigt sie nur an; ein Widerruf erfolgt ausserhalb der Anwendung.',
+    'Bots':'Hier findest du die erfassten Miner-Bots deiner Wallets. Die Übersicht hilft dir, Besitz, Bot-ID und verfügbare Kauf- bzw. Lifecycle-Angaben nachzuvollziehen.',
+    'Trading':'Dieser Bereich ist für die geplante Auswertung von Börsenkonten und Trades vorgesehen. Die Bitget-Integration befindet sich noch in Vorbereitung.',
+    'Börsenkonten':'Hier wird die Anbindung von Börsenkonten vorbereitet. Der aktuelle Pilot verwendet eine lokale verschlüsselte Speicherung; beachte die Hinweise zur Testphase.',
+    'Handelsvolumen':'Das Handelsvolumen zeigt den erfassten Umfang der Käufe und Verkäufe im ausgewählten Zeitraum. Es entspricht nicht deinem persönlichen Gewinn oder Verlust.',
+    'Aktuelle Kurse':'Hier siehst du die verfügbaren aktuellen Preise der angezeigten Token. Die Kursübersicht ist eine Momentaufnahme und keine Garantie für den Preis, zu dem du handeln kannst.',
+    'Letzte Partneraktivitäten':'Hier siehst du die erfassten jüngsten Partneraktivitäten, zum Beispiel Partnerkäufe. Die Ansicht hilft dir, Veränderungen im Team nachzuvollziehen; fehlende Daten bedeuten nicht automatisch, dass keine Aktivität stattgefunden hat.',
+    'Rewards':'Hier werden erfasste Erträge angezeigt. Prüfe den Zeitraum und die gewählte Wallet-Ansicht; fehlende Bewertungen können die Summe beeinflussen.',
+    'Grösste Händler':'Hier werden Wallets nach den erfassten Handelsaktivitäten in der gewählten Auswertung angezeigt. Eine hohe Aktivität sagt nichts über deren Gewinn aus.',
+    'Token-Übersicht':'Hier findest du die erfassten Token und die verfügbaren Kursinformationen. Fehlende Kurse bedeuten nicht automatisch, dass ein Token wertlos ist.',
+    'Offene Punkte':'Diese Admin-Liste enthält bekannte Fehler, geplante Erweiterungen, offene Abnahmen und erledigte Arbeiten.',
+    'Dokumentation':'Das technische Admin-Handbuch erklärt Architektur, Datenquellen, Berechnungsregeln, Sicherheit, Betrieb und Installation.',
+    'Systemübersicht · Daten & Ladezeitpunkte':'Diese Admin-Ansicht beschreibt Datenquellen, Ladezeitpunkte und technische Zuständigkeiten. Sie ersetzt keine Prüfung der tatsächlich ausgeführten Jobs.'
+  };
+  const normalize = text => text.trim().replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s+/g,' ').trim();
+  function description(title, scope='') {
+    title=normalize(title);
+    if(title==='Referral Rewards') return scope==='tlnvow'?window.WTUserHelp.description('Referral- und Bonus-Rewards'):scope==='dao1'?window.WTUserHelp.description('Referral Rewards prüfen'):'Hier siehst du erfasste Empfehlungsvergütungen getrennt von anderen Rewards. Prüfe den Zeitraum und die ausgewählten Wallets.';
+    if(title==='Bonus-Rewards') return window.WTUserHelp.description('Referral- und Bonus-Rewards');
+    return Object.hasOwn(links,title)?window.WTUserHelp.description(links[title]):Object.hasOwn(extra,title)?extra[title]:null;
+  }
+  window.WTContextHelp=Object.freeze({description});
+  function start(){
+    if(!document.body||!window.WTUserHelp)return;
+    const selector='.section-title,.chain-title,.dashboard-kpi-main-title,.dashboard-action-summary strong,#dashboardPartnerActivities summary strong,h2,h3';
+    const tip=document.createElement('div'); tip.className='wt-context-tooltip'; tip.id='wt-context-tooltip'; tip.hidden=true; tip.setAttribute('role','tooltip'); document.body.appendChild(tip);
+    let active=null, pinned=false;
+    function hide(){if(active){active.removeAttribute('aria-describedby');active.setAttribute('aria-expanded','false');}active=null;pinned=false;tip.hidden=true;}
+    function place(){if(!active||!active.isConnected){hide();return;}const r=active.getBoundingClientRect(), margin=8; tip.style.left='0px';tip.style.top='0px';const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.max(margin,Math.min(r.left,window.innerWidth-w-margin))+'px';tip.style.top=Math.max(margin,Math.min(r.bottom+h+margin<=window.innerHeight?r.bottom+margin:r.top-h-margin,window.innerHeight-h-margin))+'px';}
+    function show(button){if(active!==button){hide();active=button;}tip.textContent=button.dataset.helpText;tip.hidden=false;button.setAttribute('aria-describedby',tip.id);button.setAttribute('aria-expanded','true');place();}
+    function decorate(heading){
+      if(heading.closest('button,a,.wt-help-group,[data-results]')||(heading.closest('summary')&&!heading.matches('.dashboard-action-summary strong,#dashboardPartnerActivities summary strong'))||heading.querySelector(':scope > .wt-context-help'))return;
+      const title=normalize(heading.textContent);const text=description(title,heading.closest('#tab-dao1')?'dao1':heading.closest('#tab-tlnvow')?'tlnvow':'');if(!text)return;
+      const b=document.createElement('button');b.type='button';b.className='wt-context-help';b.textContent='?';b.dataset.helpText=text;b.setAttribute('aria-label','Hilfe zu '+title);b.setAttribute('aria-expanded','false');
+      b.addEventListener('mouseenter',()=>show(b));b.addEventListener('mouseleave',()=>{if(!pinned&&document.activeElement!==b)hide();});
+      b.addEventListener('focus',()=>show(b));b.addEventListener('blur',()=>{if(active===b)hide();});
+      b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(active===b&&pinned){hide();}else{show(b);pinned=true;}});heading.appendChild(b);
+    }
+    function scan(root){if(root.nodeType!==1)return;if(root.matches(selector))decorate(root);root.querySelectorAll(selector).forEach(decorate);}
+    scan(document.body);
+    const observer=new MutationObserver(records=>{for(const r of records){for(const node of r.addedNodes)scan(node);}if(active&&!active.isConnected)hide();});
+    observer.observe(document.body,{childList:true,subtree:true});
+    document.addEventListener('click',e=>{if(active&&!active.contains(e.target))hide();});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')hide();});
+    window.addEventListener('resize',()=>{if(active)place();});window.addEventListener('scroll',()=>{if(active)hide();},true);
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})();
