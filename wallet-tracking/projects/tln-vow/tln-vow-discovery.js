@@ -17946,7 +17946,7 @@ function renderTeamTree(){
       activePartnersVerified:activePartners,
       activePartnersUnknown:unknownPartners,
       expiredPartnerStakings,
-      recentPartnerActivities:recentPartnerActivities.slice(0,20),
+      recentPartnerActivities:recentPartnerActivities.slice(0,30),
       updatedAt:new Date().toISOString()
     });
   }catch(e){console.warn('TLN Dashboard-Summary',e);}
@@ -19350,7 +19350,7 @@ async function loadDashboardTeamSummaryCacheOnly(){
   }
   const unknown=Math.max(0,partners.length-verified);
   activities.sort((a,b)=>new Date(b.date)-new Date(a.date));
-  return {recentPartnerActivities:activities.slice(0,20),teamPartners:partners.length,activePartners:unknown?null:active,activePartnersVerified:active,activePartnersUnknown:unknown,roots:roots.length,rootWallets:roots,cacheOnly:true};
+  return {recentPartnerActivities:activities.slice(0,30),teamPartners:partners.length,activePartners:unknown?null:active,activePartnersVerified:active,activePartnersUnknown:unknown,roots:roots.length,rootWallets:roots,cacheOnly:true};
 }
 
 window.TLNVOWDiscovery={

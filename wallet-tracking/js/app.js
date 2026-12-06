@@ -8190,6 +8190,18 @@ function dashboardActionItems(targetWallets,involvedProjects,balanceCheck){
   return items;
 }
 
+function dashboardPartnerActivitiesHtml(open=false){
+  const activities=Object.values(dashboardProjectCacheStats)
+    .flatMap(stats=>Array.isArray(stats?.recentPartnerActivities)?stats.recentPartnerActivities:[])
+    .filter(activity=>activity?.date && Number.isFinite(Date.parse(activity.date)))
+    .sort((a,b)=>Date.parse(b.date)-Date.parse(a.date))
+    .slice(0,30);
+  const content=activities.length
+    ? `<div class="dashboard-activity-list">${activities.map(a=>`<div><time>${escapeAttr(new Date(a.date).toLocaleDateString("de-CH",{day:"2-digit",month:"2-digit",year:"numeric"}))}</time><strong>${escapeAttr(a.project||"")}</strong><span>${escapeAttr(a.partner||"Partner")}</span><span>${escapeAttr(a.what||"Aktivität")}</span></div>`).join("")}</div>`
+    : '<div class="dashboard-card-head"><div><p>Noch keine bestätigten Partneraktivitäten vorhanden.</p></div></div>';
+  return `<details id="dashboardPartnerActivities" class="dashboard-card dashboard-activities"${open?" open":""}><summary><strong>Letzte Partneraktivitäten</strong></summary>${content}</details>`;
+}
+
 function renderDashboard(){
   const root=document.getElementById("dashboardContent");if(!root)return;
   renderGlobalWalletPersonFilter();
@@ -8242,7 +8254,7 @@ function renderDashboard(){
     ${portfolio.unknownValues?`<div class="dashboard-data-warning"><strong>${portfolio.unknownValues} Vermögenswert(e) ohne gespeicherten Kurs:</strong> ${portfolio.unknownAssets.map(x=>`${escapeAttr(x.symbol)} (${escapeAttr(CHAIN_META[x.chain]?.label||x.chain.toUpperCase())})`).join(", ")} – nicht in den Geldsummen enthalten.</div>`:""}
     ${actionPanel}
     <section class="dashboard-main-grid dashboard-main-grid-single"><article class="dashboard-card"><div id="dashboardPriceJobStatus" class="dashboard-price-job-status" hidden></div><div class="dashboard-card-head"><div><h3>Aktuelle Kurse</h3><p>Bestand &gt; 1 USD sowie „immer anzeigen“-Token</p></div>${isAdmin?`<button id="currentPriceRefreshBtn" class="secondary" onclick="refreshAllCurrentPrices({manual:true})">Preise aktualisieren</button>`:""}</div>${priceTable}</article></section>
-    ${(()=>{const acts=Object.values(dashboardProjectCacheStats).flatMap(x=>Array.isArray(x?.recentPartnerActivities)?x.recentPartnerActivities:[]).filter(x=>x?.date).sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,10);if(!acts.length)return `<section class="dashboard-card dashboard-activities"><div class="dashboard-card-head"><div><h3>Letzte Partneraktivitäten</h3><p>Noch keine bestätigten Aktivitäten im geladenen Projektcache.</p></div></div></section>`;return `<section class="dashboard-card dashboard-activities"><div class="dashboard-card-head"><div><h3>Letzte Partneraktivitäten</h3><p>Die letzten 10 bestätigten Bot-Käufe bzw. Partner-Stakings · projektübergreifend</p></div></div><div class="dashboard-activity-list">${acts.map(a=>`<div><time>${escapeAttr(new Date(a.date).toLocaleDateString("de-CH"))}</time><strong>${escapeAttr(a.project||"")}</strong><span>${escapeAttr(a.partner||"Partner")}</span><span>${escapeAttr(a.what||"Aktivität")}</span></div>`).join("")}</div></section>`;})()}
+    ${dashboardPartnerActivitiesHtml(root.querySelector("#dashboardPartnerActivities")?.open)}
     <div class="dashboard-section-title"><h3>Projekte</h3><span>Nur vorhandene Projekte</span></div>
     <section class="dashboard-project-grid">${projectCards||'<div class="empty">In den ausgewählten Wallets ist noch kein Projektbestand im gespeicherten Stand vorhanden.</div>'}</section>
     ${isAdmin?`<div class="dashboard-section-title dashboard-admin-title"><h3>Administration</h3><span>Nur Admin</span></div><section class="dashboard-admin-grid"><article class="dashboard-project-card dashboard-admin-card"><div class="dashboard-project-head"><div><span class="dashboard-project-kicker">Administration</span><h3>Prüfliste & Verwaltung</h3></div><strong>Admin</strong></div><div class="dashboard-admin-links"><button class="secondary" onclick="showTab('admin');showAdminTab('customtokens')">Neue sichere Token prüfen</button><button class="secondary" onclick="showTab('tlnvow')">TLN-Staking-Varianten prüfen</button></div><div class="dashboard-cache-note">Administrationsfunktionen sind bewusst vom Projektbereich getrennt.</div></article></section>`:""}`;

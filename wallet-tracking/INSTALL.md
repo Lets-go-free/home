@@ -1,5 +1,11 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.59 · Build 20261206-165748
+
+Delta ab 10.58. `index.html`, `js/app.js` und `projects/tln-vow/tln-vow-discovery.js` veröffentlichen. Keine SQL-Migration, kein Edge-Deployment.
+
+«Letzte Partneraktivitäten» startet zugeklappt und zeigt aufgeklappt bis zu 30 bestätigte Aktivitäten aus den Projekten, neueste zuerst. Beim Neuzeichnen des Dashboards bleibt der aktuelle Klappzustand erhalten.
+
 ## Update 10.58 · Build 20261206-163537
 
 Delta ab 10.57. `index.html` und `projects/tln-vow/tln-vow-discovery.js` veröffentlichen. Dashboard neu laden. Keine SQL-Migration, kein Edge-Deployment.
