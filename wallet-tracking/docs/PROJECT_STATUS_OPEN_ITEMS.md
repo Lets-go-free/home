@@ -11,6 +11,11 @@ App-Version 10.49, Build 20261203-082717. Installation bestätigt. Ältere Statu
 - [ ] Live nach Installation eine Wallet mit nativem Miner-Claim beim Erstimport und einen nachfolgenden neuen Claim per normalem Refresh prüfen. Je Hash muss genau ein Claim mit derselben Bot-ID wie die Transaktion gespeichert sein. Einen zweiten Refresh durchführen und dieselben IDs und Beträge sowie die Anzahl erneut prüfen. Für den serverseitigen Pfad zusätzlich die vorhandene historische Besitzabdeckung und den Pipeline-Abschluss prüfen.
 - [ ] Lokale Tests decken Erstimport mit leerem NFT-Bestand, erneuten Refresh, Wiederaufnahme einer fehlenden Transaktionszuordnung, Wei-Abgleich und Transferreihenfolge ab. SQL-Ausführung in Supabase und Deno-Typprüfung stehen aus.
 
+## DAO1/APTMDAO – Partneraktivitäten
+
+- [ ] **DAO1/APTMDAO-Partnerkäufe serverseitig prüfen.** Die tägliche Kaufprüfung in Supabase so einbauen, dass sie bei geschlossenem Browser läuft. Fällige Partner-Wallets anhand der aktuellen Team-Zuordnung ermitteln, belegte Käufe mit Partner-DID im Aktivitäten-Cache speichern und fehlgeschlagene Prüfungen erneut versuchen. Live-Abnahme mit geschlossenem Browser und einem bekannten Kauf. Stand 10.61 enthält den Browser-Lauf.
+- [ ] **DAO → «Letzte Partneraktivitäten»**: Bot-Käufe fehlen in der Liste (gemeldet am 04.12.2026). Anhand eines bekannten Kaufs prüfen, ob er importiert und dem Partner zugeordnet wird und ob die Aktivitätsliste ihn ausgibt. Abnahme: Der belegte Kauf erscheint beim richtigen Partner als Bot-Kauf.
+
 ## Apertum – Historische Kurse und Prelaunch
 
 - [x] 410 historische APTM-Kurse und Gas-USD-Werte für Monicas Legacy-Transaktionen aus vorhandenen blockgenauen Preisankern ergänzt. Kurs, Gaswert und Preisquelle sind für 410/410 verifiziert.

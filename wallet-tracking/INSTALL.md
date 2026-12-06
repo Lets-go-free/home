@@ -1,6 +1,6 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
-## Update 10.61 · Build 20261206-185447
+## Update 10.61 · Build 20261206-185948
 
 Delta ab 10.60 Build 20261206-184239. `index.html` und `projects/dao1/dao1.js` veröffentlichen. Keine SQL-Migration und kein Edge-Deployment.
 

@@ -2,6 +2,7 @@
 
 **Live-Stand:** Version 10.49, Build 20261203-082717, Installation bestätigt. Zuerst [Pendenzen](PROJECT_STATUS_OPEN_ITEMS.md) und [Installation](../INSTALL.md) lesen.
 
+- **Offen seit 10.61:** Tägliche Partnerkaufprüfung für DAO1/APTMDAO serverseitig in Supabase einbauen und bei geschlossenem Browser abnehmen. Der Browser-Lauf ist in 10.61 enthalten.
 - **DAO1/APTMDAO:** 196 Bot-IDs nachgetragen und fünf Claims für Bot 21 gebucht. Die Datenbankprüfungen sind bestanden. 10.51 enthält die Import- und Besitzkorrektur aus 10.50 sowie die Prelaunch-Kennzeichnung in Historie und Exporten. Installation und Live-Abnahme für neue Wallets und neue Claims stehen aus. 16 fehlgeschlagene Transaktionen ohne Auszahlung sind weiter als `pending` erfasst.
 - **Apertum-Kurse:** 2’946 historische Transaktionskurse nachgetragen. Abschlussabfrage für erfolgreiche Miner-Transaktionen nach Marktstart meldet keine fehlenden Kurse oder Gas-USD-Werte. Update 10.52 für die automatische Ergänzung im Erstimport, normalen Refresh und serverseitigen Claim-Abschluss vorbereitet. Installation und Live-Abnahme offen.
 - **Alchemy:** Lauf 19919 über 100’000 BSC-Blöcke hatte sieben negative Cache-Treffer und null Wallet-Relevanzprüfungen per RPC. Das Messfenster verzeichnete +250 CU. Nächster Vergleich nach Ablauf der sieben negativen Einträge am 03.12. um 22:08 Uhr CH. Zuerst Cache und CU-Ausgangswert lesend abfragen, dann separat den Dry-Run starten.
