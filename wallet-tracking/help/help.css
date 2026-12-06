@@ -1,0 +1,9 @@
+.wt-help-search input[type=search]{display:block;width:100%;max-width:38rem;margin:.5rem 0 1rem;box-sizing:border-box}
+.wt-help-topics{display:flex;flex-wrap:wrap;gap:.45rem}
+.wt-help-topics button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:-2px;font-weight:700}
+.wt-help-group{margin:1.25rem 0}
+.wt-help-group h3{margin:.6rem 0}
+.wt-help-article{margin:.5rem 0;padding:1rem;overflow-wrap:anywhere}
+.wt-help-article summary{cursor:pointer;font-weight:650;line-height:1.5}
+.wt-help-article li{margin:.45rem 0;line-height:1.55}
+.wt-help-article p{line-height:1.55}

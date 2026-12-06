@@ -1,3 +1,9 @@
+# 10.65 – Benutzerhilfe · 20261206-211333
+
+29 Anleitungen, Suche und Themenfilter; gemeinsame Quelle für allgemeine Hilfe und Projekthilfen. Bisherige Hilfemodule archiviert. Kein Eingriff in Daten oder Worker. Technische Dokumentation und Systemübersicht noch offen.
+
+---
+
 # 10.64 – Offene Punkte
 
 **Build 20261206-205943 · 06.12.2026 20:59:43 CET**

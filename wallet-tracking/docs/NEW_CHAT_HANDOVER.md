@@ -1,3 +1,9 @@
+# Kurzübergabe 10.65 · 20261206-211333
+
+Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. Benutzerhilfe neu aufgebaut; Browser-Abnahme offen. Technische Dokumentation und Systemübersicht als nächster UI-Umbau; Archiv unter docs/releases/help-10.64-archive. DAO-Testjob 18: Stand 21:09 CH 14 staged, 3 partial inkl. Reto, 22 Schritte, 0 Fehler, keine aktiven Leases. Reward-Abnahme, Reto, Finanz-/Duplikataudit offen. Job 17 aus, keine parallelen manuellen Aufrufe.
+
+---
+
 # WalletTracking – Kurzübergabe 10.64
 
 **Build 20261206-205943 · 06.12.2026 20:59:43 CET**

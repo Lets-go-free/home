@@ -1,6 +1,6 @@
 # Offene Punkte – WalletTracking
 
-Build 20261206-205943. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
+Build 20261206-211333. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
 
 Admin → Offene Punkte zeigt dieselben Einträge. Historische Beschreibungen sind keine aktuellen Arbeitsanweisungen. [Historischer Betriebsstand bis 10.63](releases/PROJECT_STATUS_OPEN_ITEMS-10.63-ARCHIVE.md).
 
@@ -51,7 +51,7 @@ Historischer Stand dieses Teilthemas; heutige DAO-Betriebsfreigabe ausschliessli
 
 **In Umsetzung** · DAO1 / APTMDAO · Priorität: high
 
-06.12.2026: SQL, Edge und GitHub laut Betreiber installiert. Job 17 inaktiv; Testjob 18 befristet auf 90 Minuten. Auth 401/403/200 geprüft; 17 Wallets automatisch eingeplant, Reto wieder aufgenommen; Stand 20:51 CH: 3 staged, 1 partial, 13 pending, 0 Fehler. Nächster Schritt: Queue-Fortschritt prüfen, Reward-Phase, Reto und alle Wallets, Finanz-/Duplikataudit; Testjob entfernen, Job 17 erst nach Abnahme aktivieren und Nachtbetrieb prüfen. Keine parallelen manuellen Aufrufe. Referral-Verbuchung separat.
+06.12.2026: SQL, Edge und GitHub laut Betreiber installiert. Job 17 inaktiv; Testjob 18 befristet auf 90 Minuten. Auth 401/403/200 geprüft; 17 Wallets automatisch eingeplant, Reto wieder aufgenommen; Stand 21:09 CH: 14 staged, 3 partial (inkl. Reto), 22 Schritte, 0 Fehler, 0 aktive Leases; Reward-Phase noch offen. Nächster Schritt: Queue-Fortschritt prüfen, Reward-Phase, Reto und alle Wallets, Finanz-/Duplikataudit; Testjob entfernen, Job 17 erst nach Abnahme aktivieren und Nachtbetrieb prüfen. Keine parallelen manuellen Aufrufe. Referral-Verbuchung separat.
 
 Historischer Kontext (keine aktuelle Arbeitsanweisung):
 8.03: Explorer-Format success=true ohne status bei internen Aufrufen korrigiert; Widersprüche/fehlende Erfolgsbelege bleiben offen. 137 lokale Tests inkl. echter 17-Aufrufe-Fixture bestanden. Drei Null-Reward-TXs live als no_payout_evidence klassifiziert; SQL-Persistenz und erneute manuelle Prüfung bestätigt. Vier frühe positive Payouts seit 8.04 verified; Preis-Ausnahme und USD NULL erhalten. Neuer Claim im serverseitigen inkrementellen Gesamtprozess als Nächstes. Phase 8.02: DAO1/APTMDAO-Auszahlungsprüfung unterstützt no_payout_evidence nach vollständiger transaktionsbezogener Explorer-Prüfung. Das bedeutet kein endgültiges On-Chain-Negativurteil. Unvollständige oder widersprüchliche Belege bleiben needs_review. Auszahlungsstatus, kanonische Buchung und historische USD-Bewertbarkeit bleiben getrennt. Keine Änderung bestehender Rewards, Preise, NFTs oder Snapshots. DAO-Cron und Live-Worker bleiben deaktiviert; TLN/VOW-Reward-Job offen. Persistente Prüfprotokolle, 24h-Neuprüfung, maximal 20 neue/erneute Prüfungen je Aufruf; Queue-Fortsetzung für pending-Payout-Rest. Kontrollierter Drei-TX-Test samt dauerhafter Speicherung und erneuter Prüfung live bestätigt. Siehe docs/PROJECT_STATUS_OPEN_ITEMS.md.
@@ -682,7 +682,7 @@ ZIEL: Zentrale Cache-/Schema-Versionierung je Datenjob statt verstreuter Einzelr
 
 **Offen** · Plattform & Allgemein · Priorität: high
 
-Erster Schritt 10.64: Pendenzen und Offene Punkte unter Admin → Offene Punkte zusammenführen; Markdown aus derselben Quelle erzeugen. Anschliessend gesamtes Hilfe-/Dokumentationskonzept überarbeiten, technische Dokumentation im Admin-Bereich, Benutzerhilfe separat. Umfang/Design des weiteren Umbaus noch festlegen.
+Erster Schritt 10.64: Pendenzen und Offene Punkte unter Admin → Offene Punkte zusammenführen; Markdown aus derselben Quelle erzeugen. 10.65: zentrale Benutzerhilfe mit 29 kurzen Anleitungen, Suche, Themenfilter und denselben Artikeln in den Projekthilfen umgesetzt; Browser-Abnahme offen. Alte Hilfe unter docs/releases/help-10.64-archive archiviert. Nächster Schritt: technische Dokumentation und Systemübersicht im Admin-Bereich neu strukturieren; fachliche Regeln aus Archiv und aktuellem Code prüfen und übernehmen.
 
 Historischer Kontext (keine aktuelle Arbeitsanweisung):
 DAUERREGEL: Funktionale Änderungen sind nicht abgeschlossen, solange die passende Hilfe veraltet ist.

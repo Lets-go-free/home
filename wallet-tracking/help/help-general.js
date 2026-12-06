@@ -1,185 +1,400 @@
-// Phase 7.55 · 09.10.2026 00:31:46 CEST: Projekt-Token aus der Dashboard-Kursübersicht ausblenden; standardmäßig sichtbar, weiterhin nur bei vorhandenem Projekt. Release-READMEs unter docs/releases archiviert; Usertests APTM-24h und Entdecken bestätigt. Build 20261009-003146.
-// Phase 7.54 · 08.10.2026 19:30:51 CEST: APTM/wAPTM: aufgelöste Bewertungsroute direkt übergeben, globalen Preissnapshot auf v6 erneuert. Belegte Claims ohne NFT-ID speichern und als Nicht zugeordnet anzeigen. Aktuelle LPT-Kursermittlung auf Userentscheid eingestellt; historische Bewertungen erhalten. Build 20261008-193051.
-// Phase 7.53 · 08.10.2026 18:29:47 CEST: 24-Stunden-Vergleich für DEX-Kurse über dieselbe aktuelle Bewertungsroute; globaler Cache, ehrliche Lücken und Referenzkennzeichnung. Build 20261008-182947.
-// Phase 7.52 · 08.10.2026 17:57:22 CEST: Kurse: zwei Tabellen bei ausreichender Bereichsbreite, sonst eine gemeinsame Tabelle; Contract-Adressen kleiner auf zweiter Zeile. Build 20261008-175722.
-// Phase 7.51 · 08.10.2026 17:45:09 CEST: Aktuelle Kurse in einer gemeinsamen Tabelle mit einem Tabellenkopf und durchgehend ausgerichteten Spalten. Build 20261008-174509.
-// Phase 7.50 · 08.10.2026 17:32:52 CEST: Aktuelle Kurse über volle Dashboard-Breite; Tabellenaufteilung nach verfügbarer Breite, horizontaler Scroll bei schmalen Ansichten. Build 20261008-173252.
-// Phase 7.49 · 08.10.2026 16:51:54 CEST: Aufgaben mit zusätzlichen Besitzer-/Partnernamen bei unveränderten IDs; Legacy-LPT ohne unbelegten aktuellen Kurs, fehlende Bewertung erklärt. Build 20261008-165154.
-// Phase 7.48 · 08.10.2026 16:09:06 CEST: Separate wAPTM-Miner-Nachzahlungen je Wallet bestätigen/ignorieren; Nicht zugeordnet, Dashboard-Aufgabe und dauerhafte User-Entscheidung (SQL 091). Build 20261008-160906.
-// Phase 7.47 · 08.10.2026 15:32:02 CEST: Entdecken: alle offenen Tokens als Spam markieren statt sicher hinzufügen; sichere Tokens geschützt, walletbezogene Speicherung. Build 20261008-153202.
-// Phase 7.46 · 08.10.2026 14:38:04 CEST: Entdecken für alle Wallets, sichere Sammelaktion, aktuelle DID-Besitzer getrennt von Mint-Kanten; vollständige Dokumentation. Build 20261008-143804.
-// Phase 7.45 · 08.10.2026 01:35:12 CEST: Mint ohne Zahlung in dieser TX bei vollständig geprüfter TX; Kaufpreis bleibt unbekannt. Build 20261008-013512.
-// Phase 7.44 · 08.10.2026 01:11:21 CEST: NFT-Erwerbs-TX und separater Wallet-Eingang; Bot-Erwerbslinks im DAO-Baum. Build 20261008-013512.
-// Phase 7.43 · 08.10.2026 00:52:11 CEST: DAO1-Metadaten-404 sauber behandeln und Abrufe deduplizieren; Recovery nur für bestehende Konten. Build 20261008-013512.
-// Phase 7.42 · 06.10.2026 13:54:49 CEST: Endgültige Kontolöschung mit serverseitiger Admin-Sperre; Datenreset erhält Adminrechte; neutrale Registrierungsmeldung. Build 20261006-135449.
-// Phase 7.41 · 05.10.2026 22:54:48 CEST: Bot-Kaufpreise nach Datenaktualisierung sofort aus Cache anzeigen; APTMDAO als Standard-Teamtab. Build 20261005-225448.
-// Phase 7.37 · 05.10.2026 15:21:10 CEST: Admin-Stammdatenexport, Restore-Doku, Sticky-Spaltenbreiten. Build 20261005-152110.
-// Phase 7.36 · 05.10.2026 15:21:10 CEST: DAO-Teamjobs im zentralen Lauf ohne Queue-Deadlock; kritische Chain-Spalten wieder orange in Hell/Dunkel/Sticky/Hover. Build 20261005-152110.
-// Phase 7.35 · 05.10.2026 04:13:47 CEST: RPC-Retry, Cache-Erhalt bei Fehlern, korrekte Tagesmarker und Abschluss nach gesamtem Lauf. Build 20261005-041347.
-// Phase 7.34 · 05.10.2026 03:12:13 CEST: Mining-Bot-Upgrade on-chain verknuepft; urspruenglicher Kaufpreis/Datum/Tx uebernommen, Summen dedupliziert. Build 20261005-031213.
-// Phase 7.33 · 05.10.2026 02:00:33 CEST: Partnernamen DAO1/APTMDAO/TLN-VOW mit nutzerbegrenztem Service-Zugriff; TLN-Sammelspeicherung bewahrt DAO-Aliase. Build 20261005-020033.
-// Phase 7.32 · 04.10.2026 23:31:15 CEST: DAO-Bots werden aktuell nach Owner-Wallet/DID-Regel einsortiert; historische Claim-/Reward-Daten bleiben wallet-genau. Build 20261004-233115.
-// Phase 7.30 · 04.10.2026 17:04:30 CEST: DAO-Team fachlich wieder getrennt in DAO1/APTMDAO; Dashboard dedupliziert weiterhin nach Wallet. Build 20261004-170430.
-// Phase 7.29 · 04.10.2026 03:53:51 CEST: Aktualisierungs-Buttons final dokumentiert: zentrale User-Aktion im Dashboard, Preise automatisch/global, technische Loan-/Team-Force-Aktionen nur Admin-Retry. Build 20261004-035351.
-// Phase 7.28 · 04.10.2026 03:28:40 CEST: 31.12.-Steuerbewertung gehaertet: direkte ESTV-CHF-Werte nur fuer native oder explizit sichere Token; Polygon-Historie nutzt den ESTV-Code MATIC trotz heutiger POL-Anzeige. Build 20261004-032840.
-// Phase 7.27 · 04.10.2026 03:19:00 CEST: Zwei verifizierte Alt-Tabellen kontrolliert retired; aktueller globaler Preis-Snapshot bleibt unverändert. Build 20261004-031900.
-// Phase 7.26 · 04.10.2026 02:18:30 CEST: Retirement-/Altbestand-Audit dokumentiert; keine Tabellen gelöscht. Build 20261004-021830.
-// Phase 7.25 · 04.10.2026 01:54:16 CEST: Supabase-Härtung D1: backendvermittelte Tabellen service-role-only; Cache-/Jobtabellen werden vor internem Schema anhand echter Browserzugriffe klassifiziert. Build 20261004-015416.
-// Phase 7.24 · 04.10.2026 01:33:35 CEST: Supabase-Härtung: User-/Wallettabellen erhalten Least-Privilege-GRANTs; RLS bleibt unverändert. Admin-Chains markiert technisch kritische Konfiguration sichtbar orange. Build 20261004-013335.
-// Phase 7.22 · 04.10.2026 00:58:30 CEST: Dashboard-Hinweis für Bestandschecks präzisiert; Erstcheck und veralteter Stand werden getrennt behandelt. Build 20261004-005830.
-// Phase 7.21 · 04.10.2026 00:42:41 CEST: Supabase-Härtung A dokumentiert; Migration 084 reduziert RPC-EXECUTE auf Least Privilege. Build 20261004-004241.
-// Phase 7.20 · 04.10.2026 00:38:58 CEST: Supabase-Härtungsaudit und Least-Privilege-Plan dokumentiert; produktive Rechte unverändert. Build 20261004-003858.
-// Phase 7.19 · 04.10.2026 00:33:34 CEST: Verifizierten idempotenten Stammdaten-Seed dokumentiert; 9 globale Tabellen, keine User-/Wallet-/Cache-Daten. Build 20261004-003334.
-// Phase 7.16 · 03.10.2026 19:08:37 CEST: Technische Projektdokumentation um read-only Supabase-Baseline-Export ergänzt; XRPL-Token/Trustlines bleiben bis zu einem realen Testfall bewusst offen. Build 20261003-190837.
-// Phase 7.13 · 03.10.2026 12:06:08 CEST: Login-Hilfe finalisiert; Magic Link nur Recovery/Übergang, produktive Standardwege E-Mail/Passwort + optional Google. Build 20261003-120608.
-// Phase 7.12 · 03.10.2026 11:47:55 CEST: Discovery zeigt Tokenname separat zum Symbol und warnt bei Name-/Symbol-Imitation eines sicheren vordefinierten Tokens unter abweichender Adresse. Build 20261003-114755.
-// Phase 7.11 · 03.10.2026 11:29:57 CEST: Vordefinierte Token verwenden im Chain-Filter dieselben zentralen Anzeigenamen wie die Admin-Auswahl; Base/Solana/Avalanche Stablecoins ergänzt, XRPL-Issued-Currency-Support bleibt separat offen. Build 20261003-112957.
-// Phase 7.06 · 02.10.2026 16:01:02 CEST: Login-/Passwortformular fuer iCloud/Browser-Passwortmanager dokumentiert. Build 20261002-160102.
-// Phase 7.05 · 02.10.2026 15:40:32 CEST: Login-Hilfe um Redirect-/Session-Verhalten und Passwortmanager-Kompatibilität ergänzt. Build 20261002-154032.
-// Phase 7.04 · 02.10.2026 12:18:02 CEST: Login-Hilfe auf E-Mail/Passwort + Magic-Link-Übergang + UUID-Adminbasis aktualisiert. Build 20261002-121802.
-// Phase 7.03 · 02.10.2026 04:52:42 CEST: TLN/VOW-Voucher-Preisregel chain-spezifisch festgeschrieben; BSC bleibt strikt ueber VOW, Ethereum darf abweichende reale Marktwege nutzen. Build 20261002-045242.
-// Phase 7.02 · 02.10.2026 04:37:13 CEST: Preisrefresh reduziert doppelte Referenz-/Apertum-RPC-Lesewege; Berechnungsregeln bleiben unverändert und die bisherigen On-Chain-Wege bleiben als Fallback erhalten. Build 20261002-043713.
-// Phase 7.01 · 02.10.2026 04:18:28 CEST: Preisrefresh-Diagnose zerlegt Generalpreise und TLN/VOW-Hotspots tiefer; fachliche Preislogik bleibt unverändert. Build 20261002-041828.
-// Phase 7.00 · 02.10.2026 04:01:52 CEST: Globaler Preisrefresh protokolliert General-/TLN-VOW-/Snapshot-/Render-/Fee-Phasen getrennt; doppelter Fee-Refresh entfernt. Build 20261002-040152.
-// Phase 6.99 · 01.10.2026 20:12:06 CEST: Preis-Routing liest nur notwendige V2-Reservendaten; LP-Supply/LP-decimals nur für echte LP-Bewertung. Preisformeln unverändert. Build 20261001-201206.
-// Phase 6.98 · 01.10.2026 18:19:31 CEST: aktuelle V2-Pair-States werden chainweit vorab gebatcht; fachliche Preis- und LP-Berechnung bleibt unverändert. Build 20261001-181931.
-// Phase 6.97 · 01.10.2026 17:36:51 CEST: Dashboard zeigt laufenden globalen Preisjob sichtbar; Preisdiagnose nach RPC-Methode verfeinert. Build 20261001-173651.
-// Phase 6.96 · 01.10.2026 17:15:03 CEST: Preisrefresh bündelt V2-getPair-Discovery chain-weit und dedupliziert parallele identische Pair-Lookups. Build 20261001-171503.
-// Phase 6.95 · 01.10.2026 16:47:46 CEST: Preisrefresh bündelt aktuelle Pair-Reads und nutzt zentrale Token-Stammdaten; Dashboard zeigt nur echte offene Aktionen. Build 20261001-164746.
-// Phase 6.94 · 01.10.2026 16:20:46 CEST: Preisrefresh vermeidet doppelten TLN/VOW-Ethereum-RPC-Lauf; v-Waehrungs-Dust-Pools unter 100 USD Pfadliquiditaet werden nicht bewertet. Build 20261001-162046.
-// Phase 6.93 · 01.10.2026 14:16:13 CEST: Ethereum-vCurrency-Preise ueber mehrere V2-Factorys/Uniswap und direkte Stablecoin-/VOW-Routen vereinheitlicht; nach Wallet-Loeschung bleibt „Meine Wallets“ aktiv. Build 20261001-141613.
-// Phase 6.92 · 01.10.2026 11:08:51 CEST: Ethereum-vCurrencies erkennen reale Uniswap-V2-Pools dynamisch (USDC/USDT/VOW/WETH), lesen fehlende Token-Decmals on-chain und bevorzugen liquide reale Routen. Admin-Kontextnavigation bleibt nach Refresh auf der aktiven Hauptsektion. Build 20261001-110851.
-// Phase 6.91 · 01.10.2026 01:10:43 CEST · TLN/VOW Ethereum Livepreise via deterministische Uniswap-V2-Route. Build 20261001-011043.
-// Phase 6.90 · 01.10.2026 00:53:21 CEST: Eigene sichere Token erhalten aktuelle Preise contract-basiert via DEX/GeckoTerminal, CoinGecko-Fallback oder bei verifizierten LPs aus Reserven + TotalSupply. Build 20261001-005321.
-// Phase 6.89 · 30.09.2026 09:20:41 CEST: 31.12.-Workflow: fehlende historische Preise führen zur Token-Prüfung statt zu stillen Preisannahmen. Build 20260930-092041.
-// Phase 6.88 · 30.09.2026 02:21:03 CEST: 31.12.-Performance/BSC: historische TLN/VOW-Preise nutzen zuerst deterministische V2-Routen; fehlende Kurse werden mit Asset/Chain transparent ausgewiesen. Build 20260930-022103.
-// Phase 6.87 · 30.09.2026 01:58:58 CEST: 31.12.-Performance: Apertum-DEX-Pair-State wird persistent gecacht und bei spaeteren Stichtagen exakt nur ueber neue Logs fortgeschrieben. Build 20260930-015858.
-// Phase 6.84 · 30.09.2026 00:55:18 CEST: 31.12.-Darstellung: Wallet-Adressen kompakt; Einzelpreise USD/CHF dynamisch mit sinnvoller Genauigkeit, Werte/Summen weiterhin 2 Dezimalstellen. Build 20260930-005518.
-// Phase 6.82 · 30.09.2026 00:32:45 CEST: 31.12.-Performance: wiederholte historische EVM-Balance-/Token-Kandidaten-Abfragen werden persistent userbezogen in Supabase wiederverwendet; Status zeigt Cache-Treffer/Neu. Build 20260930-003245.
-// Phase 6.79 · 29.09.2026 18:17:43 CEST: 31.12.-Berechnung nutzt nur verifizierte Token und persistente LP-Historie; keine Vollabfrage historischer Spam-/Airdrop-Contracts. DAO1-LP-Tab aktualisiert fehlende/veraltete Daten beim Öffnen automatisch inkrementell. Build 20260929-181743.
-// Phase 6.78 · 29.09.2026 17:48:45 CEST: LP-Erkennung projektübergreifend: V2-LPs können ohne Projektzuordnung existieren; mögliche Staking-Ziele werden nur als Kandidaten entdeckt und erst nach Admin-Verifikation als gebundenes Vermögen gewertet. Build 20260929-174845.
-// Phase 6.77 · 29.09.2026 17:15:17 CEST: Vermögensregel präzisiert: gestakter LP/PCLP-Principal bleibt bis zum tatsächlichen Unstake Vermögen; 31.12.-Abgrenzung erfolgt am exakten Stichtagsblock. Build 20260929-171517.
-// Phase 6.76 · 29.09.2026 17:08:12 CEST: Steuer-PDF blendet technische Preisrouten/Blocknummern standardmäßig aus; Details nur bei aktivierten Prüfdetails. Build 20260929-170812.
-// Phase 6.75 · 29.09.2026 16:40:48 CEST: CoinGecko Current-/31.12.-Historienpreise laufen authentifiziert über Supabase Edge Function coingecko-proxy; Demo-Key bleibt serverseitiges Secret. Build 20260929-164048.
-// Phase 6.74 · 29.09.2026 15:25:57 CEST: Staking-Principal gilt projektübergreifend auch für DAO1-LP: bis zum tatsächlichen Unstake Vermögen; 31.12. bewertet am historischen LP-Stichtagspreis. Projektwechsel TLN/VOW | DAO1 bleibt innerhalb der Projektseiten sichtbar. Build 20260929-152557.
-// Phase 6.73 · 29.09.2026 13:41:24 CEST: Daten-/Preisstatus nur noch einmal im globalen Statusrahmen; Aktualisierungsdetails und Wallet-Datenstand dort kompakt eingeklappt. Build 20260929-134124.
-// Phase 6.71 · 29.09.2026 13:20:32 CEST: DeFi-Projekte als Dashboard-Tab; aktueller globaler Preisjob gegen CoinGecko 403/429 gehaertet: keine Retry-Schleife, letzter gueltiger Snapshot bleibt sichtbar. Build 20260929-132032.
-// Phase 6.70 · 29.09.2026 13:12:21 CEST: Hilfe dokumentiert optionale Prüfdetails im 31.12.-PDF. Build 20260929-131221.
-// Phase 6.68 · 28.09.2026 19:21:53 CEST: zentraler Dashboard-Refresh umfasst nun auch DAO1/APTMDAO Delta-Daten; technische DAO-Reparaturbuttons nur Admin, täglicher Lauf vermeidet doppelten Apertum-NFT-Liveabruf. Build 20260928-192153.
-// Phase 6.67 · 28.09.2026 18:38:22 CEST: 31.12.-Ansicht und Exporte lösen bekannte Token über zentrale Stammdaten auf; Contract-Adressen sind sekundäre Identifikatoren und werden in Browser/PDF gekürzt. Build 20260928-183822.
-// Phase 6.66 · 28.09.2026 18:04:55 CEST: 31.12.-Bericht kann zwischen USD-Marktpreisen und CHF Schweiz/ESTV wählen; direkte ESTV-Werte und offizieller USD/CHF-Kurs werden getrennt als globale Steuerkurs-Stammdaten verwaltet. Build 20260928-180455.
-// Phase 6.65 · 28.09.2026 17:19:53 CEST: Token-Klassifizierung/Stammdatenänderungen arbeiten gezielt statt mit globalem Vollrefresh; Tokenfilter folgt der Chain und der Wallet-Datenstand ist eingeklappt in Datenaktualisierung. Build 20260928-171953.
-// Phase 6.64 · 28.09.2026 14:12:28 CEST: Hilfe/Technikstand: native Token-Projektzuordnung ist in „Vordefinierte Token“ direkt administrierbar; Dark-Mode-Tabellenzeilen nutzen zentrale dunkle Theme-Flächen. Build 20260928-141228.
-// Phase 6.63 · 28.09.2026 13:54:47 CEST: Hilfe dokumentiert native Projektwerte, Safe-vor-Spam-Regel im Entdecken-Tab und Ausschluss bestätigter Spam-Token aus der 31.12.-Bestandesaufnahme. Build 20260928-135447.
-// Phase 6.62 · 28.09.2026 13:35:30 CEST: Hilfe dokumentiert täglichen kontrollierten Delta-Refresh, zentrale Dashboard-Aktionen und Admin-only Preisrefresh. Build 20260928-133530.
-// Phase 6.26 · 26.09.2026 17:56:20 CEST: P5 Start-Repricing für offene native APTM-Claim-Preise + DAO1 Dark-Mode-Tabellenfix. Build 20260926-175620.
-// Phase 6.25 · 26.09.2026 17:31:56 CEST: P5 Diagnose: Offene native APTM-Claim-Preise protokollieren ihre Price-Anchor-Nachbarschaft; keine Preislogikänderung. Build 20260926-173156.
-// Phase 6.24 · 26.09.2026 17:17:59 CEST: P5 DAO1 Claims/Payouts: Historischer APTM-Stückpreis im Claim-Tab wird aus dem kanonischen Asset-Flow gelesen. Build 20260926-171759.
-// Phase 6.21 · 26.09.2026 12:12:27 CEST: P5 DAO1 Claims/Payouts: sichtbare Claim-/Transaktions-/Exportwerte lesen Auszahlungen ausschliesslich aus kanonischen Asset-Flows. Build 20260926-121227.
-// Phase 6.18 · 25.09.2026 18:33:32 CEST: P4: paralleler Apertum-Owner-/Collections-Fetch reduziert den gemessenen NFT-Inventar-Hotspot; Fachlogik unverändert. Build 20260925-183332.
-// Phase 6.12 · 24.09.2026 18:30:01 CEST: Fresh-Build-Kaufpreise cache-first beim ersten NFT-Tab sichtbar; Resolver-v3-Offenstände werden evidenzgebunden wiederverwendet. P4 entkoppelt die vollständige Asset-Flow-USD-Bewertung vom blockierenden Fresh-Build. Build 20260924-183001.
-// Phase 6.11 · 24.09.2026 17:32:01 CEST: NFT-Kaufpreisresolver v3 rekonstruiert historische Kauf-Tx über globale NFT-Lifecycle-Kette; alte negative v2-Befunde werden erneut geprüft. Build 20260924-173201.
-// Phase 6.10 · 24.09.2026 16:30:30 CEST: Fresh-Build finalisiert Ownership/Ersterwerb/Kaufpreis-Readmodel im selben Lauf; P4 misst DAO1-Teiljobzeiten. Build 20260924-163030.
-// Phase 6.08 · 24.09.2026 12:31:39 CEST: P3 trennt Lifecycle-Besitzabdeckung vom Erwerbs-/Kaufpreis-Repair; Supabase-Schema-/GRANT-Regel bleibt verbindlich. Build 20260924-123139.
-// Phase 6.04 · 23.09.2026 02:51:28 CEST: Fresh-Build-Parität dokumentiert: historische DAO1/APTMDAO-NFTs werden aus unabhängiger Wallet-Transferhistorie rekonstruiert; vorhandene User-Ownership-Caches sind keine Voraussetzung. Build 20260923-025128.
-// Phase 6.03 · 23.09.2026 01:44:44 CEST: Fresh-Build-Snapshot-Gate dokumentiert: automatische Referenz-Snapshots entstehen nur bei Lifecycle complete; partial / deferred / failed bleiben ohne finalen Snapshot. Build 20260923-014444.
-// Phase 5.99 · 23.09.2026 00:15:00 CEST: DAO1-Erstimport übernimmt frisch geladene NFT-Daten sofort, prüft native Claim-Auszahlungen über Internal/Trace und bewertet historische APTM-Preise bevorzugt über getReserves am Zielblock. Build 20260923-001500.
-// Phase 5.98 · 22.09.2026 23:40:05 CEST: DAO1-Erstimport nutzt den bereits vollständigen ERC-20-Walletscan und parallelisierte native Claim-Prüfung, um redundante Detailrequests zu vermeiden. Build 20260922-234005.
-// Phase 5.96 · 22.09.2026 21:35:26 CEST: Hilfe ergänzt den sichtbaren Datenjob nach Wallet-Speicherung und transparente Teilfehleranzeige. Build 20260922-213526.
-// Phase 5.94 Rebuild · 22.09.2026 14:03:48 CEST: Release-Paketstruktur korrigiert; Doku-Testliste zentral in Ideen/Systemübersicht ergänzt. Build 20260922-140348.
-// Phase 5.94 · 22.09.2026 14:03:48 CEST: Allgemeine Hilfe um vollständige userweite WalletTracking-Datenlöschung ergänzt; Auth-Login bleibt bestehen, lokale Browserdaten werden mitgelöscht. Build 20260922-140348.
-// Phase 5.93 · 22.09.2026 12:15:22 CEST: RPC-Proxy-eth_call-Allowlist + SQL 072 für persistenten partial-Migrationsstatus; NFT-Datenmigration v4. Build 20260922-121522.
-// Phase 5.92 · 22.09.2026 11:01:30 CEST: Release-/Datenmigrationen melden Teilfehler korrekt; APTMDAO-NFT-Metadaten werden CORS-sicher serverseitig über wallet-private geladen. Build 20260922-110130.
-// Phase 5.91 · 22.09.2026 10:46:15 CEST: NFT-Metadaten werden CORS-sicher geladen: Explorer-Webseiten bzw. external_url-UI-Links sind keine Metadatenquelle; nur echte Metadata-/Token-URIs werden abgefragt. Die Datenmigration wiederholt die Prüfung einmalig automatisch. Build 20260922-104615.
-// Phase 5.90 · 22.09.2026 03:44:20 CEST: Apertum-NFT-Namen werden aus mehreren Store-/Metadata-Feldern und project_nfts zusammengeführt; generische MineBot-#-Namen bleiben letzter Fallback. Die 5.90-Migration prüft vorhandene Apertum-NFT-Caches automatisch erneut. Build 20260922-034420.
-// Phase 5.89 · 22.09.2026 03:05:55 CEST: Automatische userbezogene DATA_MIGRATIONS + quittierungspflichtige Release-Mitteilungen; 5.88-NFT-Normalisierung läuft beim ersten Start automatisch. Build 20260922-030555.
-// Phase 5.88 · 22.09.2026 02:20:48 CEST: NFT-Tab mit Typfilter; Apertum bevorzugt echte Store-/Metadata-Namen und repariert bei manueller Aktualisierung offene DAO-Ownership-Lücken; APTMDAO-Identitäts-NFTs zählen als DID. Build 20260922-022048.
-// Phase 5.87 · 22.09.2026 01:36:51 CEST: DAO1-Wallets aus älteren Releases werden beim ersten Projektaufruf selbstheilend auf fehlende NFT-Ownership geprüft; NFT-Status unterscheidet Besitzhistorie und Kaufpreisprüfung klar. Build 20260922-013651.
-// Phase 5.86 · 22.09.2026 01:06:00 CEST: DAO1 Projektübersicht nutzt konsistente Summary-Karten; Bot-Zahlen entsprechen dem eindeutigen aktuellen Bestand. Build 20260922-010600.
-// Phase 5.84 · 22.09.2026 00:38:20 CEST: Dashboard-Projekt-Summaries sind beim Start cache-only korrekt; Summary-Präzision folgt predefined_tokens. DAO1 Übersicht zeigt eigene Projekt-Summary-Kacheln. Build 20260922-003820.
-// Phase 5.82 · 21.09.2026 23:57:38 CEST: Datengetriebene Chain-Logos und gezielter Erstaufbau neuer/gespeicherter Wallets dokumentiert. Build 20260921-235738.
-// Phase 5.81 · 21.09.2026 23:36:49 CEST: Vollständige Einzel-Wallet-Löschung dokumentiert; Snapshots, 31.12.-Bestände, History/Projekt-/Cache-Daten und Summen werden bereinigt bzw. aus verbleibenden Quellen neu aufgebaut. Build 20260921-233649.
-// Phase 7.30 ersetzt Phase 5.79: DAO1 (alt) und APTMDAO (neu) sind wieder getrennte User-Teamansichten; nur Dashboard-/Gesamtkennzahlen werden wallet-zentriert dedupliziert.
-// Phase 5.78 · 21.09.2026 17:29:35 CEST: Cache-/Request-Audit Runde 2: TLN Wallet-/Snapshot-Batches, Session-Dedup, Preis-Infrastruktur erst im Kurse/Pools-Tab; DAO-Partner-Current-State 24h IndexedDB; Navigation Active-State zentral stabilisiert.
-// Phase 5.58: Apertum-NFT-Kaufpreise prüfen nun ERC-20 sowie native APTM-Zahlungen in der Erwerbs-Tx und deren Internal Transactions. Alte negative Preisbefunde werden wegen Resolver-Version 2 einmalig neu ausgewertet. Reine Transfers/Mints werden nicht als fehlender Kaufpreis dargestellt.\n// Phase 5.58: Historische NFT-Entry-Txs werden auch bei noch offener Kaufprüfung erhalten. Kaufpreis-Negativbefunde gelten nur mit konkret geprüfter Erwerbs-Tx als abgeschlossen; alte unvollständige 5.56-Befunde werden automatisch erneut geprüft.\n// Phase 5.56: NFT-Daten werden bereits beim App-Start aus der zentralen Supabase-Registry geladen. Historische Kaufpreis-Evidenz wird am NFT persistent gecacht und von allen Verbrauchern gemeinsam genutzt; der NFT-Tab muss nicht zuerst geöffnet werden.
-// Phase 5.55: DAO-Team verwendet für bekannte eigene DIDs die zentrale NFT-/Ownership-Zuordnung als autoritative DID→Wallet-Quelle. Historische Tree-Event-Wallets dürfen einen aktuellen Owner nicht überschreiben. Mehrere projektspezifische Uplines eines eigenen Wallets (DAO1/APTMDAO) werden parallel oberhalb des Einstiegsknotens angezeigt.
-// Phase 5.54: DAO-Walletgraph ergänzt die Parent-Kante eigener Root-DIDs; verbundene eigene Wallets erscheinen dadurch wie im TLN-Baum untereinander. Botdetails kombinieren aktuellen Owner mit historischer Erwerbsevidenz statt First-Wins-Dedup. NFT-Adressen verwenden das transparente Standard-Copy-Icon; frühester on-chain Besitzzeitpunkt bleibt sichtbar.
-// Phase 5.52: DAO-Team als ein gemeinsamer wallet-zentrierter Baum auch über mehrere eigene Wallets; eigene Wallets werden nach belegter DID-Upline eingehängt, aber nicht als Partner gezählt. DAO-Botdetails zeigen aktuellen Bestand getrennt von früheren/übertragenen Bots. NFT-Walletadressen verwenden das einheitliche Copy-Icon.
-// Phase 5.51: Start-Dashboard nutzt denselben vollständigen Navigationszustand wie ein manueller Dashboard-Aufruf. NFT-Bestand zeigt zusätzlich Kauf/Mint-Wallet und aktuelles Wallet mit kopierbarer Adresse; Grundlage ist die gespeicherte Ownership-/Transferhistorie.
-// Phase 5.50: DAO-Team Root-Erkennung cache-first stabilisiert: persistierte Ownership und NFT-Fallback berücksichtigen alle User-Wallets; aktuelle Projekt-Balances sind keine Voraussetzung mehr. Dashboard lädt Ownership vor den DAO-Tree-Caches.
-// Phase 5.49: DAO-Team standardmäßig wallet-zentriert (1 Wallet = 1 Partner). Mehrere DIDs desselben Wallets werden visuell zusammengeführt, die DAO1-/APTMDAO-Graphen bleiben getrennt. Neue MinerBot-Käufe nutzen die im Kaufaufruf übergebene APTMDAO-DID für die Zweigzuordnung; eigene Wallets erscheinen nicht in Letzte Partneraktivitäten.
-// Phase 5.48: Alte DAO1-Eigenbots bleiben über ihren historisch verifizierten ersten Besitzabschnitt einer DID zuordenbar, auch wenn die frühere Zahlungsstruktur keinen Kaufpreis erneut erkennen lässt. Fremde/live Bot-Transfers bleiben ohne Kaufnachweis unzugeordnet.
-// Phase 5.47: Bei DAO1/APTMDAO wird ein Bot seiner DID anhand der historischen Besitzlage beim ursprünglichen Erwerb zugeordnet. Spätere unabhängige Transfers von Bot oder DID ändern die Zuordnung nicht; Identitäts-NFTs erscheinen nicht nochmals als Bot-Zeile.
-// Phase 5.46: DAO1/APTMDAO-Bots werden anhand des historischen DID-Besitzes am Bot-Erwerbsblock zugeordnet. Heutiger Wallet-Besitz, Mint-Wallet oder gemeinsamer MineBot-Contract reichen nicht. Breite NFT-Wallet-Scans wurden aus den Teamdetails entfernt.
-// Phase 5.45: DAO1/APTMDAO-Bots werden nicht mehr per gemeinsamer Besitzer-Wallet einem Tree zugeschlagen. Neue APTMDAO-Bots brauchen positiven Erwerbs-/Manager-Nachweis; alte DAO1-Bots behalten die bestehende Legacy-Erwerbs- und Kaufpreislogik.
-// Phase 5.44: Hotfix: DAO1/APTMDAO-Teammodul lädt wieder vollständig; fehlende Tree-Modus-/Render-Funktionen aus dem 5.43-Umbau wurden wiederhergestellt.
-// Phase 5.43: DAO-Team bleibt beim Rendern cache-only; Explorer-NFT/Tx-Abfragen erfolgen nur gezielt in Partnerdetails, werden dedupliziert und begrenzt. Neue Bots eigener Roots werden dort live ergänzt; DID-NFTs selbst erscheinen nie als Bots.
-// Phase 5.42: Dashboard-Kurse: Token ohne Icon, Chain mit Native-Symbol, bekannte Tokenstammdaten vor Contract-Fallback; DAO-DID/Bot-Trennung und LP-frei/gebunden fachlich geschärft.
-// Phase 5.41: Dashboard-Werte auditierbar aufgesplittet; LP-Staking ohne Doppelzählung; DAO1/APTMDAO Partner-Bots nur bei eindeutiger Tree-Evidenz; Partner-Bot-Lifecycle persistent; Preis-Freshness je Asset.
-// Phase 5.75: Request-Audit im Admin-Systemtab; Seiten-Reload startet strikt kein loadAll(). TLN/VOW wird nicht für eine Dashboard-Summary initialisiert. NFT-Current-State bleibt Startcache, historische Ersterwerbs-/Kaufpreis-Aufbereitung beginnt erst im NFT-Tab.
-// Cache-first Start ab 18.09.2026: Seiten-Reload zeigt gespeicherte Daten und startet keine grossen Balance/NFT/Projekt-On-Chain-Jobs automatisch. Projektmodule wie DAO1 laden Detail-Caches lazy beim Öffnen.
+// Zentrale Benutzerhilfe: allgemeine und projektspezifische Ansichten nutzen dieselben Artikel.
 (() => {
-// WalletTracking · Allgemeine Hilfe
-// Eigenständiges Hilfe-Modul. Künftige Inhaltsänderungen sollen möglichst nur hier erfolgen.
-const HELP_MODULE_BUILD="20261008-165154";
-const HELP_MODULE_TIMESTAMP="08.10.2026 16:51:54 CEST";
-function renderGeneralHelp(){
-  const el=document.getElementById("generalHelpContent");
-  if(!el)return;
-  el.innerHTML=`<div class="section-title">❓ Hilfe / Handbuch</div>
-<div class="custom-token-card"><h3>Projekt-Token in der Kursübersicht · 7.55</h3><p>Ein Projekt-Token erscheint nur bei vorhandenem Projekt und aktivierter Option „In der Dashboard-Kursübersicht anzeigen“. Admins können die Option in Vordefinierte Token je Projekt-Token ändern; sie gilt für alle Nutzer. Standardmäßig aktiviert. Ausblenden gilt auch bei Bestand oder „Im Dashboard immer anzeigen“. Bestände, Vermögenswerte, historische Bewertungen und Kurse im Projekt bzw. in Projekt-Kacheln bleiben erhalten.</p></div><div class="custom-token-card"><h3>Stand 7.54</h3><p>APTM/wAPTM nutzt für den 24-Stunden-Vergleich direkt dieselbe aufgelöste Poolroute wie der aktuelle Kurs. Nach dem Update den zentralen Preisrefresh ausführen. Belegte Miner-Claims ohne erkennbare NFT-ID erscheinen unter Nicht zugeordnet; es wird keine Bot-ID geraten. Separate wAPTM-Eingänge benötigen weiterhin deine ausdrückliche Bestätigung. LPT ist historisch: aktuelle Kursermittlung eingestellt, historische Bewertungen bleiben.</p></div><div class="custom-token-card"><h3>Namen bei Aufgaben</h3><p>Unter „Was muss ich tun?“ erscheinen gespeicherte Wallet-Besitzer- und Partnernamen zusätzlich. TLN-IDs und alle bestehenden Kennungen bleiben sichtbar, auch bei vorhandenem Namen. Das gilt für Wallet-Prüfungen, Token-Prüfungen, Miner-Nachzahlungen und Partner-Staking-Aufgaben. Fehlende Namen bleiben leer; es wird nichts geraten.</p><h3>Historischer TLN-LPT auf BSC</h3><p>Der Legacy-LPT wird als historisches TLN-Asset erkannt. Seine historische Bewertung ist kein verifizierter aktueller Handelskurs. Die aktuelle Kursermittlung wurde auf Userentscheid eingestellt, da der Token nicht mehr aktiv ist. Historische Bewertungen bleiben erhalten. Ein DexScan-Treffer allein ersetzt keine geprüfte Bewertung.</p></div><div class="custom-token-card"><h3>Miner-Nachzahlungen prüfen · 7.48</h3><p>Positive wAPTM-Eingänge (Contract 0x110ac02ba3384bc055c13a87766049a74517beda) ausschließlich vom Sender 0x6d0539de11b95e18cb202a55098e3854b0313022 erscheinen als „Vermutliche Miner-Nachzahlung in wAPTM – Bot nicht zugeordnet“. Das ist ein Prüfhinweis, kein automatischer Claim-Nachweis. Bot-Claims zeigt je Wallet Betrag, Datum und TX-Link sowie „Als Bot-Claims bestätigen“ und „Ignorieren, kein Bot-Claim“. Die Aktion gilt nur für die aktuell angezeigten offenen TXs; spätere Zahlungen bleiben prüfbar.</p><p>Offene Kandidaten erscheinen auch im Dashboard unter „Was muss ich tun?“, gemäß dem Wallet-/Personenfilter. Bestätigte Zahlungen werden im Tab Bot-Claims unter NFT „Nicht zugeordnet“ aufgeführt und in die Claim-/Dashboard-Summen aufgenommen. Unbestätigte oder ignorierte Zahlungen zählen dort nicht. Bestehende Selector-Claims und Referral-Rewards bleiben erhalten. Es wird keine einzelne Bot-ID geraten.</p><p>Deine Entscheidung bleibt nach dem Neuladen erhalten. Neue Zahlungen musst du separat prüfen. Beim Löschen der Wallet oder sämtlicher Daten werden auch diese Entscheidungen gelöscht.</p></div><div class="custom-token-card"><h3>Entdecken für alle Wallets</h3><p>Standardmäßig werden die gespeicherten Ergebnisse aller Wallets angezeigt. Du kannst eine einzelne Wallet und die zu prüfenden Chains auswählen. Ein Scan prüft freigegebene Wallets nacheinander; die 30-Tage-Sperre gilt je Wallet. Gesperrte Wallets behalten ihre bisherigen Ergebnisse. „Alle entdeckten Tokens als Spam markieren“ erfasst alle offenen Treffer der ausgewählten Wallets und Chains, auch ohne bisherigen Spam-Verdacht. Bereits sichere Tokens bleiben erhalten. Du bestätigst die Anzahl unterschiedlicher Tokens; jede Markierung wird im jeweiligen Wallet-Ergebnis gespeichert. Ausgeblendete Treffer gehören ebenfalls zum gewählten Umfang. „Als sicher hinzufügen“ bleibt als Einzelaktion verfügbar.</p></div>
-
-      <div class="custom-token-card"><h3>Sicherung und Wiederherstellung</h3><p class="note">Admins finden unter Admin → Dokumentation die Stammdatenexporte als JSON und SQL sowie die Anleitung zur Datenbankstruktur-Sicherung. Diese Exporte enthalten globale Konfigurationen, keine persönlichen Walletdaten. Eine vollständige Wiederherstellung braucht zusätzlich Schema, spätere Migrationen, Edge-/Auth-/Storage-Konfiguration und gegebenenfalls private Datensicherungen. Der Restore-Test in einer frischen Umgebung ist noch offen.</p></div>
-      <div class="custom-token-card"><h3>Datenaktualisierung bei Verbindungsfehlern</h3><p class="note">Vorübergehende EVM-RPC-Fehler werden begrenzt erneut versucht. Scheitert der Abruf weiterhin, bleibt ein vorhandener gültiger Bestand erhalten und wird als veraltet gekennzeichnet. Im Datenstand pro Wallet erscheinen die Bestände einzeln nach Chain. Fehlgeschlagene Abrufe bleiben für eine erneute Aktualisierung fällig; das letzte Erfolgsdatum bleibt erhalten. Die Hinweise nennen Wallet, Chain und Abrufart. Der gesamte Lauf ist erst nach den anschliessenden DAO1/APTMDAO-Schritten abgeschlossen. Vor dem Abschluss werden die gespeicherten NFT-Kaufnachweise übernommen und die NFT-/Bot-Ansichten aktualisiert; vorhandene Kaufpreise sollen ohne Seiten-Refresh sichtbar sein. Deren Team-Aktualisierung gehört zum selben laufenden Job; separate Admin-Aktionen warten weiterhin auf einen freien Job. Im Admin-Bereich Chains sind technisch kritische Spalten mit orangefarbenem Hintergrund und orangefarbener Überschrift markiert, auch beim Scrollen, bei Hover und im Dunkelmodus. Bei Teilfehlern wird kein neuer vollständiger Snapshot gespeichert. Auch bei einem Speicherfehler bleibt der bisherige Snapshot erhalten. Später erneut „Daten aktualisieren“ ausführen; anhaltende Fehler anhand der konkreten Hinweise prüfen.</p></div>
-
-      <div class="custom-token-card"><h3>Mining-Bot Upgrade</h3><p class="note">Beim Upgrade eines alten MineBots auf einen neuen Apertum Miner werden beide NFTs anhand derselben erfolgreichen Upgrade-Transaktion verknüpft. Der neue Bot übernimmt den ursprünglichen Kaufpreis, das Kaufdatum und die Kauf-Tx. Die Upgrade-Tx und der Besitzbeginn des neuen NFTs bleiben separat sichtbar. Der alte Bot erscheint als migriert; seine Kauf- und Reward-Historie bleibt erhalten. Kaufpreissummen zählen den übernommenen Betrag nur einmal. Fehlt der alte Kaufpreis, bleibt er offen statt 0. Zusätzliche Zahlungen der Upgrade-Tx werden getrennt gespeichert und nicht als alter Kaufpreis ausgegeben. Mehrdeutige Alt-/Neu-Zuordnungen werden nicht geraten.</p></div><div class="custom-token-card"><h3>Partnernamen</h3><p class="note">Partnernamen für DAO1, APTMDAO und TLN/VOW werden verschlüsselt über wallet-private gespeichert. Das Backend prüft die Anmeldung und begrenzt jeden Zugriff auf die angemeldete User-ID; direkte Browserrechte auf die Alias-Tabelle bleiben gesperrt. Die TLN-Sammelspeicherung verändert ausschließlich TLN-Referenzen und bewahrt DAO1-/APTMDAO-Namen.</p></div><div class="custom-token-card">
-        <h3 style="margin-top:0">Schnellstart</h3>
-        <p class="note"><strong>1.</strong> Neue User starten mit einem leeren Dashboard und können dort direkt „Erste Wallet erfassen“ wählen. Unter „Meine Wallets“ jede Wallet als „Eigenes Wallet“ markieren oder einem Besitzer zuordnen. Nach dem Speichern bleibt „Daten werden geladen …“ sichtbar, bis der gezielte Erstaufbau dieser Wallet abgeschlossen ist; danach wird auch die Laufzeit angezeigt. DAO1-Teiljobs führen zusätzlich einen expliziten Lifecycle-Status (complete / partial / failed / deferred), der bis zum zentralen Wallet-Abschlussstatus erhalten bleibt; ein partieller Aufbau wird nicht als vollständig angezeigt. Ein automatischer Fresh-Build-Snapshot wird nur bei Lifecycle complete als finaler Referenzstand gespeichert; partial, deferred oder failed blockieren diesen Snapshot. Beim DAO1-Fresh-Build werden auch früher besessene, heute nicht mehr aktuelle NFTs aus der Wallet-NFT-Transferhistorie bekannter Projekt-Contracts rekonstruiert; ein bereits vorhandener userbezogener Ownership-Cache ist dafür nicht erforderlich. Phase 6.06 trennt dabei aktuellen Besitz und Erwerbsbeginn: Ist der Current-State eindeutig, kann der Besitz persistent als <code>current_state_evidence_only</code> gelten, obwohl das Erwerbsdatum weiterhin offen bleibt. Phase 6.07 verifiziert Ownership-Mutationen mit einem erzwungenen DB-Fresh-Read. Phase 6.08 trennt zusätzlich Lifecycle-Besitzabdeckung und Enrichment-Repair: Ein persistierter aktueller bzw. historischer Besitznachweis kann den Lifecycle abschließen, auch wenn Erwerbsbeginn oder Kaufpreis weiterhin offen sind. <strong>2.</strong> Das Dashboard ist die Startseite und enthält die Untertabs „Übersicht“, „DeFi-Projekte“, „Wallet-Bestände“ und „Bestand per 31.12.“. Gebühren, NFTs und Freigaben liegen unter „Analyse / Berichte“. <strong>3.</strong> „Daten aktualisieren“ erneuert Bestände und projektübergreifende Daten. <strong>4.</strong> „Preise aktualisieren“ erneuert davon getrennt die aktuellen Kurse und USD-Werte. TLN/VOW wird dabei einmal zentral on-chain berechnet und in den globalen Preisstand übernommen; nahezu leere v-Währungs-Pools unter 100 USD messbarer Pfadliquidität werden nicht als Kursquelle akzeptiert. <strong>5.</strong> Neue Wallets werden nach dem Erfassen einmal automatisch auf unbekannte Token geprüft. Offene Treffer erscheinen im Dashboard unter „Was muss ich tun?“ und führen direkt zu „Meine Token → Entdecken & prüfen“. Jeder Fund bleibt dort offen, bis er als sicher bestätigt oder als Spam markiert wurde. Die Sammelaktion für Spam-Verdächtige erfasst niemals Token, die bereits ausdrücklich als sicher gespeichert wurden; eine Safe-Freigabe hat Vorrang vor einem älteren Discovery-Spamstatus. Für Projektdetails das jeweilige DeFi-Projekt öffnen. Innerhalb von TLN/VOW und DAO1 bleibt eine direkte Projektauswahl sichtbar, damit zwischen beiden Projekten gewechselt werden kann, ohne zur Übersicht zurückzugehen.</p>
-      </div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">🔤 Darstellung</h3><p class="note">Die Hauptnavigation befindet sich als klar gegliederte Seitenleiste links; auf schmalen Displays ordnet sie sich responsiv oberhalb des Inhalts an. Chain- und Token-Identitäten werden in Datentabellen mit kompakten Symbolen unterstützt. Die Schriftgrösse der gesamten Anwendung kann oben im Kopfbereich mit dem Regler „Schrift“ individuell von 85 % bis 125 % eingestellt werden. Die Einstellung wird auf diesem Gerät gespeichert. Farben, Cards, Navigation, Tabs und Tabellen werden zentral über <code>css/wallet-tracking.css</code> gesteuert.</p></div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">📊 Dashboard, Wallet-Ansicht &amp; Aktualisierung</h3><p class="note">Das Dashboard ist die Startseite. Der zentrale Filter „Wallet-Ansicht“ zeigt Wallets aller Personen, nur eigene Wallets oder die Wallets einer bestimmten erfassten Person. Dieser Filter verändert nur die Darstellung; Discovery- und Aktualisierungslogik werden dadurch nicht fachlich eingeschränkt. Beim Login wird das Dashboard sofort aus gespeicherten Beständen, dem globalen aktuellen Preis-Snapshot und kleinen Projekt-Summaries dargestellt. Aktuelle Preise werden global – nicht pro User – höchstens einmal je 15-Minuten-Slot (xx:00/15/30/45) nachgeführt, solange mindestens ein User aktiv ist; alle User lesen danach denselben Snapshot. Historische Preise werden dadurch nicht gespeichert. Projekt-Grunddaten dürfen cache-first im Hintergrund nachgeführt werden, ohne den vollständigen Projekt-Tab oder eine Voll-Discovery zu starten. TLN/VOW Reward-/Referral-/Bonus-Summaries werden dabei direkt aus persistenten Discovery-Snapshots normalisiert; ein vorheriges Öffnen des Referral-Tabs ist nicht erforderlich. DAO1 zeigt dieselben vorhandenen Cache-Daten zusätzlich in einer eigenen Projektübersicht mit Summary-Kacheln. Manuelle Snapshots, allgemeiner Discovery-Cache, Gebühren-Summary und vollständige Projekt-Discovery bleiben bereichs-/manuell gesteuert. Beim ersten aktiven Start pro Kalendertag werden fällige Bestands-/Projekt-/NFT-Deltas automatisch kontrolliert nachgeführt. Im Bereich „Was muss ich tun?“ wird seit Phase 7.22 zwischen einem noch ausstehenden Erstcheck einer frisch erfassten Wallet und einem tatsächlich veralteten Bestandsstand unterschieden. Nach einem erfolgreichen Wallet-Erstaufbau wird dieser Status sofort neu bewertet. „Daten aktualisieren“ bleibt im Dashboard als bewusste manuelle Aktion verfügbar. Der manuelle Preis-Refresh ist Admin-only; für normale User genügt der globale 15-Minuten-Preisjob. Technische Voll-Neuläufe sind bewusst davon getrennt: Der TLN/VOW-Loan-Tab ergänzt Eröffnungen inkrementell und prüft Lifecycle-Daten beim Öffnen automatisch; „Loans neu laden erzwingen“ ist nur ein Admin-/Retry-Werkzeug. DAO-Teamgraphen werden cache-first und inkrementell nachgeführt; „Team-Refresh erzwingen“ ist ebenfalls nur Admin-/Retry-Werkzeug. DAO1-NFT-/Reprice-Reparaturen bleiben Admin-Aktionen.</p></div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">🧮 Dashboard-Kennzahlen</h3><p class="note"><strong>Standardmäßig zählen nur eigene Wallets.</strong> Als verwaltet beziehungsweise fremd markierte Wallets werden erst über „Wallets aller Personen“ oder die konkrete Person einbezogen. <strong>Gesamtvermögen</strong> ist die Summe aller mit einem gespeicherten Kurs bewertbaren freien und gebundenen Bestände im gewählten Bereich. Projekt-Kacheln berücksichtigen dabei auch native Coins, wenn der native Stammdatensatz (z. B. <code>apertum|native</code> für APTM) ausdrücklich einem DeFi-Projekt zugeordnet ist. <strong>Frei verfügbar</strong> ist der bewertbare Anteil, der laut vorhandenem Stand nicht als gestakt oder anderweitig gebunden ausgewiesen ist. <strong>Aktuell gebunden</strong> wird nur aus einem bereits vorhandenen, belegten Positionscache berechnet. Bei TLN/VOW und DAO1 bleibt gestakter LP-/PCLP-/LPT-Principal bis zum tatsächlichen Unstake wirtschaftliches Vermögen; ein abgelaufenes Vertrags-/Lock-Ende allein entfernt die Position nicht. Projekt-Kacheln zeigen den bewertbaren Projektwert zusätzlich als frei verfügbar, aktuell gebunden und gesamt. Eine LP-Position wird dabei nicht nochmals aus dem Positionscache addiert, wenn derselbe gestakte Anteil bereits im Wallet-/Projektbestand integriert ist. <strong>Rewards</strong> und <strong>Referral Rewards</strong> werden im Dashboard strikt getrennt und jeweils für Gesamt, Vorjahr, laufendes Jahr und laufenden Monat ausgewiesen. Projekt-Summen müssen dieselben fachlichen Regeln wie die jeweiligen Detailtabs verwenden. Reward-Summaries werden nicht in USD umgerechnet, sondern je Originaltoken/-währung ausgewiesen. TLN/VOW führt Staking-Rewards, Referral Rewards und Bonus-Rewards getrennt.</p></div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">🎁 Dashboard-Rewards</h3><p class="note">Rewards und Referral Rewards werden im Dashboard bewusst in der tatsächlich ausgezahlten Währung bzw. im Originaltoken zusammengefasst. Es erfolgt dort keine USD-Umrechnung. Gleichnamige Assets werden intern über Chain + Contract/Asset-ID getrennt. DAO1- und APTMDAO-Partner werden getrennt ausgewiesen und weder addiert noch dedupliziert, weil beide DAO-Versionen eigene DIDs und auch unterschiedliche Wallets derselben Person verwenden können. Partner-Bots werden historisch zum Bot-Erwerbsblock zugeordnet: WalletTracking prüft, welche DAO1-/APTMDAO-DID zu genau diesem Zeitpunkt auf derselben Wallet lag. Bot und DID können unabhängig verschoben werden; heutiger Besitz oder die ursprüngliche Mint-Wallet sind daher kein Beweis. Liegt zum Erwerbszeitpunkt genau eine APTMDAO-DID auf der Wallet, gehört der Bot zum neuen Tree; sonst kann genau eine alte DAO1-DID zugeordnet werden. Mehrdeutige Fälle bleiben bewusst unzugeordnet.</p></div><div class="custom-token-card"><h3 style="margin-top:0">💾 Cache &amp; Datenstand</h3><p class="note">WalletTracking arbeitet bewusst mit persistenten Caches, damit bereits bekannte Blockchain-Historien nicht bei jedem Öffnen vollständig neu geladen werden. Fachlich unveränderliche Historie wird inkrementell ergänzt. Daten, deren Zustand sich später ändern kann, müssen trotz Cache erneut geprüft werden. Eine gültige Cache-Version bedeutet deshalb nicht automatisch, dass ein veränderlicher On-Chain-Status für immer aktuell bleibt.</p></div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">💰 Kurse</h3><p class="note">Aktuelle Kurse (volle Dashboard-Breite; bei ausreichend Platz zwei Tabellen, sonst eine gemeinsame Tabelle mit gleichen Spalten; nach Chain und Tokenname sortiert, bei wenig Platz horizontal scrollbar; Contract-/Pooladressen kleiner auf zweiter Zeile und kopierbar) werden global in einem einzigen Snapshot gehalten und bei aktiver Anwendung höchstens einmal pro 15-Minuten-Slot aktualisiert; ein zusätzlicher manueller Preis-Refresh ist nur für Admins sichtbar. Die Spalte „24 Std.“ übernimmt die Anbieteränderung oder vergleicht DEX-Kurse mit derselben aktuellen Poolroute am Block vor 24 Stunden. Die vorhandene historische Preisermittlung wird dafür wiederverwendet. Vergleichswerte werden im zentralen Preisjob ermittelt und global wiederverwendet. Fehlende historische RPC-Daten bleiben „–“; der Tooltip erklärt den Grund. Bei konstanten USD-Referenzbewertungen erläutert der Tooltip, dass 0 % eine Modellreferenz und keine gemessene Marktbewegung sind. Token mit einem bewertbaren Bestand von mehr als 1 USD werden automatisch in der Kursliste gezeigt. Das Token-Flag heißt „Im Dashboard immer anzeigen“ und hält den Kurs auch bei Bestand 0 sichtbar. Projektgebundene Token erscheinen nur, wenn für den User eine Beteiligung am betreffenden Projekt aus Bestand oder bestätigtem Projekt-Summary belegt ist und „In der Dashboard-Kursübersicht anzeigen“ aktiviert ist. Anzeige-Kommastellen sind von den technischen Token-Dezimalstellen getrennt. Technische Einheiten werden je Chain und Vertrag/Mint zentral gespeichert und mit Browser/Serverjobs geteilt. Bei eigenen sicheren Token kannst du persönliche Anzeige- und Summary-Kommastellen festlegen; leere Felder übernehmen den Standard. Konflikte bleiben zur Prüfung offen. Pooladressen ohne eigene Token-Einheiten werden separat gekennzeichnet. Ein manueller Metadaten-Klick prüft höchstens zwölf Token; eine Fortsetzung benötigt einen weiteren Klick. Für Summaries gilt: leeres Feld = Anzeige-Kommastellen übernehmen; 0 = wirklich ohne Nachkommastellen. Neu geladene Einzelpreise tragen zusätzlich ihren eigenen Refresh-Zeitpunkt; ein bei Teilfehlern beibehaltener alter Kurs wird dadurch nicht als frisch erneuert behandelt. Historische Bewertungen verwenden weiterhin ihre eigene historische Preislogik.</p></div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">🧾 Bestandesaufnahme per 31.12.</h3><p class="note">Wähle Stichtag, Zeitzone, Preisgrundlage und eine Wallet oder „Alle Wallets“. Als Preisgrundlage stehen „Preise in USD“ und „Preise in CHF (ESTV)“ zur Verfügung. Im ESTV-Modus wird ein direkter offizieller CHF-Steuerwert verwendet, sofern er für das native Asset bzw. einen ausdrücklich sicheren Token hinterlegt ist; unbekannte Contracts dürfen einen ESTV-Direktwert nicht allein über ein imitiertes Symbol erben. Andernfalls wird der vorhandene USD-Stichtagspreis mit dem offiziellen USD/CHF-ESTV-Kurs des Steuerjahres umgerechnet. Polygon wird in der Oberfläche als POL geführt; für die vorhandenen historischen ESTV-Direktwerte 2022–2024 wird der damalige Assetcode MATIC verwendet. „Neu berechnen“ ermittelt den historischen Bestand und speichert den verifizierten Jahresstand dauerhaft. Für EVM-Wallets werden dabei nur verifizierte/vordefinierte/eigene sichere Token sowie bekannte persistente LP-Paare historisch abgefragt; unbekannte Spam-/Airdrop-Contracts aus der Transferhistorie werden nicht einzeln durchgescannt. Zusätzlich wird die verifizierte Tokenliste pro Wallet gegen die historische ERC-20-Transfer-Evidenz bis zum Stichtagsblock gefiltert, sodass Tokens, die diese Wallet nie berührt hat, keine einzelne historische Balance-Abfrage auslösen. Falls diese Kandidatenquelle nicht zuverlässig erreichbar ist, fällt die Berechnung zugunsten der Vollständigkeit auf die verifizierte Tokenliste zurück. Exakte historische EVM-Balances und die zugehörige Kandidatenliste werden userbezogen für den jeweiligen Stichtagsblock in Supabase gespeichert; derselbe Stichtag kann dadurch auch nach Reload oder auf einem anderen Gerät cache-first wiederverwendet werden, statt dieselben Explorer-/Archive-Abfragen erneut auszuführen. Beim bewussten Neuermitteln werden außerdem LP-/Staking-Historien je Projekt und Chain für alle betroffenen Wallets gebündelt vorgeladen; historische DEX-/Pair-/LP-Preisgrundlagen werden innerhalb des Stichtagslaufs pro exaktem Block wiederverwendet, statt je Wallet erneut abgefragt zu werden. „Nur Kurse aktualisieren“ verändert bereits bestätigte Bestandsmengen nicht. Gestakter LP-Principal – auch ohne DeFi-Projektzuordnung – der am Stichtag noch nicht tatsächlich unstaked war, gehört unabhängig vom Vertrags-/Lock-Ende zum Vermögen und wird mit dem historischen LP-/PCLP-Preis des Stichtags bewertet. Erst ein tatsächlicher Unstake vor oder am Stichtag entfernt den entsprechenden Principal aus der Stakingposition; Teil-Unstakes reduzieren nur den verbleibenden Principal. Positionen ohne historischen Kurs bleiben sichtbar und werden nicht stillschweigend aus der Historie entfernt. Token, die der User ausdrücklich als Spam markiert hat, werden in der Bestandesaufnahme nicht angezeigt oder exportiert; eine spätere ausdrückliche Safe-Freigabe hat Vorrang und nimmt den Token wieder auf. Reiner Spam-Verdacht ohne User-Markierung genügt nicht zum Ausschluss. Bekannte Token werden dabei auch bei älteren gespeicherten Ständen über die aktuellen Token-Stammdaten benannt; Contract-Adressen bleiben nur sekundäre Identifikatoren. PDF-/Excel-Exporte dokumentieren die verfügbaren Werte und Quellen. Im PDF sind interne Prüfdetails wie Anzahl Wallets, verifizierte Positionen und historisch bewertete Positionen standardmäßig ausgeblendet; „Prüfdetails im PDF anzeigen“ blendet sie bei Bedarf ein. Gesamtwert und Summary nach Chain bleiben immer enthalten.</p></div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">💸 Gebühren · 🖼️ NFTs · 🔓 Freigaben</h3><p class="note"><strong>Gebühren:</strong> werden walletbezogen gespeichert und gezielt aktualisiert. <strong>NFTs:</strong> werden über die vorgesehenen Wallet-/Projektjobs geladen; Spam-/Sicher-Klassifikationen bleiben getrennt von der eigentlichen On-Chain-Erkennung. <strong>Freigaben:</strong> zeigen Token-Approvals rein lesend an; ein Widerruf erfolgt extern mit der eigenen Wallet.</p></div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">🔐 Login &amp; Sicherheit</h3><p class="note"><strong>Standard-Login:</strong> E-Mail + Passwort. Nach erfolgreicher Anmeldung bleibt die Supabase-Session im Browser bestehen und wird im Hintergrund erneuert; normale Seitenreloads benötigen weder Passwort noch E-Mail-Link. Login und Passwort-Setzen verwenden echte Browser-Formulare mit den Standards <code>username</code>, <code>current-password</code> und <code>new-password</code>. Dadurch können iCloud-Passwörter, Chrome Password Manager, 1Password und vergleichbare Passwortmanager Zugangsdaten speichern/aktualisieren. Bestehende Magic-Link-User können sich einmal mit dem bisherigen Link anmelden und unter „Support &amp; Info → Daten &amp; Konto“ ein Passwort setzen. „Passwort vergessen“ verschickt nur bei Bedarf eine Reset-Mail. Magic Link bleibt vorübergehend als Übergangsweg. <strong>Google ist optional:</strong> Bestehende User verknüpfen Google zuerst im eingeloggten Konto über „Google verknüpfen“. WalletTracking merkt sich dabei vor dem Redirect die bestehende Supabase-User-ID und akzeptiert die Rückkehr nur mit derselben UUID. Erst danach soll der normale „Mit Google anmelden“-Weg getestet werden. E-Mail + Passwort bleibt parallel nutzbar. Im Konto wird angezeigt, ob Google verbunden ist. „Google trennen“ wird nur angeboten, wenn Google verknüpft ist; vor dem Trennen prüft WalletTracking über Supabase, dass mindestens eine weitere Identität vorhanden ist, und verlangt eine Bestätigung. Die bestehende WalletTracking-User-ID und alle Daten bleiben dabei unverändert. Dafür müssen Google Provider und Manual Identity Linking im Supabase-Projekt aktiviert sein. Adminrechte werden über die feste User-UUID geprüft (Migration 081).</p></div>
-      <div class="custom-token-card"><h3 style="margin-top:0">⚙️ Verwaltung</h3><p class="note"><strong>Meine Wallets:</strong> eigene Wallets verwalten. Beim Speichern einer neuen oder geänderten Wallet wird nur diese Wallet gezielt initialisiert: aktuelle Bestände je vorhandener Adresse werden geladen, NFT-/DAO-Current-State wird für diese Wallet aktualisiert und TLN/VOW übernimmt sie bei bereits geöffnetem Modul sofort bzw. sonst beim ersten Öffnen. Bestehende Wallets werden dabei nicht erneut breit aktualisiert. <strong>Wallet löschen bedeutet vollständig löschen:</strong> Die Wallet wird auch aus manuellen/automatischen Snapshots, „Bestand per 31.12.“, Gebühren, NFTs, Claims/Rewards, Projekttransaktionen, LP-/Staking-/Discovery-Daten sowie daraus abgeleiteten userbezogenen Summen/Caches entfernt. Nach erfolgreichem Löschen lädt WalletTracking neu, bleibt anschließend auf „Meine Wallets“ und baut Summen ausschließlich aus den verbleibenden Daten auf. Globale öffentliche Blockchain-/Registry-Fakten werden nicht gelöscht. <strong>Alle WalletTracking-Daten löschen:</strong> Unter „Support &amp; Info → Daten &amp; Konto“ kann ein User sämtliche eigenen WalletTracking-Daten in einem transaktionalen Vorgang löschen. Dazu gehören auch persönliche Token, Partner-Aliase, Support-Nachrichten, UI-Einstellungen und Release-/Migrationsstände. Globale öffentliche Blockchain-/Registry-/Token-/Contract-Fakten bleiben erhalten. Das Auth-Login selbst bleibt bestehen. Nach erfolgreicher Löschung werden lokale Browserdaten entfernt; normale User werden abgemeldet, während Admin-Testuser für wiederholte Lifecycle-Tests eingeloggt bleiben und direkt mit einem leeren WalletTracking neu starten. <strong>Vordefinierte Token:</strong> normale Benutzer sehen die freigegebenen Stammdaten nur lesend; Bearbeitung und technische Verwaltungsfelder sind Admin-Funktionen. Chain-Filter verwenden die zentral gepflegten Anzeigenamen (z. B. „Polygon (POL)“ statt des internen Keys „matic“). Offizielle USDC/USDT-Stammdaten sind für unterstützte Base-, Solana- und Avalanche-Assets hinterlegt; XRPL-USDC wird erst nach Unterstützung von XRPL-Trustlines/issued currencies freigeschaltet. <strong>Eigene sichere Token:</strong> persönliche Ergänzungen; Hinzufügen/Entfernen löst keinen globalen Vollrefresh aus, sondern aktualisiert bei Bedarf nur die betroffene Chain. <strong>Vordefinierte Token:</strong> Stammdatenänderungen verhalten sich ebenso gezielt. Der Token-Subfilter zeigt nur Token der ausgewählten Chain. <strong>Entdecken & prüfen:</strong> Nach einer neuen Wallet läuft einmal automatisch eine kontrollierte Discovery nur für diese Wallet und ihre verfügbaren Chains. Danach wird nicht bei jedem Start erneut gescannt. Der gespeicherte Stand wird im Dashboard als Aufgabe zusammengefasst, bis alle gefundenen Token als sicher oder Spam klassifiziert sind; manuelle Aktualisierungen bleiben im Tab möglich. Die Discovery berücksichtigt bei Bedarf auch historische Aktivitäten nach früher gehaltenen Token/Positionen. Uniswap-V2-kompatible LP-Token werden dabei über token0()/token1()/factory() technisch erkannt und als LP gekennzeichnet. Neue LP-Paare sowie mögliche Staking-Ziele bleiben bis zur Admin-Verifikation offen; ein unbekannter Smart Contract wird nie automatisch als Staking gewertet.</p></div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">🔐 Datenschutz</h3><p class="note">Private Scan-/LP-Caches referenzieren eigene Wallets ausschließlich über die usergebundene wallet_id; eigene Wallet-Adressen werden dort nicht zusätzlich persistent gespeichert. RLS-Schutzregeln verhindern ein versehentliches Wiedereintragen von Klartextadressen. Private Walletdaten, Wallet-Besitzernamen und persönliche Partner-Aliase werden userbezogen verschlüsselt gespeichert. Der Besitzername wird ausschließlich über die geschützte Wallet-Edge-Function gelesen und geschrieben. Öffentliche Blockchain-Daten bleiben naturgemäß öffentlich. Private Namen/Zuordnungen gehören nicht in globale oder öffentliche Caches.</p></div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">📋 Chain-Abdeckung</h3><p class="note">Die Tabelle zeigt, welche allgemeinen Funktionen pro Chain technisch vorgesehen sind. Chain-Name, Native-Symbol und Logo stammen zentral aus <code>public.chains</code>; das Logo wird über <code>icon_path</code> gepflegt. Fehlt ein Logo, bleibt die Symbolanzeige als Fallback erhalten. Die konkrete Abdeckung eines einzelnen Laufs kann davon abweichen und wird beim jeweiligen Ergebnis ausgewiesen.</p><div id="helpChainCoverage"></div></div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">🏦 Projekte</h3><p class="note"><strong>Projektspezifische Bedienung und Fachlogik gehören nicht in dieses allgemeine Handbuch.</strong> Der Dashboard-Tab „DeFi-Projekte“ öffnet zuerst eine neutrale Übersicht und lädt dabei bewusst noch keine projektspezifischen Daten. Öffne danach TLN/VOW, DAO1 oder ein anderes DeFi-Projekt und dort den eigenen Unter-Tab „Hilfe“. Dort werden projektspezifische Tabs, Datenquellen, Cache-/Refresh-Regeln, Statusmodelle und Besonderheiten dokumentiert.</p></div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">🔐 Supabase · Schema &amp; Migrationen</h3><p class="note"><strong>Verbindliche Regel ab 24.09.2026:</strong> Neue Tabellen werden nicht automatisch im Schema <code>public</code> angelegt. Vor jeder Migration wird entschieden, ob direkter Browser-/Data-API-Zugriff erforderlich ist. Interne Admin-, Job-, Cache- und Backend-only-Tabellen sollen vorzugsweise in einem nicht exponierten internen Schema liegen. Für jede neue Tabelle in <code>public</code> bzw. einem exponierten Schema müssen die minimal nötigen <code>GRANT</code>s für <code>anon</code>, <code>authenticated</code> und/oder <code>service_role</code> im selben Migrationsskript definiert werden; RLS und Policies bleiben eine zusätzliche, getrennte Sicherheitsschicht. Keine pauschalen Rechte. Migrationen müssen auch nach Supabase-Änderung vom 30.10.2026 bei Preview-Branches und <code>db reset</code> reproduzierbar funktionieren.</p><p class="note"><strong>Baseline ab Phase 7.17:</strong> Der verifizierte produktive Schema-/Rollenstand liegt unter <code>sql/baseline/verified/</code>. Er ist der autoritative technische Ist-Snapshot, ersetzt aber keine lückenlose historische Migrationskette. Die produktive Supabase-Migrationshistorie ist aktuell leer; alte manuell ausgeführte Migrationen werden nicht erfunden oder nachträglich blind als ausgeführt markiert. Globale Stammdaten werden separat und ohne Userdaten als kontrollierte Seeds geführt. Ab Phase 7.18 erzeugt <code>_wt-db-seed-export.command</code> dafür einen read-only Rohdump ausschließlich aus der freigegebenen Stammdaten-Allowlist; alle übrigen Live-Tabellen werden explizit ausgeschlossen und der Dump vor Weitergabe nochmals auf fremde Tabellen geprüft. Der Rohdump wird nicht automatisch eingespielt. <strong>Ab Phase 7.19</strong> liegt der geprüfte finale Seed unter <code>sql/baseline/seeds/001-global-master-data.sql</code>. Er verwendet idempotente Upserts und enthält genau die neun freigegebenen globalen Stammdatentabellen; User-/Wallet-/Snapshot-/Cache-Daten bleiben ausgeschlossen. <strong>Phase 7.20:</strong> Der Härtungsaudit liegt unter <code>sql/hardening/</code>. Er zeigt breite historische <code>GRANT ALL</code>-Rechte für <code>anon</code>/<code>authenticated</code> sowie mehrere für <code>anon</code> ausführbare RPCs. RLS bleibt aktiv, dennoch werden Rechte künftig nach Least Privilege reduziert. Interne Tabellen werden erst nach Code-/RPC-Entkopplung aus <code>public</code> verschoben; dieser Audit ändert produktiv noch keine Rechte. <strong>Phase 7.21:</strong> Migration <code>084-hardening-anon-rpc-execute.sql</code> ist für Härtungsblock A vorbereitet. Sie entfernt direkte und über <code>PUBLIC</code> geerbte anonyme EXECUTE-Rechte, lässt Browser-RPCs nur für <code>authenticated</code>/<code>service_role</code> zu und härtet die Default-Privileges für künftig angelegte Functions. Produktiv wirksam wird sie erst nach einmaliger Ausführung im Supabase SQL Editor.</p></div>
-      <div class="custom-token-card"><h3 style="margin-top:0">⚡ Cache- &amp; Ladeprinzip</h3><p class="note">WalletTracking arbeitet cache-first: vorhandene bestätigte Daten werden sofort angezeigt. Phase 5.90 erweitert die Namensauflösung: Für Apertum werden echte DAO-Store-/Metadata-Namen wie Nebula/Solar/Galactic/Lunar nicht nur aus <code>metadata.name</code>, sondern auch aus geeigneten Metadata-Attributen und vorhandenen DAO-Projektbezeichnungen ermittelt; generische MineBot-#-Bezeichnungen bleiben letzter Fallback und bestehende Caches werden automatisch einmalig erneut geprüft. Phase 5.88 ergänzt im NFT-Tab den Typfilter DID/MineBot/Hearts NFT/TradeBot; bei „NFTs aktualisieren“ werden offene DAO-Ownership-Lücken danach gezielt nachgezogen. Bei DAO1/APTMDAO prüft Phase 5.87 zusätzlich, ob ältere, vor dem gezielten Wallet-Erstaufbau hinzugefügte Wallets im zentralen NFT-Current-State vorhanden sind, aber in <code>project_nft_ownership</code> noch Lücken haben. Phase 6.04 trennt davon den Fresh-Build: historische NFT-Kandidaten werden dort aus der Wallet-Transferhistorie bekannter Projekt-Contracts ermittelt und anschließend in <code>project_nft_ownership</code> aufgebaut; vorhandene Alt-Caches sind keine fachliche Voraussetzung. Phase 6.06 trennt Besitzabdeckung von Erwerbs-Evidenz: Ein im Current-State sicher belegtes NFT darf als aktueller Besitz persistiert werden, ohne einen fehlenden Erwerbsblock oder -zeitpunkt zu erfinden; der strengere Repair-/Kaufpreis-Pfad bleibt offen. Phase 6.08 trennt Lifecycle-Besitzabdeckung vom strengeren Enrichment-Repair. Phase 6.09 stellt zusätzlich sicher, dass ein nach Ownership-Mutationen frisch aus der DB gelesener Stand im selben Lauf nicht mehr durch einen älteren zentralen Shared-Cache überschrieben wird; Shared-Ownership bleibt nur Start-/Fallback-Quelle, solange kein autoritativer DB-Read vorliegt. Phase 6.10 finalisiert danach auch das zentrale NFT-Readmodel im selben Fresh-Build: Ownership wird frisch übernommen, der früheste eigene Erwerb bleibt maßgeblich, seine Entry-Tx wird für die Kaufpreisprüfung verwendet und die NFT-Anzeige wird ohne Hard-Refresh neu gerendert. Phase 6.11 trennt zusätzlich Wallet-Eingang und Kauf-Evidenz: Ist der aktuelle/erste eigene Eingang preislos, wird die globale NFT-Transferkette rückwärts nach einer früheren eindeutig bezahlten Kauf-Tx geprüft. Damit bleibt ein belegter Kaufpreis über spätere Walletwechsel erhalten. Historische separate Kauf-/Mint-Batches bleiben ohne eindeutige On-Chain-Verknüpfung offen statt heuristisch zugeordnet zu werden. Phase 6.12 speichert sowohl verifizierte Preise als auch bewusst offene Resolver-v3-Ergebnisse zusammen mit der verwendeten Erwerbs-Evidenz. Beim ersten Öffnen des NFT-Tabs wird dadurch der fertige Cache sofort angezeigt; nur veränderte Ownership-/Erwerbs-Evidenz oder ein neuer Resolverstand löst eine erneute Kaufpreisprüfung aus. Beim Fresh-Build werden ERC-20-Asset-Flows zudem nur einmal persistent geschrieben; die vollständige historische USD-Bewertung aller Flows blockiert den Wallet-Erstaufbau nicht mehr, Claim-relevante Werte werden weiterhin gezielt nachgezogen. Phase 6.13 reduziert die danach gemessenen Rest-Hotspots: Claim-Markierungen in der Transaktionshistorie werden in Datenbank-Batches gespeichert und der Ownership-Rebuild mehrerer betroffener NFTs läuft nach dem Prewarm mit begrenzter Parallelität. Der 6.13-Realtest erreichte 37,2 Sekunden Gesamtzeit; der 6.14-Versuch, im Ownership-Rebuild stärker auf vorgewärmte Historien zu setzen, war mit 43,4 Sekunden langsamer und wurde verworfen. Phase 6.15 verwendet deshalb wieder exakt die 6.13-Ownership-Logik und ergänzt ausschließlich direkt sichtbare Feintimings für Prewarm, Rebuild und DB-Readback. Phase 6.16 ergänzt ohne Logikänderung die zuvor fehlenden Zeiten für den aktuellen NFT-Inventarabgleich und die Vorbereitung vor dem Prewarm sowie lifecycleMs/unaccountedMs. Der 6.16-Realtest erklärte den Ownership-Lifecycle vollständig: 15,1 Sekunden gesamt, davon 9,1 Sekunden Current-NFT-Inventar, 3,2 Sekunden Prewarm, 2,8 Sekunden Rebuild und 0,1 Sekunden Readback. Phase 6.17 zerlegt deshalb ausschließlich den 9-Sekunden-Inventarblock weiter in Owner-/Collections-Endpoint, Merge/Namensauflösung, Flag-Merge und nft_cache-Write; die Fachlogik bleibt unverändert. Phase 6.18 nutzt den Messbefund aus dem Realtest: Owner-Endpoint (5,5 s) und Collections-Endpoint (4,7 s) sind unabhängig und werden deshalb parallel gestartet; Merge, Namensauflösung, Ownership- und Kaufpreislogik bleiben unverändert. Der 6.18-Realtest bestätigt 25,8 Sekunden Gesamtzeit und schließt den Fresh-Import-Performancepunkt P4 ab. Phase 6.19 startet P5: Claim-Auszahlungen werden in Detailansicht, Bot-Summen und Dashboard über eine gemeinsame asset-flow-first Leseschicht ausgewertet. Phase 6.20 persistiert zusätzlich bestätigte native APTM-Claims als kanonische Asset-Flows; bestehende native Claim-Caches werden per einmaliger Datenmigration ohne Blockchain-Vollscan nachgezogen. Der Realtest bestätigte 263 eindeutige native Claim-Flows mit insgesamt 1’829.869891 APTM. Phase 6.21 entfernt den Legacy-Read-Fallback aus sichtbaren Claim-, Transaktions- und Exportpfaden; Asset-Flows sind dort alleinige Quelle für Auszahlung, Asset und historischen USD-Wert. Phase 6.22 ergänzt die bisher fehlende historische APTM/USD-Bewertung direkt auf nativen Claim-Flows: vorhandene TX-Preise werden übernommen, offene Blöcke über die bestehende exact-v13 Price-Anchor-Engine bewertet. Phase 6.24 liest auch die sichtbare Stückpreis-Spalte „APTM-Preis USD historisch“ direkt aus dem kanonischen Asset-Flow; nicht bewertbare Flows bleiben bewusst mit „–“ offen. Phase 6.25 diagnostiziert solche Missing-Fälle im Admin-Test über Exact-Anchor, gültigen Nachbaranker davor/danach und Legacy-Predecessor. Phase 6.26 verlagert das Nachziehen offener nativer APTM-Claim-Preise in den DAO1-Start-/Aktualisierungspfad; der Claim-Tab ist nur noch Anzeige. Echte Prelaunch-Fälle werden dauerhaft markiert und von späteren Wiederholungen ausgeschlossen. Alte Claim-Reward-Felder bleiben nur Alt-/Kompatibilitätsdaten. Bereits vollständige Wallets bleiben im normalen Betrieb cache-first. Ein Seitenreload startet keinen breiten <code>loadAll()</code>-On-Chain-Lauf mehr; eine fällige Aktualisierung wird angezeigt und bewusst ausgelöst. Große globale Datenbestände sollen innerhalb eines App-Laufs gemeinsam wiederverwendet werden; TLN/VOW bündelt dafür Projekt-Wallet-Prüfung und Snapshot-Lesen, DAO kann öffentlichen Partner-Current-State zusätzlich 24h im Browsercache wiederverwenden. Aktuelle Bestände (Wallet/NFT/Bot/Position) bleiben technisch von historischen Kaufpreis-, Lifecycle- und DID-Zuordnungen getrennt. Deshalb lädt die zentrale NFT-Registry beim Start den Current State; bei einem vollständig aufgebauten Wallet liegen Ersterwerb und Kaufpreis-Evidenz bereits persistent vor. Nur fehlende oder durch neue Ownership-Evidenz veraltete Kaufpreisstände werden im NFT-Bereich nachgezogen. Der zentrale Preisrefresh bündelt die vorhersehbare V2-Pair-Discovery pro Chain in JSON-RPC-Batches und cached auch negative Pair-Ergebnisse; parallele identische Pair-Lookups teilen denselben In-Flight-Request. Während eines laufenden Preisjobs zeigt das Dashboard direkt über den aktuellen Kursen „Preise werden aktualisiert …“, deaktiviert den manuellen Preisbutton und bestätigt den Abschluss kurz mit Uhrzeit; Fehler bleiben sichtbar. Die Admin-/Konsolendiagnose zählt die gebündelten eth_calls zusätzlich nach ABI-Methode. Aktuelle V2-Pair-Daten werden pro Chain vor der Preisberechnung gemeinsam geladen. Reine Preisrouten benötigen nur token0/token1/getReserves; totalSupply und LP-decimals werden nur für echte LP-Bewertungen ergänzt, und die zuvor gelesene Pool-Factory wird wiederverwendet. Preisroute, Reserve-Umrechnung und LP-Berechnungsformel bleiben unverändert; reduziert werden ausschließlich redundante RPC-Reads und HTTP-RPC-Requests. Im Admin-Systemtab zeigt der Request-Audit Supabase-/RPC-/API-Signaturen, Scope/Filter, Anzahl und Laufzeiten des aktuellen Browser-Tabs. <strong>Release-Management ab Phase 5.89:</strong> fachlich notwendige Datenmigrationen werden beim ersten Start nach einem Release automatisch und genau einmal pro User/Datenversion ausgeführt. Reine UI-/Textänderungen lösen keinen Datenjob aus. Releases mit relevanter Datenwirkung zeigen ein Popup, das der User ausdrücklich mit „Schliessen“ quittieren muss; die Quittierung wird userbezogen gespeichert. Die Startoptimierung wurde in Phase 5.80 als abgeschlossen dokumentiert; weitere Performance-Umbauten erfolgen nur noch bei konkretem Messbeleg. Beim aktuellen TLN/VOW-Preisrefresh trennt Phase 6.99 reine Preis-Pair-Daten (token0/token1/Reserven) von LP-Zusatzdaten (Supply/LP-decimals); bereits bekannte Pool-Factorys werden wiederverwendet, ohne Preisformeln oder LP-Bewertung zu verändern. Phase 7.00 misst zusätzlich den kompletten globalen Preisjob phasenweise im zentralen Request-Audit, damit Requests außerhalb der PriceEngine eindeutig Generalpreisen, TLN/VOW, Snapshot-Speicherung, UI-Rerender oder Gebührenansicht zugeordnet werden können. Die Gebührenansicht wird dabei nur noch einmal nach dem Preisjob aktualisiert statt bereits innerhalb von loadNativePrices zusätzlich im Hintergrund. Phase 7.01 vertieft ausschließlich diese Diagnose: Generalpreise werden nach CoinGecko, GeckoTerminal, Apertum-DEX, Contract-Fallback und eigener LP-Bewertung getrennt gemessen; TLN/VOW weist die bestehenden Preisrefresh-Stufen und RPC-Calls zusätzlich BSC bzw. Ethereum zu. Diese Messung ändert keine Preisroute oder Berechnungsformel. Phase 7.02 nutzt den Messbefund, ohne die fachliche Preisermittlung zu ändern: Apertum bündelt dieselben Factory-/Pair-State-Reads für Token/wUSDT und Token/wAPTM, während TLN/VOW bereits bekannte Stable-/Wrapped-Referenzadressen aus Stammdaten und vorab geladenen Pair-States wiederverwendet. Fehlende Referenzen und Batchfehler behalten die bisherigen On-Chain-/Einzel-RPC-Fallbacks. Phase 7.03 stellt die TLN/VOW-Voucher-Fachregel ausdrücklich chain-spezifisch klar: Auf BSC bleibt die ursprüngliche Route Voucher → VOW → USDT verbindlich; direkte Stablecoin-Routen konkurrieren dort nicht. Ethereum darf aufgrund seiner abweichenden realen Poolstruktur weiterhin direkte Stablecoin-Wege zusätzlich zur VOW-Route verwenden.</p></div>
-
-      <div class="custom-token-card"><h3 style="margin-top:0">🗑️ Daten &amp; Konto</h3><p class="note">„Alle WalletTracking-Daten löschen“ setzt deine persönlichen Daten zurück und erhält dein Login. „Konto endgültig löschen“ entfernt zusätzlich das Login und verknüpfte Anmeldearten. Dafür KONTO LÖSCHEN eingeben und die Sicherheitsabfrage bestätigen. Admin-Konten sind gegen Kontolöschung gesperrt; beim Datenreset behalten Admins ihre Berechtigung. Bereits erstellte Backups bleiben bestehen.</p><p class="note">Technisch: Migration 090 und Edge-Aktion account_delete. Die Datenbank verwendet ausschließlich auth.uid(), prüft Admin-UUID und vorhandene Admin-E-Mail-Zuordnung und entfernt persönliche Daten und auth.users atomar. Globale öffentliche On-Chain-Daten bleiben erhalten. Persönliche Storage-Dateien blockieren vor Datenänderungen; sie müssen zuerst entfernt werden. Die Anwendung lädt derzeit keine solchen Dateien hoch.</p></div>
-      <div class="custom-token-card"><h3 style="margin-top:0">NFT-Metadaten &amp; Recovery</h3><p class="note">„Mint ohne Zahlung in dieser TX“ bedeutet: erfolgreicher ERC-721-Mint dieses Bots an die Erwerbswallet, vollständige Token-/Internal-Transferlisten und TX-Details, kein positiver ERC-20- oder nativer Zahlungsfluss in dieser TX. Gas ist kein Kaufpreis. Frühere oder externe Zahlungen bleiben möglich; Kaufpreis bleibt nicht ermittelt, niemals automatisch 0. Bei Abruffehlern oder unvollständigen Daten bleibt die Prüfung offen. Erwerbs-/Mint-TX wird unter NFT beim Ersterwerb und bei Bots im DAO-Baum direkt beim Datum verlinkt, auch ohne Kaufpreis. Ein davon abweichender Wallet-Eingang erscheint unter „In diesem Wallet seit“ als Wallet-Transfer-TX. Identische TX werden dort nicht doppelt angezeigt; fehlende TX-Hashes werden nicht ergänzt oder geraten. Fehlende externe NFT-Metadaten entfernen keinen Bot und ändern keine Besitz-/Kaufdaten. Ein bestätigtes „nicht gefunden“ wird fünf Minuten innerhalb der Sitzung gemerkt; danach oder nach Neuladen ist ein erneuter Abruf möglich. Technische Abruffehler bleiben Hinweise. Der Übergang/Recovery-Link gilt ausschließlich für bestehende Login-Konten; neue Konten werden über „Konto erstellen“ angelegt.</p><p class="note">Phase 7.43: DAO1- und APTMDAO-Metadaten verwenden wallet-private/nft_metadata_fetch (HTTPS, feste Domain/Pfad-Allowlist, keine Redirects). 404 ist found:false mit null-Metadaten; 5xx/Timeout/ungültiges JSON bleiben Fehler. Parallele Abrufe derselben URL teilen ein Promise. Keine persistenten Datenversionen oder automatischen Vollscans geändert.</p></div>
-      <div class="custom-token-card"><h3 style="margin-top:0">💬 Support</h3><p class="note">Wenn Daten fehlen oder eine Abfrage fehlschlägt, sende möglichst Projekt/Chain, Wallet-Bezeichnung, betroffene Funktion sowie die sichtbare Fehlermeldung oder Tx. Private Keys und Seed-Phrases gehören niemals in den Chat.</p></div>`;
+const articles = [
+  {
+    "group": "Erste Schritte",
+    "title": "Wallet erfassen",
+    "answer": "Erfasse deine öffentlichen Wallet-Adressen, damit WalletTracking deine Bestände anzeigen kann.",
+    "steps": [
+      "Öffne Meine Wallets und klicke auf + Wallet hinzufügen.",
+      "Gib der Wallet einen Namen und trage die passenden öffentlichen Adressen ein.",
+      "Markiere Eigenes Wallet oder deaktiviere die Option und erfasse den Besitzer.",
+      "Klicke auf Speichern. Warte, bis der erste Datenaufbau abgeschlossen ist."
+    ],
+    "note": "Du brauchst weder Private Key noch Seed-Phrase.",
+    "keywords": "start hinzufügen adresse evm bitcoin solana",
+    "scope": "general"
+  },
+  {
+    "group": "Erste Schritte",
+    "title": "Wallet ändern oder entfernen",
+    "answer": "Du kannst die Angaben einer erfassten Wallet jederzeit ändern.",
+    "steps": [
+      "Öffne Meine Wallets und klappe die gewünschte Wallet auf.",
+      "Ändere Name, Besitzer oder Adresse und klicke auf Speichern.",
+      "Zum Löschen aus WalletTracking wähle Entfernen und beachte die Bestätigung."
+    ],
+    "note": "Das Entfernen in WalletTracking löscht keine Coins auf der Blockchain.",
+    "keywords": "löschen bearbeiten",
+    "scope": "general"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Eigene und verwaltete Wallets anzeigen",
+    "answer": "Die Wallet-Ansicht bestimmt, welche Bestände du siehst.",
+    "steps": [
+      "Wähle oben bei Wallet-Ansicht Eigene Wallets, Wallets aller Personen oder eine erfasste Person.",
+      "Kontrolliere den Filter, wenn eine Wallet oder ein Betrag fehlt."
+    ],
+    "note": "Verwaltete fremde Wallets gehören nicht zu deinem eigenen Vermögen.",
+    "keywords": "filter alle personen fremd",
+    "scope": "general"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Daten aktualisieren",
+    "answer": "Du siehst zunächst den letzten gespeicherten Stand.",
+    "steps": [
+      "Öffne Dashboard → Übersicht.",
+      "Kontrolliere Datenstatus und Preisstand.",
+      "Klicke bei Bedarf auf Daten aktualisieren und beachte den Fortschritt."
+    ],
+    "note": "Bestände werden auch nachts automatisch aktualisiert. Die automatische DAO-Reward-Verarbeitung befindet sich noch in der Abnahme. Bei Fehlern kann der letzte gespeicherte Stand sichtbar bleiben.",
+    "keywords": "refresh datum cache veraltet",
+    "scope": "general"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Vermögen und Rewards verstehen",
+    "answer": "Gesamtvermögen umfasst bewertbare freie und gebundene Bestände.",
+    "steps": [
+      "Frei verfügbar zeigt den nicht als gebunden ausgewiesenen Anteil.",
+      "Aktuell gebunden zeigt belegte gebundene Positionen; ein abgelaufenes Staking ist nicht automatisch ausbezahlt.",
+      "Rewards sind Erträge; Referral Rewards sind Empfehlungsvergütungen. Prüfe den gewählten Zeitraum und Originaltoken."
+    ],
+    "note": "Fehlende Kurse oder noch nicht erfasste Positionen können die Summe unvollständig machen.",
+    "keywords": "summary saldo usd ertrag",
+    "scope": "general"
+  },
+  {
+    "group": "Dashboard",
+    "title": "Was muss ich tun?",
+    "answer": "Hier findest du Hinweise auf ausstehende Prüfungen.",
+    "steps": [
+      "Öffne die betreffende Aufgabe im Dashboard.",
+      "Prüfe die angezeigte Wallet und die Angaben.",
+      "Bestätige oder ignoriere einen Treffer nur, wenn du ihn nachvollziehen kannst."
+    ],
+    "note": "Eine neue Wallet kann noch im ersten Datenaufbau sein.",
+    "keywords": "aufgaben fehler",
+    "scope": "general"
+  },
+  {
+    "group": "Token",
+    "title": "Unbekannte Token prüfen",
+    "answer": "Unbekannte Token sind nicht automatisch Spam.",
+    "steps": [
+      "Öffne Meine Token → Entdecken & prüfen.",
+      "Wähle Wallets und Chains und prüfe die gefundenen Token.",
+      "Markiere bekannte vertrauenswürdige Token als sicher; unerwünschte Token als Spam."
+    ],
+    "note": "Prüfe die Contract-Adresse, nicht nur den Namen. Eine Sammelaktion betrifft die ausgewählten offenen Treffer.",
+    "keywords": "spam discovery sicher",
+    "scope": "general"
+  },
+  {
+    "group": "Token",
+    "title": "Eigene sichere Token",
+    "answer": "Hier verwaltest du deine persönlich als sicher erfassten Token.",
+    "steps": [
+      "Öffne Meine Token → Eigene sichere Token.",
+      "Kontrolliere Chain und Contract-Adresse des Tokens.",
+      "Nutze die vorhandenen Bearbeitungsmöglichkeiten, wenn ein Eintrag angepasst werden muss."
+    ],
+    "note": "Ein sicher markierter Token ist keine Garantie für seinen Wert oder seine Handelbarkeit.",
+    "keywords": "token hinzufügen contract",
+    "scope": "general"
+  },
+  {
+    "group": "Analyse & Berichte",
+    "title": "Wallet-Bestände im Zeitverlauf",
+    "answer": "Die historischen Bestände zeigen gespeicherte Bewertungen zu verschiedenen Tagen.",
+    "steps": [
+      "Öffne Dashboard → Wallet-Bestände.",
+      "Kontrolliere die Wallet-Ansicht und den angezeigten Zeitraum.",
+      "Beachte Datenlücken und fehlende Bewertungen."
+    ],
+    "note": "Der aktuelle Preisstand ist nicht der historische Preis eines früheren Tages.",
+    "keywords": "historie chart",
+    "scope": "general"
+  },
+  {
+    "group": "Analyse & Berichte",
+    "title": "Bestand per 31.12.",
+    "answer": "Erstelle eine Stichtagsübersicht für deine Unterlagen.",
+    "steps": [
+      "Öffne Dashboard → Bestand per 31.12.",
+      "Wähle Stichtag, Zeitzone, Wallet und Preisgrundlage USD oder CHF (ESTV).",
+      "Prüfe fehlende Mengen und Preise vor der Verwendung der Auswertung."
+    ],
+    "note": "Eine fehlende Bewertung ist nicht automatisch null.",
+    "keywords": "steuer tax export",
+    "scope": "general"
+  },
+  {
+    "group": "Analyse & Berichte",
+    "title": "NFTs, Gebühren und Freigaben",
+    "answer": "Unter Analyse / Berichte findest du die Detailansichten.",
+    "steps": [
+      "Wähle NFTs, Liquidity Pools, Gebühren (sofern verfügbar) oder Freigaben.",
+      "Wähle die gewünschte Wallet.",
+      "Nutze bei Bedarf die angebotene Aktualisierung, zum Beispiel NFTs aktualisieren."
+    ],
+    "note": "Freigaben werden angezeigt, aber nicht in WalletTracking widerrufen.",
+    "keywords": "approval gas lp",
+    "scope": "general"
+  },
+  {
+    "group": "Konto & Support",
+    "title": "Anmelden oder Passwort vergessen",
+    "answer": "Melde dich mit E-Mail und Passwort an; Google ist optional.",
+    "steps": [
+      "Nutze das Login-Formular.",
+      "Falls nötig, wähle Passwort vergessen und folge der E-Mail.",
+      "Bestehende Benutzer mit Magic Link können über Daten & Konto ein Passwort setzen."
+    ],
+    "note": "Gib dein Passwort niemals im Support-Chat weiter.",
+    "keywords": "login reset google",
+    "scope": "general"
+  },
+  {
+    "group": "Konto & Support",
+    "title": "Daten oder Konto löschen",
+    "answer": "Daten zurücksetzen und Konto löschen sind verschiedene Aktionen.",
+    "steps": [
+      "Öffne Support & Info → Daten & Konto.",
+      "Wähle die passende Aktion und lies die Warnung.",
+      "Bestätige nur, wenn du die Daten wirklich löschen möchtest."
+    ],
+    "note": "Beim Zurücksetzen bleibt das Login bestehen; die endgültige Kontolöschung entfernt auch das Konto.",
+    "keywords": "reset entfernen",
+    "scope": "general"
+  },
+  {
+    "group": "Konto & Support",
+    "title": "Hilfe bei fehlenden Daten",
+    "answer": "Prüfe zuerst, ob die richtige Wallet ausgewählt und der Stand aktuell ist.",
+    "steps": [
+      "Kontrolliere Wallet-Ansicht, Chain und Zeitraum.",
+      "Aktualisiere die Daten bei Bedarf einmal.",
+      "Öffne Support & Info → Chat und nenne Funktion, Wallet-Bezeichnung, Fehlermeldung und gegebenenfalls Transaktionshash."
+    ],
+    "note": "Niemals Seed-Phrase, Private Key oder Passwort weitergeben.",
+    "keywords": "support problem fehler",
+    "scope": "general"
+  },
+  {
+    "group": "Projekte",
+    "title": "DAO1 / APTMDAO öffnen",
+    "answer": "Hier findest du Bot-Claims, Referral Rewards, Team und Transaktionen.",
+    "steps": [
+      "Öffne Dashboard → DeFi-Projekte → DAO1, sofern das Projekt angezeigt wird.",
+      "Wähle den gewünschten Untertab oder Hilfe."
+    ],
+    "note": "Die DAO-Hilfe ist auch hier in der zentralen Hilfe verfügbar.",
+    "keywords": "miner aptm",
+    "scope": "general"
+  },
+  {
+    "group": "Projekte",
+    "title": "TLN / VOW öffnen",
+    "answer": "Hier findest du Stakings, Loans, VOW.ID und Rewards.",
+    "steps": [
+      "Öffne Dashboard → DeFi-Projekte → TLN / VOW.",
+      "Wähle den gewünschten Untertab oder Hilfe."
+    ],
+    "note": "Die TLN/VOW-Hilfe ist auch hier in der zentralen Hilfe verfügbar.",
+    "keywords": "tln vow member rewards",
+    "scope": "general"
+  },
+  {
+    "group": "DAO1 / APTMDAO",
+    "title": "Bot-Claims ansehen",
+    "answer": "Bot-Claims sind nachgewiesene Miner-Auszahlungen.",
+    "steps": [
+      "Öffne DAO1 → Bot-Claims.",
+      "Wähle Alle Wallets oder eine einzelne Wallet und bei Bedarf einen Bot.",
+      "Prüfe Datum, Originalbetrag, Gebühren und historische Bewertung."
+    ],
+    "note": "Nicht zugeordnet bedeutet, dass keine eindeutige Bot-ID belegt ist. Ein fehlender Preis in der Prelaunch-Phase wird nicht erfunden.",
+    "keywords": "miner reward claim",
+    "scope": "dao1"
+  },
+  {
+    "group": "DAO1 / APTMDAO",
+    "title": "Referral Rewards prüfen",
+    "answer": "Empfehlungsvergütungen sind getrennt von Bot-Claims.",
+    "steps": [
+      "Öffne DAO1 → Referral Rewards.",
+      "Wähle die gewünschte Wallet oder Alle Wallets.",
+      "Kontrolliere Zeitraum und ausgezahltes Asset."
+    ],
+    "note": "Die eigenständige automatische Referral-Verbuchung des neuen Tagesworkers ist noch nicht freigegeben.",
+    "keywords": "partner provision",
+    "scope": "dao1"
+  },
+  {
+    "group": "DAO1 / APTMDAO",
+    "title": "Team und Partnerkäufe",
+    "answer": "DAO1 und APTMDAO haben getrennte Teamstrukturen.",
+    "steps": [
+      "Öffne DAO1 → Team und wähle die gewünschte Struktur.",
+      "Öffne Partneraktivitäten, um Käufe zu prüfen.",
+      "Nutze bei fehlenden Käufen Partnerkäufe aktualisieren."
+    ],
+    "note": "Die serverseitige automatische Partnerkaufprüfung ist noch offen.",
+    "keywords": "baum did bot kauf",
+    "scope": "dao1"
+  },
+  {
+    "group": "DAO1 / APTMDAO",
+    "title": "Apertum-Transaktionen prüfen",
+    "answer": "Die Transaktionshistorie zeigt erfasste Blockchain-Aktivitäten.",
+    "steps": [
+      "Öffne DAO1 → Transaktionen.",
+      "Wähle Wallet und Zeitraum.",
+      "Kontrolliere Status, Betrag und Transaktionslink; nutze die angebotenen Exporte."
+    ],
+    "note": "Fehlgeschlagene Transaktionen sind keine erfolgreichen Auszahlungen. Kein Auszahlungsnachweis bedeutet, dass keine Auszahlung belegt ist.",
+    "keywords": "historie excel pdf prelaunch",
+    "scope": "dao1"
+  },
+  {
+    "group": "DAO1 / APTMDAO",
+    "title": "Miner-Nachzahlungen prüfen",
+    "answer": "Einige wAPTM-Eingänge benötigen deine Entscheidung.",
+    "steps": [
+      "Öffne die Aufgabe im Dashboard oder Bot-Claims.",
+      "Prüfe Betrag, Datum und Transaktionslink.",
+      "Bestätige als Bot-Claim oder ignoriere, wenn es kein Bot-Claim ist."
+    ],
+    "note": "Bestätigte Nachzahlungen ohne eindeutigen Bot werden unter Nicht zugeordnet angezeigt.",
+    "keywords": "waptm aufgabe",
+    "scope": "dao1"
+  },
+  {
+    "group": "DAO1 / APTMDAO",
+    "title": "Mining-Bot Upgrade",
+    "answer": "Ein Upgrade kann den ursprünglichen Kauf mit einem neuen Bot verbinden.",
+    "steps": [
+      "Prüfe den neuen Bot im Projekt bzw. im NFT-Bereich.",
+      "Vergleiche ursprünglichen Kauf und Upgrade-Transaktion."
+    ],
+    "note": "Kaufpreis und Besitzhistorie werden nur bei belegter Zuordnung übernommen.",
+    "keywords": "nft upgrade",
+    "scope": "dao1"
+  },
+  {
+    "group": "TLN / VOW",
+    "title": "Kurse und Pools",
+    "answer": "Hier findest du Projekt-Token und Liquidity Pools.",
+    "steps": [
+      "Öffne TLN / VOW → Kurse und Pools.",
+      "Wähle die gewünschte Chain und prüfe Token- oder Pool-Kurs."
+    ],
+    "note": "LP-Kurse beziehen sich auf einen LP-Token. Historische LPT-Bewertungen sind keine aktuellen Marktpreise.",
+    "keywords": "preis bsc ethereum",
+    "scope": "tlnvow"
+  },
+  {
+    "group": "TLN / VOW",
+    "title": "Stakings und Rewards",
+    "answer": "Hier findest du laufende und abgeschlossene Stakings.",
+    "steps": [
+      "Öffne Staking/Rewards.",
+      "Wähle die Wallet und prüfe Laufzeit, gebundenen Bestand und Rewards.",
+      "Vergleiche bei abgeschlossenen Positionen die tatsächliche Auszahlung."
+    ],
+    "note": "Vertragsende bedeutet nicht automatisch Unstake.",
+    "keywords": "lpt pclp stake",
+    "scope": "tlnvow"
+  },
+  {
+    "group": "TLN / VOW",
+    "title": "Loans verstehen",
+    "answer": "Die Loan-Ansicht unterscheidet Auszahlung, Zins und Sicherheit.",
+    "steps": [
+      "Öffne Loans und wähle die Wallet.",
+      "Prüfe Brutto-Mint, Nettoauszahlung, Collateral und Status.",
+      "Beachte Rückzahlung und Freigabe oder Verlust der Sicherheit."
+    ],
+    "note": "Eine vollständige Gewinn-/Verlustrechnung ist noch nicht fachlich definiert.",
+    "keywords": "kredit collateral rebound",
+    "scope": "tlnvow"
+  },
+  {
+    "group": "TLN / VOW",
+    "title": "VOW.ID – Member Rewards erfassen",
+    "answer": "Du kannst erhaltene Member Rewards manuell dokumentieren.",
+    "steps": [
+      "Öffne VOW.ID und wähle im Formular Claim erfassen die Wallet.",
+      "Erfasse MR-Datum, Claim-Zeit, erhaltene v$, eingesetzte VOW und die historischen Kurse.",
+      "Ergänze bei Bedarf den Transaktionshash und klicke Claim speichern."
+    ],
+    "note": "Netto-Reward = USD-Wert der erhaltenen v$ minus USD-Wert der eingesetzten VOW zum Claim-Zeitpunkt. Das Formular löst keinen Claim bei VOW.ID aus.",
+    "keywords": "mr cashback claim",
+    "scope": "tlnvow"
+  },
+  {
+    "group": "TLN / VOW",
+    "title": "Referral- und Bonus-Rewards",
+    "answer": "Empfehlungsvergütungen und Bonuszahlungen werden getrennt angezeigt.",
+    "steps": [
+      "Öffne Referral Rewards oder Bonus-Rewards.",
+      "Kontrolliere Wallet, Zeitraum und Originaltoken."
+    ],
+    "note": "Diese Erträge sind nicht mit Staking-Rewards gleichzusetzen.",
+    "keywords": "partner bonus",
+    "scope": "tlnvow"
+  },
+  {
+    "group": "TLN / VOW",
+    "title": "Team ansehen",
+    "answer": "Der Team-Bereich zeigt die erfassten TLN-Partnerbeziehungen.",
+    "steps": [
+      "Öffne Team.",
+      "Wähle die gewünschte Wallet oder die angebotene Gesamtansicht.",
+      "Prüfe Partner und vorhandene Details."
+    ],
+    "note": "Fehlende Namen werden nicht geraten.",
+    "keywords": "tln id smartnode",
+    "scope": "tlnvow"
+  },
+  {
+    "group": "TLN / VOW",
+    "title": "VOW/v$ Handel",
+    "answer": "Der Handelstab zeigt Marktdaten, sofern er freigeschaltet ist.",
+    "steps": [
+      "Öffne VOW/v$ Handel, wenn der Tab sichtbar ist.",
+      "Wähle den angebotenen Zeitraum und die Chain."
+    ],
+    "note": "Der Tab kann deaktiviert sein. WalletTracking führt dort keine Trades für dich aus.",
+    "keywords": "trades volumen",
+    "scope": "tlnvow"
+  }
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function render(id,scope='all'){
+  const el=document.getElementById(id); if(!el)return;
+  const rows=articles.filter(a=>scope==='all'||a.scope===scope);
+  const groups=[...new Set(rows.map(a=>a.group))];
+  el.innerHTML=`<div class="section-title">${scope==='all'?'Hilfe – so geht’s':scope==='dao1'?'Hilfe – DAO1 / APTMDAO':'Hilfe – TLN / VOW'}</div>
+  <div class="custom-token-card wt-help-search"><p>Was möchtest du tun? Wähle ein Thema oder suche nach einem Begriff.</p>
+  <label for="${id}-search">Hilfe durchsuchen</label><input id="${id}-search" type="search" placeholder="z. B. Wallet, Claim, Passwort" autocomplete="off">
+  <div class="wt-help-topics" role="group" aria-label="Themen"><button type="button" class="secondary" data-topic="" aria-pressed="true">Alle Themen</button>${groups.map(g=>`<button type="button" class="secondary" data-topic="${esc(g)}" aria-pressed="false">${esc(g)}</button>`).join('')}</div><p class="note" role="status" data-count></p></div><div data-results></div>`;
+  const input=el.querySelector('input'), results=el.querySelector('[data-results]'), count=el.querySelector('[data-count]');
+  let topic='';
+  function update(){
+    const terms=input.value.toLocaleLowerCase('de-CH').trim().split(/\s+/).filter(Boolean);
+    const filtered=rows.filter(a=>(!topic||a.group===topic)&&terms.every(t=>Object.values(a).flat().join(' ').toLocaleLowerCase('de-CH').includes(t)));
+    count.textContent=`${filtered.length} von ${rows.length} Anleitungen`;
+    results.innerHTML=filtered.length?groups.map(g=>{const items=filtered.filter(a=>a.group===g);return items.length?`<section class="wt-help-group"><h3>${esc(g)}</h3>${items.map(a=>`<details class="custom-token-card wt-help-article" ${terms.length?'open':''}><summary>${esc(a.title)}</summary><p>${esc(a.answer)}</p><ol>${a.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><p class="note"><strong>Gut zu wissen:</strong> ${esc(a.note)}</p></details>`).join('')}</section>`:'';}).join(''):'<p>Keine passende Anleitung gefunden. Wähle Alle Themen oder suche mit einem anderen Begriff. Bei Fragen hilft dir Support &amp; Info → Chat.</p>';
+  }
+  input.addEventListener('input',update);
+  el.querySelectorAll('[data-topic]').forEach(b=>b.addEventListener('click',()=>{topic=b.dataset.topic;el.querySelectorAll('[data-topic]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));update();}));
+  update();
 }
-window.renderGeneralHelp=renderGeneralHelp;
-if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>renderGeneralHelp(),{once:true});
-else renderGeneralHelp();
+window.WTUserHelp=Object.freeze({render});
+window.renderGeneralHelp=()=>render('generalHelpContent');
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',window.renderGeneralHelp,{once:true});else window.renderGeneralHelp();
 })();
-
-// Phase 5.54: DAO-NFT-Daten folgen einer zentralen Single-Source-of-Truth. Ansichten lösen Ownership/Kaufhistorie nicht parallel neu auf, sondern verwenden den persistierten NFT-/Ownership-Bestand.
-
-// Phase 5.74 · 21.09.2026 13:48:40 CEST: Nächster Entwicklungsfokus ist ein zentraler Cache-/Request-Audit. App-Start bleibt cache-first; identische parallele Supabase-/RPC-Abfragen sollen über In-Flight-Reuse zusammengeführt, große globale Datenbestände pro Session nur einmal geladen und Delta-Scans über DATA_VERSIONS/Scope/rootsKey/Cursor/Overlap gesteuert werden. Current State darf nicht auf historische Kaufpreis-/Lifecycle-/DID-Aufbereitung warten. Build 20260921-134840.
-
-// Phase 5.75 · 21.09.2026 14:13:07 CEST: Zentraler Session-Request-Audit aktiv; kein automatisches loadAll() beim Login; TLN/VOW-Dashboard startet keine Discovery-Initialisierung; NFT-History erst im NFT-Tab. Build 20260921-170817.
-
-// Phase 5.76 · 21.09.2026 16:25:41 CEST: Request-Audit/Systemübersicht-Hotfix. cache_data_versions wird im Systemtab in-flight dedupliziert und kurz wiederverwendet; DAO-Team-Versionen werden vor dem UI-Status zusammengeführt, damit kein rekursiver Requestloop entsteht. Build 20260921-162541.// Hinweis 31.12.: Fehlt für einen verifizierten Token ein historischer Kurs, zeigt die Bestandesaufnahme eine Token-Prüfaufgabe. Zuerst Relevanz/Spam/Legacy prüfen; erst danach eine zusätzliche Preisquelle pflegen.
-
-// Phase 7.14: Discovery-Chaincheckboxen steuern sowohl den nächsten Scan als auch die reine Anzeige bereits gespeicherter Ergebnisse. Vordefinierte Token zeigen das echte Symbol separat; technische Decimals sind Blockchain-Metadaten und dürfen nicht mit Anzeige-/Summary-Rundung verwechselt werden.
-
-// Phase 7.15: Beim Spam-/Imitationscheck werden äquivalente Chain-Bezeichnungen über Chain-ID und bekannte Aliase zusammengeführt; die gespeicherten Chain-Keys selbst werden nicht verändert.

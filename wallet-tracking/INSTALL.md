@@ -1,3 +1,9 @@
+# Update 10.65 · 20261206-211333
+
+Nur Dateien des Delta-ZIP auf GitHub veröffentlichen. Browser neu laden; Version 10.65, zentrale Hilfe, DAO1-Hilfe, TLN/VOW-Hilfe, Suchfilter, Themenfilter und Mobilansicht prüfen. Keine SQL-Migration, Edge-Deployments, Secrets oder Cronjob-Änderungen. Job 18 läuft unverändert, Job 17 bleibt bis Live-Abnahme aus.
+
+---
+
 # Update 10.64
 
 **Build 20261206-205943 · 06.12.2026 20:59:43 CET**

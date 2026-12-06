@@ -1,3 +1,11 @@
+# WalletTracking – 10.65
+
+**Build 20261206-211333 · 06.12.2026 21:13:33 CET**
+
+Neue Benutzerhilfe (29 Anleitungen, Suche, Themen, gemeinsame Projektartikel). Technische Dokumentation und Systemübersicht bleiben vorerst unverändert.
+
+---
+
 # WalletTracking – aktueller Stand 10.64
 
 **Build 20261206-205943 · 06.12.2026 20:59:43 CET**
