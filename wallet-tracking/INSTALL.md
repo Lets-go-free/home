@@ -1,5 +1,13 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.57 · Build 20261206-161721
+
+Delta ab 10.56. `index.html` und `projects/dao1/dao1.js` veröffentlichen. Die SQL-Migration aus 10.56 muss installiert sein. Keine neue SQL-Migration und kein Edge-Deployment.
+
+DAO1 → Transaktionen → «Alle Apertum-Wallets» wählen, dann «Fehlende historische Preise ergänzen» einmal anklicken. Der Lauf verarbeitet die gespeicherten Transaktionen der gewählten Wallets unabhängig vom Datums- und Typfilter. Browser-Tab bis zur Abschlussmeldung offen lassen. Vorhandene Kurs- und USD-Werte werden erhalten. Lücken ohne exakten Nachweis bleiben offen. Bei Abbruch dieselbe Aktion erneut starten. Das Statusfeld meldet ergänzte und noch offene Transaktionszeilen, die Kacheln zeigen die getrennten Kurs- und Gaszähler im aktuellen Ansichtsfilter.
+
+Der Lauf ergänzt Transaktionsfelder einschliesslich Gas-USD. Er ändert keine Claim-Auszahlungsflows. Anschliessend den normalen Refresh mit einer neuen Transfer-Transaktion prüfen.
+
 ## Update 10.56 · Build 20261206-160519
 
 1. In Supabase `supabase/migrations/20261206160519_dao_transaction_prices_1056.sql` einmal ausführen.

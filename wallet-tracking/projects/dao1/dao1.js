@@ -4563,7 +4563,7 @@ window.DAO1Project = (() => {
 
   const transactionPriceLastAttemptByWallet=new Map();
 
-  async function fillHistoricalTransactionPrices(address,jobToken=transactionJobToken){
+  async function fillHistoricalTransactionPrices(address,jobToken=transactionJobToken,{allBlocks=false}={}){
     const walletId=walletIdForAddress(address);
     if(!walletId || jobToken!==transactionJobToken)return {updated:0,missing:0};
     const pending=async()=> (await loadTransactionRows(address,null)).filter(r=>
@@ -4595,205 +4595,70 @@ window.DAO1Project = (() => {
     const blocks=[...new Set(remaining.filter(r=>r.aptm_usd==null).map(r=>Number(r.block_number)))].sort((a,b)=>b-a);
     const previous=transactionPriceLastAttemptByWallet.get(walletId);
     const next=blocks.findIndex(b=>b<previous);
-    const batch=(next>0 ? blocks.slice(next).concat(blocks.slice(0,next)) : blocks).slice(0,32);
-    if(!batch.length || jobToken!==transactionJobToken)return {updated,missing:remaining.length};
-
-    transactionPriceLastAttemptByWallet.set(walletId,batch.at(-1));
-    setTransactionStatus("loading","Historische APTM-Kurse werden ergänzt…",
-      `${batch.length} offene Preisblöcke werden geprüft.`);
-    const history=await ensurePricesForClaimBlocks(batch,document.getElementById("dao1TransactionStatus"));
-    const prices=[];
-    for(const block of batch){
-      const anchor=history._anchorByTarget.get(block);
-      const proofBlock=Number(anchor?.sync_block);
-      const price=Number(anchor?.aptm_usd);
-      if(Number.isSafeInteger(proofBlock) && proofBlock>=APTM_MARKET_START_BLOCK && proofBlock<=block
-          && Number.isFinite(price) && price>0){
-        prices.push({block,proof_block:proofBlock,price});
+    const ordered=next>0 ? blocks.slice(next).concat(blocks.slice(0,next)) : blocks;
+    const targets=allBlocks ? ordered : ordered.slice(0,32);
+    for(let offset=0;offset<targets.length && jobToken===transactionJobToken;offset+=32){
+      const batch=targets.slice(offset,offset+32);
+      transactionPriceLastAttemptByWallet.set(walletId,batch.at(-1));
+      setTransactionStatus("loading","Historische APTM-Kurse werden ergänzt…",
+        `${offset+1}–${offset+batch.length} von ${targets.length} Preisblöcken dieser Wallet werden geprüft.`);
+      const history=await ensurePricesForClaimBlocks(batch,document.getElementById("dao1TransactionStatus"));
+      const prices=[];
+      for(const block of batch){
+        const anchor=history._anchorByTarget.get(block);
+        const proofBlock=Number(anchor?.sync_block);
+        const price=Number(anchor?.aptm_usd);
+        if(Number.isSafeInteger(proofBlock) && proofBlock>=APTM_MARKET_START_BLOCK && proofBlock<=block
+            && Number.isFinite(price) && price>0){
+          prices.push({block,proof_block:proofBlock,price});
+        }
+      }
+      if(!prices.length)continue;
+      while(jobToken===transactionJobToken){
+        const batchUpdated=await apply(prices);
+        updated+=batchUpdated;
+        if(batchUpdated<500)break;
       }
     }
-    if(prices.length && jobToken===transactionJobToken)updated+=await apply(prices);
     return {updated,missing:(await pending()).length};
   }
 
   async function repriceCachedTransactionHistory(){
-    const job=++transactionJobToken;
-    const wallets=allProjectWalletOptions();
-    if(!wallets.length)return;
-
     const selectedAll=txFilterWallet==="__all";
-    const targets=selectedAll ? wallets : wallets.filter(w=>String(w.id)===String(txFilterWallet));
+    const targets=allProjectWalletOptions().filter(w=>selectedAll || String(w.id)===String(txFilterWallet));
     if(!targets.length)return;
-
+    const job=++transactionJobToken;
+    const label="Fehlende historische Preise ergänzen";
     const btn=document.getElementById("dao1TxRepriceBtn");
-    if(btn){btn.disabled=true;btn.textContent="Historische Preise werden neu berechnet…";}
+    if(btn){btn.disabled=true;btn.textContent="Fehlende historische Preise werden ergänzt…";}
 
-    let totalRows=0,totalUpdated=0,totalMissing=0,totalPrelaunch=0,totalClaims=0;
+    let updated=0,missing=0;
     try{
-      for(let wi=0;wi<targets.length;wi++){
+      priceJobStart();
+      for(const wallet of targets){
         if(job!==transactionJobToken)return;
-        const w=targets[wi],address=walletAddress(w);
-        setTransactionStatus("db",`Wallet ${wi+1}/${targets.length}: gespeicherte Transaktionen werden für die Preis-Neuberechnung geladen…`,
-          `${w.label} · Kein erneuter Explorer-Transaktionsscan.`);
-        const allRows=(await loadTransactionRows(address,null)).filter(r=>!r.price_is_manual && Number(r.block_number)>0);
-        const walletFlows=await loadAssetFlowRows(address);
-        // v56: Der manuelle Preisjob versucht auch bisherige "ohne Preis"-Fälle erneut.
-        // Nur bereits exakte Preise und bestätigte Pre-Launch-Fälle werden ausgelassen.
-        const rows=allRows.filter(r=>
-          !String(r.price_source||"").includes(PRICE_SOURCE_TAG) &&
-          !String(r.price_source||"").includes(PRICE_PRELAUNCH_TAG)
-        );
-        totalRows+=allRows.length;
-        if(!rows.length){
-          setTransactionStatus("ready",`Wallet ${wi+1}/${targets.length}: historische Preise bereits aktuell.`,`Preisrevision ${PRICE_SOURCE_TAG}; ${allRows.length.toLocaleString("de-DE")} gecachte TX mussten nicht erneut geprüft werden.`);
-          continue;
-        }
-
-        const blocks=[...new Set(rows.map(r=>Number(r.block_number)).filter(Number.isFinite))];
-        if(!activePriceJobLog)priceJobStart(rows.length,blocks.length);
-        priceJobLog(`Wallet ${wi+1}/${targets.length} · ${rows.length} veraltete TX · ${blocks.length} Preisblöcke`);
-        setTransactionStatus("loading",`Wallet ${wi+1}/${targets.length}: historische Poolpreise werden geprüft…`,
-          `${rows.length.toLocaleString("de-DE")} gecachte Transaktionen inkl. bisheriger „ohne Preis“-Fälle · ${blocks.length.toLocaleString("de-DE")} unterschiedliche TX-Blöcke.`);
-        priceJobLog("Preisanker laden/verifizieren gestartet");
-        const history=await ensurePricesForClaimBlocks(blocks,document.getElementById("dao1TransactionStatus"));
-        priceJobLog(`Preisanker bereit · ${history._anchorByTarget?.size?.toLocaleString("de-DE")||0} Zielblöcke`);
-        if(job!==transactionJobToken)return;
-
-        const txPatches=[];
-        const claimPatches=[];
-        for(const r of rows){
-          const px=await priceForTransaction(Number(r.block_number),r.tx_timestamp,history);
-          if(px.price==null){
-            const anchor=history._anchorByTarget?.get(Number(r.block_number));
-            const missingDiag={
-              wallet:w.label||address,
-              wallet_address:address,
-              tx_hash:r.tx_hash,
-              tx_timestamp:r.tx_timestamp||null,
-              target_block:Number(r.block_number),
-              scanned_from_block:anchor?.scanned_from_block??null,
-              search_rounds:anchor?._diag_rounds??null,
-              syncs_found:anchor?._diag_logs??0,
-              reason:anchor?._diag_reason||((anchor?.scanned_from_block===0)?"genesis_reached":"no_valid_sync_before_target")
-            };
-            if(missingDiag.reason==="genesis_reached")totalPrelaunch++; else totalMissing++;
-            if(activePriceJobLog)activePriceJobLog.missingDiagnostics.push(missingDiag);
-            txPatches.push({
-              user_id:getContext?.().currentUser.id,project_key:PROJECT_KEY,chain_key:CHAIN_KEY,
-              wallet_id:walletIdForAddress(address),tx_hash:r.tx_hash,
-              aptm_usd:null,value_usd:null,gas_usd:null,claim_reward_usd:null,
-              price_source:(missingDiag.reason==="genesis_reached"?`Noch kein On-Chain-Marktpreis vorhanden · ${PRICE_PRELAUNCH_TAG}`:px.source),updated_at:new Date().toISOString()
-            });
-            if(r.claim_nft_id!=null){
-              totalClaims++;
-              claimPatches.push({
-                user_id:getContext?.().currentUser.id,project_key:PROJECT_KEY,chain_key:CHAIN_KEY,
-                wallet_id:walletIdForAddress(address),tx_hash:r.tx_hash,nft_contract:r.claim_nft_contract||null,nft_id:Number(r.claim_nft_id),
-                aptm_usd:null,reward_usd:null,gas_usd:null,price_block:null,
-                price_source:(missingDiag.reason==="genesis_reached"?`Noch kein On-Chain-Marktpreis vorhanden · ${PRICE_PRELAUNCH_TAG}`:px.source),updated_at:new Date().toISOString()
-              });
-            }
-            continue;
-          }
-          const price=Number(px.price);
-          txPatches.push({
-            user_id:getContext?.().currentUser.id,project_key:PROJECT_KEY,chain_key:CHAIN_KEY,
-            wallet_id:walletIdForAddress(address),tx_hash:r.tx_hash,
-            aptm_usd:price,value_usd:Number(r.value_aptm||0)*price,gas_usd:Number(r.gas_aptm||0)*price,
-            claim_reward_usd:nativeClaimAmountFromFlows(r,walletFlows)>0?nativeClaimAmountFromFlows(r,walletFlows)*price:null,
-            price_source:px.source,updated_at:new Date().toISOString()
-          });
-          if(r.claim_nft_id!=null){
-            totalClaims++;
-            claimPatches.push({
-              user_id:getContext?.().currentUser.id,project_key:PROJECT_KEY,chain_key:CHAIN_KEY,
-              wallet_id:walletIdForAddress(address),tx_hash:r.tx_hash,nft_contract:r.claim_nft_contract||null,nft_id:Number(r.claim_nft_id),
-              aptm_usd:price,reward_usd:nativeClaimAmountFromFlows(r,walletFlows)>0?nativeClaimAmountFromFlows(r,walletFlows)*price:null,gas_usd:Number(r.gas_aptm||0)*price,
-              price_block:px.priceBlock||null,price_source:px.source,updated_at:new Date().toISOString()
-            });
-          }
-        }
-
-        priceJobLog(`Preiszuordnung fertig · ${txPatches.length.toLocaleString("de-DE")} TX · Speichern startet`);
-        await saveTransactionPricePatches(txPatches,document.getElementById("dao1TransactionStatus"),`Wallet ${wi+1}/${targets.length}: historische Preise`);
-        totalUpdated+=txPatches.length;
-        priceJobLog(`TX-Preise gespeichert · ${txPatches.length.toLocaleString("de-DE")} Zeilen`);
-
-        // Claim-Repricing darf niemals neue/partielle project_nft_claims-Zeilen erzeugen.
-        // Ein partielles UPSERT würde NOT-NULL-Felder wie block_number verlieren bzw. als NULL
-        // einsetzen. Deshalb werden ausschließlich bereits gespeicherte Claim-Zeilen vollständig
-        // übernommen und nur deren Preisfelder ersetzt. Manuelle Preise bleiben geschützt.
-        if(claimPatches.length){
-          const cachedClaims=await loadCachedClaims(address,null);
-          const cachedByHash=new Map(cachedClaims.map(c=>[String(c.tx_hash||"").toLowerCase(),c]));
-          const safeClaims=[];
-          for(const patch of claimPatches){
-            const existing=cachedByHash.get(String(patch.tx_hash||"").toLowerCase());
-            if(!existing || existing.price_is_manual)continue;
-            const blockNumber=Number(existing.block_number);
-            if(!Number.isFinite(blockNumber) || blockNumber<=0){
-              console.warn("DAO1 Claim-Repricing übersprungen: gespeicherter Claim ohne belastbare block_number",existing.tx_hash);
-              continue;
-            }
-            safeClaims.push({
-              user_id:existing.user_id,
-              project_key:existing.project_key||PROJECT_KEY,
-              chain_key:existing.chain_key||CHAIN_KEY,
-              wallet_id:existing.wallet_id,
-              nft_contract:existing.nft_contract??null,
-              nft_id:existing.nft_id,
-              nft_name:existing.nft_name??null,
-              nft_subtype:existing.nft_subtype??null,
-              tx_hash:existing.tx_hash,
-              block_number:blockNumber,
-              tx_timestamp:existing.tx_timestamp??null,
-              param1:existing.param1??null,
-              param2:existing.param2??null,
-              reward_aptm:existing.reward_aptm,
-              gas_aptm:existing.gas_aptm,
-              net_aptm:existing.net_aptm,
-              aptm_usd:patch.aptm_usd,
-              reward_usd:patch.reward_usd,
-              gas_usd:patch.gas_usd,
-              price_block:patch.price_block??existing.price_block??null,
-              price_source:patch.price_source,
-              price_is_manual:existing.price_is_manual??false,
-              updated_at:new Date().toISOString()
-            });
-          }
-          const BATCH=500;
-          for(let i=0;i<safeClaims.length;i+=BATCH){
-            await saveClaimRows(safeClaims.slice(i,i+BATCH));
-            if(activePriceJobLog){activePriceJobLog.dbBatches++;renderPriceJobLog();}
-            setTransactionStatus("db",`Wallet ${wi+1}/${targets.length}: Claim-USD werden batchweise gespeichert ${Math.min(i+BATCH,safeClaims.length)}/${safeClaims.length}…`,
-              `Preislogik ${PRICE_SOURCE_TAG} · vorhandene Claim-Zeilen werden vollständig erhalten.`);
-          }
-        }
+        priceJobLog(`Wallet: ${wallet.label || walletAddress(wallet)}`);
+        const result=await fillHistoricalTransactionPrices(walletAddress(wallet),job,{allBlocks:true});
+        updated+=result.updated;
+        missing+=result.missing;
+        priceJobLog(`${result.updated} Transaktionszeilen ergänzt · ${result.missing} offen`);
       }
-
       if(job!==transactionJobToken)return;
-      transactionRows=selectedAll?await loadAllApertumTransactionRows(targets,document.getElementById("dao1TransactionStatus")):await loadTransactionRows(walletAddress(targets[0]),null);
+      const rows=selectedAll
+        ? await loadAllApertumTransactionRows(targets,document.getElementById("dao1TransactionStatus"))
+        : await loadTransactionRows(walletAddress(targets[0]),null);
+      if(job!==transactionJobToken)return;
+      transactionRows=rows;
       renderTransactionControls();
       renderTransactionHistory();
-      const quality=historicalPriceQualityCounts(transactionRows);
-      const distinctPrices=new Set(transactionRows.filter(r=>r.aptm_usd!=null).map(r=>Number(r.aptm_usd).toPrecision(12))).size;
-      if(activePriceJobLog && activePriceJobLog.missingDiagnostics?.length){
-        priceJobLog("===== FEHLENDE PREISE · DETAILDIAGNOSE =====");
-        for(const d of activePriceJobLog.missingDiagnostics){
-          priceJobLog(`MISSING · Wallet=${d.wallet} · TX=${d.tx_hash} · Datum=${d.tx_timestamp||"–"} · TX-Block=${d.target_block} · geprüft_ab=${d.scanned_from_block??"–"} · Rückwärtsschritte=${d.search_rounds??"–"} · Syncs=${d.syncs_found??0} · Grund=${d.reason}`);
-        }
-        priceJobLog("===== ENDE FEHLENDE PREISE =====");
-      }
-      if(activePriceJobLog)priceJobLog(`Fertig · ${totalUpdated.toLocaleString("de-DE")} TX aktualisiert · ${totalPrelaunch.toLocaleString("de-DE")} Pre-Launch ohne Marktpreis · ${totalMissing.toLocaleString("de-DE")} echte Preis-Lücken`);
-      setTransactionStatus("ready",`Historische APTM-Preise neu berechnet – ${totalUpdated.toLocaleString("de-DE")} Transaktionen aktualisiert.`,
-        `${totalRows.toLocaleString("de-DE")} gecachte Transaktionen geprüft · ${totalClaims.toLocaleString("de-DE")} Claim-Datensätze mitgeführt · Preisqualität: ${quality.exact.toLocaleString("de-DE")} exact · ${quality.fallback.toLocaleString("de-DE")} fallback · ${quality.prelaunch.toLocaleString("de-DE")} Pre-Launch · ${quality.missing.toLocaleString("de-DE")} ohne Preis · ${quality.manual.toLocaleString("de-DE")} manuell · ${distinctPrices.toLocaleString("de-DE")} unterschiedliche APTM/USD-Werte. Preislogik ${PRICE_SOURCE_TAG}; kein Explorer-Transaktionsscan; globaler Price-Anchor-Cache v1; lokale RPC-Fenster statt Sync-Vollhistorie.`);
+      setTransactionStatus("ready",`Historische Bewertung: ${updated} Transaktionszeilen ergänzt.`,
+        `${missing} Transaktionszeilen mit offenen Kurs- oder USD-Feldern in den gewählten Wallets.`);
     }catch(e){
-      console.error("DAO1 historische Preis-Neuberechnung:",e);
-      setTransactionStatus("error","Historische Preis-Neuberechnung fehlgeschlagen.",e?.message||String(e));
+      console.error("DAO1 historische Preisergänzung:",e);
+      setTransactionStatus("error",`Historische Preisergänzung unterbrochen · ${updated} Zeilen aus abgeschlossenen Wallets ergänzt.`,e?.message||String(e));
     }finally{
       priceJobStop();
-      const b=document.getElementById("dao1TxRepriceBtn");
-      if(b && job===transactionJobToken){b.disabled=false;b.textContent="Historische Preise neu berechnen";}
+      if(btn){btn.disabled=false;btn.textContent=label;}
     }
   }
 
@@ -7976,7 +7841,7 @@ window.DAO1Project = (() => {
     el.innerHTML=`
       <div class="action-row" style="margin-bottom:10px">
         ${getContext?.()?.isAdmin?`<button id="dao1TxScanBtn" onclick="DAO1Project.refreshTransactionHistory(true)">Daten aktualisieren</button>`:""}
-        ${getContext?.()?.isAdmin?`<button id="dao1TxRepriceBtn" class="secondary" onclick="DAO1Project.repriceCachedTransactionHistory()">Historische Preise neu berechnen</button>`:""}
+        ${getContext?.()?.isAdmin?`<button id="dao1TxRepriceBtn" class="secondary" onclick="DAO1Project.repriceCachedTransactionHistory()">Fehlende historische Preise ergänzen</button>`:""}
         <button class="secondary" onclick="DAO1Project.exportTransactionsExcel()">Excel exportieren</button>
         <button class="secondary" onclick="DAO1Project.exportTransactionsPdf()">PDF / Drucken</button>
       </div>
@@ -8004,7 +7869,7 @@ window.DAO1Project = (() => {
           ${nfts.map(n=>`<option value="${n.id}" ${String(txFilterNft)===n.id?"selected":""}>${n.name}${String(n.name||"").includes("#"+n.id)?"":" · #"+n.id}${n.subtype?" · "+n.subtype:""}</option>`).join("")}
         </select></label>
       </div>
-      <div class="note" style="margin-top:7px">Alle Filter wirken direkt auf Summary, Detailliste und Export. Historische NFTs bleiben berücksichtigt, sofern Claims zu ihnen gespeichert sind. ${getContext?.()?.isAdmin?'Admin: „Daten aktualisieren“ erzwingt den inkrementellen Blockchain-Sync; „Historische Preise neu berechnen“ bewertet ausschließlich bereits gecachte TX-Blöcke neu.':'Neue DAO1/APTMDAO-Transaktionen, Claims und Referral-Flows werden täglich automatisch sowie über den zentralen Dashboard-Button „Daten aktualisieren“ inkrementell nachgeführt.'}</div>`;
+      <div class="note" style="margin-top:7px">Alle Filter wirken direkt auf Summary, Detailliste und Export. Historische NFTs bleiben berücksichtigt, sofern Claims zu ihnen gespeichert sind. ${getContext?.()?.isAdmin?'Admin: „Daten aktualisieren“ erzwingt den inkrementellen Blockchain-Sync; „Fehlende historische Preise ergänzen“ füllt offene Transaktionswerte für die gewählten Wallets.':'Neue DAO1/APTMDAO-Transaktionen, Claims und Referral-Flows werden täglich automatisch sowie über den zentralen Dashboard-Button „Daten aktualisieren“ inkrementell nachgeführt.'}</div>`;
     renderPriceJobLog();
   }
 

@@ -101,3 +101,32 @@ test('one import fills 850 stored anchors before requesting the five missing blo
   assert.deepEqual(batches,[500,350,5]);
   assert.deepEqual(await fill('address'),{updated:0,missing:0});
 });
+
+test('full backfill visits every batch once and preserves existing prices when proof is missing',async()=>{
+  const rows=Array.from({length:65},(_,i)=>({block_number:200000+i,aptm_usd:null}));
+  rows.push({block_number:300000,aptm_usd:0.9,value_usd:4});
+  const batches=[];
+  const deps={
+    isPrelaunchTransaction:()=>false,PRICE_PRELAUNCH_TAG:'prelaunch-no-market-v13',
+    walletIdForAddress:()=>'wallet',transactionJobToken:1,loadTransactionRows:async()=>rows,
+    APTM_MARKET_START_BLOCK:88356,daoHistoryTxCache:new Map(),setTransactionStatus:()=>{},
+    document:{getElementById:()=>null},
+    sb:{rpc:async(_,{p_prices})=>{
+      for(const proof of p_prices)rows.find(row=>row.block_number===proof.block).aptm_usd=proof.price;
+      return {data:p_prices.length};
+    }},
+    ensurePricesForClaimBlocks:async blocks=>{
+      batches.push(blocks);
+      return {_anchorByTarget:new Map(blocks.filter(b=>b!==200032)
+        .map(b=>[b,{sync_block:b,aptm_usd:0.5}]))};
+    }
+  };
+  const fill=new Function(...Object.keys(deps),code+'\nreturn fillHistoricalTransactionPrices;')(...Object.values(deps));
+  assert.deepEqual(await fill('address',1,{allBlocks:true}),{updated:64,missing:1});
+  assert.deepEqual(batches.map(batch=>batch.length),[32,32,1]);
+  assert.equal(new Set(batches.flat()).size,65);
+  assert.deepEqual(rows.at(-1),{block_number:300000,aptm_usd:0.9,value_usd:4});
+  const action=src.slice(end,src.indexOf('  async function refreshTransactionHistory(',end));
+  assert.match(action,/allBlocks:true/);
+  assert.doesNotMatch(action,/saveTransactionPricePatches|saveClaimRows/);
+});
