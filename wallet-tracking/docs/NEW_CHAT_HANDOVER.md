@@ -1,3 +1,9 @@
+# Kurzübergabe 10.66 · 20261206-211752
+
+Zuerst INSTALL.md, PROJECT_STATUS_OPEN_ITEMS.md und ADMIN_DOCUMENTATION.md lesen. Technische Dokumentation neu; Browser-Abnahme und Detailprüfung offen. Nächster UI-Schritt Systemübersicht. DAO-Testjob 18 zuletzt 21:09 CH: 14 staged, 3 partial, 22 Schritte, keine Fehler oder Leases; aktuellen Stand separat prüfen. Job 17 aus, keine parallelen manuellen Worker-Aufrufe.
+
+---
+
 # Kurzübergabe 10.65 · 20261206-211333
 
 Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. Benutzerhilfe neu aufgebaut; Browser-Abnahme offen. Technische Dokumentation und Systemübersicht als nächster UI-Umbau; Archiv unter docs/releases/help-10.64-archive. DAO-Testjob 18: Stand 21:09 CH 14 staged, 3 partial inkl. Reto, 22 Schritte, 0 Fehler, keine aktiven Leases. Reward-Abnahme, Reto, Finanz-/Duplikataudit offen. Job 17 aus, keine parallelen manuellen Aufrufe.

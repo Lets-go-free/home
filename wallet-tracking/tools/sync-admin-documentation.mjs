@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+const root=new URL('../',import.meta.url);
+const ctx=vm.createContext({});
+vm.runInContext(fs.readFileSync(new URL('admin/documentation.js',root),'utf8'),ctx);
+const rows=ctx.WTAdminDocumentation.articles;
+const groups=[...new Set(rows.map(a=>a.group))];
+const md='# Technische Dokumentation – WalletTracking\n\nAutomatisch aus `admin/documentation.js` erzeugt. Nicht separat bearbeiten. `node tools/sync-admin-documentation.mjs --check` prüft die Übereinstimmung. Bedienungsanleitungen: Hilfe. Live-Status: Systemübersicht. Pendenzen: [Offene Punkte](PROJECT_STATUS_OPEN_ITEMS.md). Installationsschritte: [INSTALL.md](../INSTALL.md). Historie: [Changelog](releases/CHANGELOG.md).\n\n'+groups.map(g=>`## ${g}\n\n`+rows.filter(a=>a.group===g).map(a=>`### ${a.title}\n\n${a.paragraphs.join('\n\n')}\n\nQuellreferenzen: ${a.refs.map(r=>'`'+r+'`').join(' · ')}\n`).join('\n')).join('\n');
+const path=new URL('docs/ADMIN_DOCUMENTATION.md',root);
+if(process.argv.includes('--check')){if(fs.readFileSync(path,'utf8')!==md)throw Error('Dokumentation nicht synchron');}else fs.writeFileSync(path,md);
+console.log(`${rows.length} Artikel, ${groups.length} Themen; Markdown synchron`);

@@ -1,6 +1,6 @@
 # Offene Punkte – WalletTracking
 
-Build 20261206-211333. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
+Build 20261206-211752. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
 
 Admin → Offene Punkte zeigt dieselben Einträge. Historische Beschreibungen sind keine aktuellen Arbeitsanweisungen. [Historischer Betriebsstand bis 10.63](releases/PROJECT_STATUS_OPEN_ITEMS-10.63-ARCHIVE.md).
 
@@ -682,7 +682,7 @@ ZIEL: Zentrale Cache-/Schema-Versionierung je Datenjob statt verstreuter Einzelr
 
 **Offen** · Plattform & Allgemein · Priorität: high
 
-Erster Schritt 10.64: Pendenzen und Offene Punkte unter Admin → Offene Punkte zusammenführen; Markdown aus derselben Quelle erzeugen. 10.65: zentrale Benutzerhilfe mit 29 kurzen Anleitungen, Suche, Themenfilter und denselben Artikeln in den Projekthilfen umgesetzt; Browser-Abnahme offen. Alte Hilfe unter docs/releases/help-10.64-archive archiviert. Nächster Schritt: technische Dokumentation und Systemübersicht im Admin-Bereich neu strukturieren; fachliche Regeln aus Archiv und aktuellem Code prüfen und übernehmen.
+Erster Schritt 10.64: Pendenzen und Offene Punkte unter Admin → Offene Punkte zusammenführen; Markdown aus derselben Quelle erzeugen. 10.65: zentrale Benutzerhilfe mit 29 kurzen Anleitungen, Suche, Themenfilter und denselben Artikeln in den Projekthilfen umgesetzt; Browser-Abnahme offen. Alte Hilfe unter docs/releases/help-10.64-archive archiviert. 10.66: technische Admin-Dokumentation thematisch neu aufgebaut, gemeinsame Markdown-Quelle, Exportwerkzeuge erhalten; Browser-Abnahme offen. Historische Inhalte archiviert; weitere fachliche Detailprüfung erforderlich. Nächster Schritt: Systemübersicht neu strukturieren.
 
 Historischer Kontext (keine aktuelle Arbeitsanweisung):
 DAUERREGEL: Funktionale Änderungen sind nicht abgeschlossen, solange die passende Hilfe veraltet ist.

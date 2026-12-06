@@ -1,3 +1,9 @@
+# 10.66 – Technische Dokumentation · 20261206-211752
+
+14 thematische Artikel, Suche, Filter, synchronisiertes Markdown, archivierte Alttexte, unveränderte Exportlogik und vereinfachte Werkzeuganzeige. Kein Eingriff in Daten oder Worker. Systemübersicht und Browser-Abnahme offen.
+
+---
+
 # 10.65 – Benutzerhilfe · 20261206-211333
 
 29 Anleitungen, Suche und Themenfilter; gemeinsame Quelle für allgemeine Hilfe und Projekthilfen. Bisherige Hilfemodule archiviert. Kein Eingriff in Daten oder Worker. Technische Dokumentation und Systemübersicht noch offen.

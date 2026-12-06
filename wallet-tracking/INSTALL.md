@@ -1,3 +1,9 @@
+# Update 10.66 · 20261206-211752
+
+Delta auf 10.65. Alle mitgelieferten Dateien veröffentlichen; Admin → Dokumentation, Suche, Themenfilter, aufklappbare Artikel, Exportwerkzeuge, Version und Nicht-Admin-Ansicht prüfen. Keine SQL-, Edge-, Secret- oder Cron-Änderung. Job 18 und Job 17 unverändert. `node tools/sync-admin-documentation.mjs --check` und `node tools/sync-open-items.mjs --check` prüfen die synchronen Markdown-Quellen.
+
+---
+
 # Update 10.65 · 20261206-211333
 
 Nur Dateien des Delta-ZIP auf GitHub veröffentlichen. Browser neu laden; Version 10.65, zentrale Hilfe, DAO1-Hilfe, TLN/VOW-Hilfe, Suchfilter, Themenfilter und Mobilansicht prüfen. Keine SQL-Migration, Edge-Deployments, Secrets oder Cronjob-Änderungen. Job 18 läuft unverändert, Job 17 bleibt bis Live-Abnahme aus.

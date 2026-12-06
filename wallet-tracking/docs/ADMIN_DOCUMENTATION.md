@@ -1,0 +1,143 @@
+# Technische Dokumentation – WalletTracking
+
+Automatisch aus `admin/documentation.js` erzeugt. Nicht separat bearbeiten. `node tools/sync-admin-documentation.mjs --check` prüft die Übereinstimmung. Bedienungsanleitungen: Hilfe. Live-Status: Systemübersicht. Pendenzen: [Offene Punkte](PROJECT_STATUS_OPEN_ITEMS.md). Installationsschritte: [INSTALL.md](../INSTALL.md). Historie: [Changelog](releases/CHANGELOG.md).
+
+## Architektur
+
+### Komponenten und Zuständigkeiten
+
+WalletTracking ist eine Browser-Anwendung aus index.html, js/app.js und Projektmodulen. Supabase hält Konfiguration, nutzerbezogene Daten, Cache und historische Daten; Edge Functions übernehmen geschützte Zugriffe und serverseitige Verarbeitung.
+
+Chain-, Provider-, Projekt- und Token-Konfiguration möglichst aus der Datenbank beziehen. Keine neue fachliche Hardcodierung. Die Systemübersicht beschreibt Datenflüsse und Laufzeitstatus; Offene Punkte enthält die noch ausstehenden Arbeiten.
+
+Quellreferenzen: `index.html` · `js/app.js` · `supabase/functions/`
+
+### Laden, Cache und Datenversionen
+
+Beim normalen Login/Reload gespeicherte Bestände und Summaries anzeigen; kein allgemeiner loadAll-Hintergrundlauf allein durch Login. Neue Wallets erhalten einen Erstaufbau. Manuelle Aktualisierung bleibt möglich.
+
+Datenversion vor Tagesstatus und Activity-Check prüfen. Veraltete Daten erst nach erfolgreichem Neuaufbau ersetzen. Ein erfolgreiches leeres Ergebnis ist ein gültiger Datenstand. Nur bestätigten Spam bei Aktivitätsprüfungen ignorieren.
+
+Eine neue Discovery-Version ist nötig, wenn relevante Rohereignisse fehlen. Bei vorhandenen Rohdaten möglichst neu klassifizieren statt erneut scannen. Reine UI-Änderungen erhöhen keine Datenversion.
+
+Quellreferenzen: `js/app.js (DATA_VERSIONS, refreshStateCurrent/Refresh-Logik)` · `js/browser-cache.js`
+
+## Daten & Sicherheit
+
+### Wallets, Benutzer und Berechtigungen
+
+Wallets werden benutzerbezogen geführt; eigene und fremde verwaltete Wallets sind getrennt zu behandeln. WalletTracking benötigt keine Seed-Phrase oder Private Keys. Wallet-Adressen und private Aliase werden über wallet-private und die zugehörige Verschlüsselungslogik verarbeitet.
+
+RLS und serverseitige Rollenprüfungen sind die Autorisierungsgrenze. Ausblenden eines Admin-Tabs oder einer Schaltfläche ist kein Zugriffsschutz für statische Dateien. Keine Secrets, privaten Dumps oder Zugangsdaten veröffentlichen.
+
+Quellreferenzen: `supabase/functions/wallet-private/` · `admin/exports.js` · `sql/baseline/verified/`
+
+### Datenbank und Schnittstellen
+
+wallet_refresh_state beschreibt Refresh-Version, Prüfzeit und Ergebnis je Wallet/Chain/Datentyp. wallet_daily_refresh_attempts, wallet_daily_refresh_cache und wallet_daily_refresh_completed organisieren den allgemeinen Tageslauf; wallet_daily_balance_history enthält historische Bestandsaufnahmen.
+
+wallet_reward_refresh_attempts organisiert projektbezogene Reward-Schritte. project_transactions, project_transaction_asset_flows, project_nft_claims und dao_reward_claim_candidates sind für den DAO-Nachweis relevant. Korrekturen müssen Wallet-/User-Scope und Transaktionsidentität bewahren.
+
+Die tatsächliche Struktur ergibt sich aus der verifizierten Baseline und den anschliessenden Migrationen; eine historische Baseline allein ist kein aktueller Schema-Dump.
+
+Quellreferenzen: `sql/baseline/verified/` · `supabase/migrations/` · `supabase/functions/`
+
+## Fachliche Regeln
+
+### Token, Preise und Einheiten
+
+Technische Dezimalstellen je Chain und Contract/Mint bestimmen; widersprüchliche Angaben nicht ungeprüft überschreiben. Persönliche Anzeige-/Summary-Dezimalstellen ändern keine tatsächliche Menge.
+
+LP-Preis = Poolwert in USD geteilt durch LP-Gesamtmenge; nicht mit dem Kurs eines Underlyings verwechseln. Fehlende historische Preise nicht als null ausgeben. Aktuelle und historische Bewertungen getrennt behandeln.
+
+Spamverdacht ist keine endgültige Klassifikation. Nur die bestätigte Nutzerentscheidung Sicher/Spam bestimmt das entsprechende Ausblenden.
+
+Quellreferenzen: `js/price-engine.js` · `js/app.js` · `js/lp-engine.js`
+
+### Bestände und Historie
+
+Bestände eigener Wallets nicht mit verwalteten fremden Wallets vermischen. LP-/Staking-Positionen wirtschaftlich berücksichtigen, ohne dieselbe Position doppelt zu zählen. Historische Wallets bleiben auch bei aktuellem Bestand null relevant.
+
+Die tägliche Historie behält aktuelle Tageswerte, für 7–365 Tage alte Werte den neuesten verfügbaren Wert je ISO-Woche und darüber hinaus den neuesten je Monat. Historische Stichtagsberechnung und heutiger Bestand sind getrennte Verfahren.
+
+Quellreferenzen: `supabase/migrations/20261113095958_balance_history_retention_827.sql` · `supabase/functions/wallet-daily-refresh/` · `js/app.js`
+
+## DAO1 / APTMDAO
+
+### Claims, Auszahlungsnachweis und Zuordnung
+
+Transaktion, Asset-Flow, NFT/Bot und Preisnachweis getrennt prüfen. Kein Auszahlungsnachweis ist nicht gleich nachgewiesene Nullauszahlung. Unvollständige oder widersprüchliche Belege bleiben offen. Belegte Claims ohne eindeutige NFT-ID nicht künstlich zuordnen.
+
+Prelaunch ohne exakten Preisanker und korrekt klassifizierte fehlgeschlagene Transaktionen sind getrennte Ausnahmen. Fehlgeschlagene Transaktionen ohne Claim/Incoming-Flow können intern pending bleiben, sofern die Readiness-Funktion die Ausnahme bestätigt.
+
+Die Synchronisierung vorhandener kanonischer Claims prüft u.a. Identität, Block, Bot, exakten Wei-Rohbetrag und konsistente Preise. Sie markiert bestehende Kandidaten, erzeugt keine neuen Claims und ersetzt keine unabhängige Besitzprüfung.
+
+Quellreferenzen: `supabase/migrations/20261206195917_dao_existing_claim_sync_1062.sql` · `supabase/functions/dao-reward-refresh/index.ts` · `projects/dao1/dao1.js`
+
+### Referral, Partnerkäufe und Team
+
+Referral und Miner-Claims getrennt behandeln; Team- und Bot-Zuordnungen nicht allein aus Namen oder Heuristiken ableiten. Die globale Auswahl Alle Wallets muss für walletbezogene Auswertungen berücksichtigt werden.
+
+Der aktuelle DAO-Tagesworker prüft Referral-Abdeckung, bucht aber keine unabhängigen Referrals und ermittelt keine serverseitigen Partnerkäufe. Der Browser-Pfad für Partnerkäufe ist davon getrennt. Offene Erweiterungen und Abnahmen stehen in Offene Punkte.
+
+Quellreferenzen: `projects/dao1/dao1.js` · `supabase/functions/dao-reward-refresh/index.ts`
+
+## TLN / VOW
+
+### LP, Staking und Handel
+
+Ein LP gehört zum Projekt, wenn mindestens ein Underlying ein Projekt-Token ist. Historische Discovery darf nicht nur von heute aktiven LP-Adressen oder aktuellen Reserven abhängen. Stake/Unstake nur anhand bestätigter Staking-Contracts klassifizieren.
+
+BSC Voucher: VOW als erster Swap-Anker ist die Projektvorgabe. Historische und aktuelle LP-Werte getrennt halten. Der Handelsjob und Raw-/Evidence-Verarbeitung sind getrennte Prozesse; ihre Aktivität nicht aus der Anzeige eines Tabs ableiten.
+
+Quellreferenzen: `js/lp-engine.js` · `js/staking-engine.js` · `projects/tln-vow/tln-vow.js` · `supabase/functions/tln-vow-trade-sync/`
+
+### VOW.ID Member Rewards
+
+Die aktuelle Member-Rewards-Ansicht speichert manuell erfasste Claims je Wallet, MR-Datum, Claim-Zeit, v$-Menge, VOW-Menge und jeweilige USD-Kurse. Netto-Reward = v$ × v$-USD-Kurs minus VOW × VOW-USD-Kurs. Fehlt einer der Kurse, bleibt der Nettowert offen.
+
+Die 50%-Sicherheitsabgabe ist eine fachliche Projektvorgabe; die aktuelle Ansicht berechnet netto aus tatsächlich erfassten Mengen und Kursen, nicht aus einer erzwungenen 50%-Formel. Automatische Ermittlung nicht als umgesetzt betrachten.
+
+Quellreferenzen: `projects/tln-vow/tln-vow-member-rewards.js` · `supabase/migrations/20261130210628_tln_vow_member_rewards_1042.sql`
+
+## Betrieb
+
+### Allgemeiner Tageslauf und DAO-Worker
+
+Der allgemeine Wallet-Tageslauf ist auf 01:00–04:00 Europe/Zurich und fünfminütliche Aufrufe ausgelegt. Er ist von DAO-Reward-Verarbeitung getrennt. SQL-Cron-Erfolg beweist nur die SQL-Ausführung, nicht den HTTP-Erfolg oder Tagesabschluss.
+
+Der DAO-Worker cron-daily-step-1063 verwendet eine Tagesqueue für geeignete verschlüsselte EVM-Wallets, getrennte Staging-/Reward-Phasen, ein projektweites Lease-Gate und zehnminütige Leases. Maximal 32 Schritte und 3 registrierte Fehler pro Wallet/Tag. Eine neue Tagesqueue kann blockierte Wallets erneut berücksichtigen; historische Einträge bleiben erhalten.
+
+Die Migration installiert den produktiven Job deaktiviert. Freigabe erst nach Live-Abnahme. Der Abnahmestand gehört in Offene Punkte und die aktuelle Betriebsanzeige in die Systemübersicht. Keine unabhängige Referral-Buchung.
+
+Quellreferenzen: `supabase/functions/wallet-daily-refresh/index.ts` · `supabase/functions/dao-reward-refresh/index.ts` · `supabase/migrations/20261206203526_dao_daily_worker_1063.sql` · `INSTALL.md`
+
+### Provider, Alchemy und Fehlerbehandlung
+
+Provider-Schutz und Quota-Sperren nicht umgehen. Alchemy-Optimierung getrennt von DAO- und UI-Arbeiten prüfen. Fehlgeschlagene Abfragen nicht als leere Bestände interpretieren. Cache und Cursor nur bei belegtem Fortschritt aktualisieren.
+
+Request-Audit im Systemtab misst Browser-Aufrufe; es ersetzt weder serverseitige Logs noch den Verbrauchszähler eines Providers. pg_net-Aufrufe und Antworten getrennt auswerten; SQL-Abfragen einzeln ausführen.
+
+Quellreferenzen: `supabase/functions/alchemy-usage-refresh/` · `supabase/migrations/20261128111710_alchemy_guard_1028.sql` · `js/app.js`
+
+## Installation & Wartung
+
+### Release und Abnahme
+
+Immer auf dem zuletzt ausgelieferten Stand aufbauen. Delta-ZIP mit geänderten Dateien unter wallet-tracking/; Version, Build und Schweizer Zeit synchron halten. INSTALL.md ist die verbindliche installationsspezifische Reihenfolge. SQL-Migrationen und Edge-Dateien ausdrücklich nennen.
+
+Bei fachlichen Änderungen Datenversion, Re-Klassifikation, Nachscan oder Fullscan prüfen; keine ungeprüften Finanzwerte oder Cursor schreiben. Syntax, Regression, Live-Abnahme und bei Admin-Funktionen auch Berechtigungen prüfen.
+
+Benutzerhilfe für Bedienung, diese Dokumentation für fachlich-technische Regeln, Systemübersicht für Laufzeit und Offene Punkte für Restaufgaben. Markdown aus der Dokumentationsquelle erzeugen; Historie im Changelog.
+
+Quellreferenzen: `INSTALL.md` · `docs/NEW_CHAT_HANDOVER.md` · `docs/releases/CHANGELOG.md` · `tools/sync-open-items.mjs` · `tools/sync-admin-documentation.mjs`
+
+### Export, Backup und Wiederherstellung
+
+Admin-Stammdatenexport liest neun globale Tabellen je Klick in einem konsistenten Snapshot. JSON und SQL sind getrennte Abrufe; kein Export privater Wallets oder Auth-Daten. SQL ist ein Upsert, kein vollständiger Restore. Provider-URLs können Zugangsdaten enthalten.
+
+Der lokale Backup-Helper sichert Daten und Strukturreferenzen; Auth-Daten und verschlüsselte Werte nur privat ausserhalb der Website aufbewahren. Originalen WALLET_ENCRYPTION_MASTER_KEY_V1, Edge-Secrets, OAuth-/Redirect-Konfiguration und gegebenenfalls Storage-Dateien separat sicher aufbewahren. Keine Secrets in Git.
+
+Restore ausschliesslich zuerst in separater Testumgebung: kompatible Baseline und tatsächlich fehlende Migrationen prüfen, Stammdaten und private Sicherungen passend einspielen, Plattformkonfiguration und Rollen prüfen. Kein blindes Einspielen verwalteter Schemas. Erfolgreicher Restore-Test steht aus. Die Export- und Download-Werkzeuge befinden sich unten.
+
+Quellreferenzen: `admin/exports.js` · `_wt-db-backup.command` · `_wt-db-baseline.command` · `_wt-db-seed-export.command` · `sql/baseline/verified/`

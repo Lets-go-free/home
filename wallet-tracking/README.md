@@ -1,3 +1,11 @@
+# WalletTracking – 10.66
+
+**Build 20261206-211752 · 06.12.2026 21:17:52 CET**
+
+Technisches Admin-Handbuch nach Themen, Suche und gemeinsame Markdown-Quelle. [Handbuch](docs/ADMIN_DOCUMENTATION.md). Systemübersicht noch unverändert. Browser-Abnahme offen.
+
+---
+
 # WalletTracking – 10.65
 
 **Build 20261206-211333 · 06.12.2026 21:13:33 CET**
