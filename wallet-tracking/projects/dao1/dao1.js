@@ -7387,42 +7387,57 @@ window.DAO1Project = (() => {
   }
 
   let dao1PartnerPurchaseScanRunning=false;
-  async function refreshTeamPartnerPurchases(button){
+  const dao1PartnerPurchaseStatusByMode=new Map();
+
+  function renderDao1PartnerPurchaseStatus(){
+    const panel=document.getElementById("dao1TeamTreePanel");
+    const status=panel?.querySelector("[data-dao1-partner-purchase-status]");
+    const button=panel?.querySelector("[data-dao1-partner-purchase-button]");
+    if(!status || !button || dao1TeamTreeMode==="wallet")return;
+    const entry=dao1PartnerPurchaseStatusByMode.get(dao1TeamTreeMode);
+    status.textContent=entry?.userId===getContext?.()?.currentUser?.id ? entry?.message||"" : "";
+    const team=teamDiscoveryState();
+    button.disabled=dao1PartnerPurchaseScanRunning || team.running || !team.edges?.length;
+  }
+  async function refreshTeamPartnerPurchases(){
     if(dao1PartnerPurchaseScanRunning)return;
     const ctx=getContext?.();
     if(!ctx?.currentUser?.id || dao1TeamTreeMode==="wallet")return;
     const userId=ctx.currentUser.id;
     const mode=dao1TeamTreeMode;
     const edges=teamDiscoveryState().edges||[];
-    const status=button.parentElement.querySelector("[data-dao1-partner-purchase-status]");
+    function report(message){
+      dao1PartnerPurchaseStatusByMode.set(mode,{userId,message});
+      renderDao1PartnerPurchaseStatus();
+    }
     const own=new Set((ctx.wallets||[]).filter(w=>w.isOwnWallet!==false).map(w=>lower(walletAddress(w))));
     dao1PartnerPurchaseScanRunning=true;
-    button.disabled=true;
-    status.textContent="Partner-Wallets werden ermittelt …";
+    report("Partner-Wallets werden ermittelt …");
     try{
       await dao1HydrateVisibleDidOwners(mode,edges);
-      if(dao1TeamTreeMode!==mode || getContext?.()?.currentUser?.id!==userId)return;
+      if(getContext?.()?.currentUser?.id!==userId)return;
+      if(dao1TeamTreeMode!==mode){report("Partnerprüfung vor dem Start abgebrochen.");return;}
       const partners=[...new Set(legacyTreeRows(edges).map(row=>lower(row.wallet))
         .filter(address=>/^0x[0-9a-f]{40}$/.test(address)&&!own.has(address)))];
       let failed=0;
       for(let i=0;i<partners.length;i+=3){
         if(getContext?.()?.currentUser?.id!==userId)return;
         const batch=partners.slice(i,i+3);
-        status.textContent=`Partner-Wallets ${i+1}–${i+batch.length} von ${partners.length} werden geprüft …`;
+        report(`Partner-Wallets ${i+1}–${i+batch.length} von ${partners.length} werden geprüft …`);
         const results=await Promise.all(batch.map(wallet=>dao1RefreshOnePartnerBots({wallet},true)));
         failed+=results.filter(ok=>!ok).length;
       }
       if(getContext?.()?.currentUser?.id!==userId)return;
       await publishDashboardPartnerBotActivities();
-      status.textContent=partners.length
+      report(partners.length
         ? `${partners.length} Partner-Wallets geprüft · ${failed} Prüfungen offen.`
-        : "Keine Partner-Wallet mit bestätigter DID-Zuordnung gefunden.";
+        : "Keine Partner-Wallet mit bestätigter DID-Zuordnung gefunden.");
     }catch(error){
-      status.textContent="Partnerkäufe konnten nicht vollständig geprüft werden.";
+      report("Partnerkäufe konnten nicht vollständig geprüft werden.");
       console.warn("DAO Partnerkäufe aktualisieren",error);
     }finally{
       dao1PartnerPurchaseScanRunning=false;
-      button.disabled=false;
+      renderDao1PartnerPurchaseStatus();
     }
   }
 
@@ -7655,7 +7670,8 @@ window.DAO1Project = (() => {
     try{const rows=legacyTreeRows(st.edges||[]),wallets=new Set(rows.map(r=>lower(r.wallet)).filter(Boolean)),patch={updatedAt:new Date().toISOString()};if(isOld){patch.dao1Partners=rows.every(r=>r.wallet)?wallets.size:null;}else patch.aptmdaoPartners=rows.every(r=>r.wallet)?wallets.size:null;window.setDashboardProjectCacheStats?.("dao1",patch);}catch(e){console.warn("DAO Team Dashboard-Summary",e);}
     const d=dao1OldTreeCacheDiag;
     const cacheDiagHtml=isOld?`<div class="custom-token-card debug-frame" style="margin-top:12px"><strong>DEBUG / DEV · DAO1 Tree Browser-Cache</strong><div class="note" style="margin-top:6px"><strong>${escapeHtml(d.source)}</strong> · lokal ${Number(d.localRows||0).toLocaleString("de-DE")} Rows · DB ${Number(d.dbRows||0).toLocaleString("de-DE")} Rows · Delta ${Number(d.deltaRows||0).toLocaleString("de-DE")} Rows</div><div class="note">Cache gesamt ${Number(d.totalCacheMs||0).toFixed(1)} ms · kompletter Lauf ${Number(d.scanMs||0).toFixed(1)} ms · Render ${Number(d.renderMs||0).toFixed(1)} ms</div><div class="note">${escapeHtml(d.note||"")}</div></div>`:`<div class="custom-token-card debug-frame" style="margin-top:12px"><strong>DEBUG / DEV · APTMDAO Tree Cache</strong><div class="note">${escapeHtml(aptmdaoTreeCacheDiag.source)} · lokal ${Number(aptmdaoTreeCacheDiag.localRows||0).toLocaleString("de-DE")} · DB ${Number(aptmdaoTreeCacheDiag.dbRows||0).toLocaleString("de-DE")} · RPC-Logs ${Number(aptmdaoTreeCacheDiag.rpcLogs||0).toLocaleString("de-DE")} · Änderungen ${Number(aptmdaoTreeCacheDiag.changedEdges||0).toLocaleString("de-DE")}</div></div>`;
-    el.innerHTML=`<div class="custom-token-card" style="margin-top:12px"><div class="chain-title">${isOld?"DAO1 (alt)":"APTMDAO (neu)"}</div><div class="status ${st.error?"warn":"info"}" style="margin-top:10px"><strong>${st.status}</strong>${st.error?`<div class="note" style="margin-top:4px">${escapeHtml(st.error)}</div>`:""}</div><div style="margin-top:10px"><div class="custom-token-grid" style="grid-template-columns:minmax(260px,420px) auto;align-items:end">${teamRootSelectorHtml()}${getContext?.()?.isAdmin?`<div><button type="button" class="secondary" title="Admin/Retry: erneuten On-Chain-Refresh für diesen Team-Baum erzwingen." onclick="DAO1Project.discoverTeamTree()" ${st.running?"disabled":""}>${st.running?"Discovery läuft …":(isOld?"DAO1-Refresh erzwingen":"APTMDAO-Refresh erzwingen")}</button></div>`:"<div></div>"}</div></div><div class="action-row" style="margin-top:10px"><button type="button" class="secondary" onclick="DAO1Project.refreshTeamPartnerPurchases(this)" ${st.running||!st.edges.length?"disabled":""}>Partnerkäufe aktualisieren</button><span class="note" data-dao1-partner-purchase-status role="status"></span></div></div>${cacheDiagHtml}${teamDiscoveryTableHtml(st,isOld)}`;
+    el.innerHTML=`<div class="custom-token-card" style="margin-top:12px"><div class="chain-title">${isOld?"DAO1 (alt)":"APTMDAO (neu)"}</div><div class="status ${st.error?"warn":"info"}" style="margin-top:10px"><strong>${st.status}</strong>${st.error?`<div class="note" style="margin-top:4px">${escapeHtml(st.error)}</div>`:""}</div><div style="margin-top:10px"><div class="custom-token-grid" style="grid-template-columns:minmax(260px,420px) auto;align-items:end">${teamRootSelectorHtml()}${getContext?.()?.isAdmin?`<div><button type="button" class="secondary" title="Admin/Retry: erneuten On-Chain-Refresh für diesen Team-Baum erzwingen." onclick="DAO1Project.discoverTeamTree()" ${st.running?"disabled":""}>${st.running?"Discovery läuft …":(isOld?"DAO1-Refresh erzwingen":"APTMDAO-Refresh erzwingen")}</button></div>`:"<div></div>"}</div></div><div class="action-row" style="margin-top:10px"><button type="button" class="secondary" data-dao1-partner-purchase-button onclick="DAO1Project.refreshTeamPartnerPurchases()" ${st.running||!st.edges.length?"disabled":""}>Partnerkäufe aktualisieren</button><span class="note" data-dao1-partner-purchase-status role="status"></span></div></div>${cacheDiagHtml}${teamDiscoveryTableHtml(st,isOld)}`;
+    renderDao1PartnerPurchaseStatus();
     dao1OldTreeCacheDiag.renderMs=performance.now()-renderT0;if(st.edges.length)bindDAO1TeamTreeControls(st);window.applyDebugModeVisibility?.();
   }
 
