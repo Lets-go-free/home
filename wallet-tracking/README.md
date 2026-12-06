@@ -1,3 +1,11 @@
+# WalletTracking – 10.71
+
+**Build 20261206-222526 · 06.12.2026 22:25:26 CET**
+
+Systemübersicht mit verständlichen Job-Zeitplänen, Datenaktualisierung je Bereich und separatem Betriebsstatus. SQL-Migration und Browser-Abnahme erforderlich; keine Worker- oder Job-Änderung.
+
+---
+
 # WalletTracking – 10.70
 
 **Build 20261206-221126 · 06.12.2026 22:11:26 CET**

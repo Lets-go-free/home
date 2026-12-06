@@ -1,3 +1,9 @@
+# Update 10.71 · 20261206-222526
+
+Delta auf 10.70. Zuerst `supabase/migrations/20261206222526_admin_system_overview_schedule_1071.sql` ausführen, danach GitHub-Dateien veröffentlichen. Admin → Systemübersicht: aktive/inaktive Jobs, CH-Zeitfenster, Testgrenzen, mögliche nächste SQL-Takte, Aufgaben und Datenbereiche prüfen; Status gegen SQL vergleichen. Admin-Negativtest offen. Keine Edge-, Secret- oder Cronänderung. Job 18 unverändert, Job 17 aus bis Abnahme.
+
+---
+
 # Update 10.70 · 20261206-221126
 
 Delta auf 10.69. Zuerst nur `supabase/migrations/20261206221126_admin_system_overview_1070.sql` ausführen, danach Admin-/Nicht-Admin-Berechtigungen prüfen und GitHub-Dateien veröffentlichen. Admin → Systemübersicht: heutigen/historischen Tag, Status aktualisieren, DAO-Queue gegen SQL vergleichen, Cron-/Alchemy-/Cache-Status und technischen Funktionsbaum/Request-Audit prüfen. Keine Edge-, Secret- oder Cronänderung. Job 18 läuft unverändert; Job 17 aus. Keine Provider-Abfrage.

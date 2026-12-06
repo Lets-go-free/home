@@ -1,3 +1,9 @@
+# 10.71 – Verständliche Systemübersicht · 20261206-222526
+
+Job-Aufgaben, lesbare Zeitfenster, mögliche nächste Takte, aktive/inaktive/abgelaufene Jobs, Datenaktualisierung pro Bereich, Client-/Server-Unterscheidung. DB-Kürzel in der manuellen Spalte ersetzt. Safe Admin-RPC 1071 ergänzt 1070; keine Änderung an Jobs oder Worker. Live-Abnahme offen.
+
+---
+
 # 10.70 – Systemübersicht · 20261206-221126
 
 Admin-only read-only RPC, Betriebsübersicht mit Queue, Bestandslauf, Cronjobs, Alchemy-Snapshot und Team-Caches; historischer Baum und Audit erhalten. Keine Änderungen an Jobs, Edge Functions oder Providerzugriff. Live-Abnahme offen.

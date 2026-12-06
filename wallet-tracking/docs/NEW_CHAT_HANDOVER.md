@@ -1,3 +1,9 @@
+# Kurzübergabe 10.71 · 20261206-222526
+
+Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. 10.71 Systemübersicht verständlich nach Jobs, Aktualisierungswegen und Betriebsstatus getrennt; SQL/Browser/Admin-Negativtest offen. 10.69 Stapelverarbeitung live bestätigt, letzter belegter Stand 22:08 CH: 14/16 completed, Reto 77 und ecbc2543… 149 offene Kandidaten, keine Fehler. Job 18 aktiv, Job 17 aus. Neuere SQL-Auswertung angekündigt, nicht im Chat enthalten. Abschlussaudit und Tageswechsel offen; Alchemy separat.
+
+---
+
 # Kurzübergabe 10.70 · 20261206-221126
 
 Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. 10.69 installiert, Batch 20443 neun Claims in 40,94 s; Job 18 aktiv, Job 17 aus. Stand 22:08 CH: 14/16 completed, Reto 77 und ecbc2543… 149 offene Kandidaten, 0 Fehler, 1 Lease. Abschlussaudit, Tageswechsel und Referral/WUSDT offen. 10.70 Systemübersicht lesend; Migration/Browser/Admin-Negativtest offen. Ein SQL-Skript pro Schritt. Alchemy separat.
