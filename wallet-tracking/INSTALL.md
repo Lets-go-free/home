@@ -1,5 +1,11 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.53 · Build 20261206-115015
+
+Delta ab 10.52. `index.html` und `projects/dao1/dao1.js` übernehmen und die Website neu laden. Keine SQL-Migration und kein Edge-Deployment.
+
+Im DAO-Team unter «DAO1 (alt)» die direkte Upline oberhalb der höchsten eigenen DID prüfen. Unter «APTMDAO (neu)» den Refresh für DID #7315 ausführen und prüfen, ob der Baum nach dem Scan geladen wird.
+
 ## Update 10.52 · Build 20261203-221311
 
 Delta ab 10.51. Der Benutzer hat die SQL-Migration von 10.51 ausgeführt und die weiteren Installationsschritte mit «ok» beantwortet. Die Live-Abnahme für neue Wallets und Claims steht aus.

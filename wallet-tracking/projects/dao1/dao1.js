@@ -6144,7 +6144,32 @@ window.DAO1Project = (() => {
     try{const cached=forceFull?null:await loadAptmdaoTreeCache(),byChild=new Map();if(cached?.edges)for(const e of cached.edges)byChild.set(e.child_id,e);if(cached?.registryFresh&&!checkChain){st.edges=[...byChild.values()].sort((a,b)=>a.child_id-b.child_id);st.lastBlock=cached.lastBlock;st.status=`${st.edges.length.toLocaleString("de-DE")} Partner-Verbindungen im ausgewählten APTMDAO-Baum · Cache aktuell`;return;}
       const latest=teamHexNumber(await dao1ApertumRpc("eth_blockNumber",[]));if(cached?.registryFresh&&latest<=Number(cached.lastBlock||0)){st.edges=[...byChild.values()].sort((a,b)=>a.child_id-b.child_id);st.lastBlock=cached.lastBlock;st.status=`${st.edges.length.toLocaleString("de-DE")} Partner-Verbindungen · Cache aktuell`;return;}
       const fromStart=cached?.lastBlock>0?Math.max(0,cached.lastBlock-APTMDAO_TREE_OVERLAP_BLOCKS):0,changed=new Set();aptmdaoTreeCacheDiag.fromBlock=fromStart;aptmdaoTreeCacheDiag.toBlock=latest;
-      for(let from=fromStart;from<=latest;from+=APTMDAO_TREE_RPC_CHUNK){const to=Math.min(latest,from+APTMDAO_TREE_RPC_CHUNK-1);st.status=`APTMDAO · ${cached?"inkrementell":"Vollscan"} · Block ${from.toLocaleString("de-DE")}–${to.toLocaleString("de-DE")} / ${latest.toLocaleString("de-DE")}`;renderDAO1TeamTreePanel();const logs=await dao1ApertumRpc("eth_getLogs",[{address:APTMDAO_NFT_CONTRACT,fromBlock:"0x"+from.toString(16),toBlock:"0x"+to.toString(16),topics:[APTMDAO_TREE_EVENT_TOPIC]}]);aptmdaoTreeCacheDiag.rpcLogs+=(logs||[]).length;for(const log of logs||[]){const e=parseAptmdaoTreeLog(log);if(e){byChild.set(e.child_id,e);changed.add(e.child_id);}}}
+      if(cached){
+        st.edges=[...byChild.values()].sort((a,b)=>a.child_id-b.child_id);
+        st.lastBlock=cached.lastBlock;
+      }
+      let chunk=APTMDAO_TREE_RPC_CHUNK;
+      for(let from=fromStart;from<=latest;){
+        const to=Math.min(latest,from+chunk-1);
+        st.status=`APTMDAO · ${cached?"inkrementell":"Vollscan"} · Block ${from.toLocaleString("de-DE")}–${to.toLocaleString("de-DE")} / ${latest.toLocaleString("de-DE")}`;
+        renderDAO1TeamTreePanel();
+        let logs;
+        try{
+          logs=await dao1ApertumRpc("eth_getLogs",[{address:APTMDAO_NFT_CONTRACT,fromBlock:"0x"+from.toString(16),toBlock:"0x"+to.toString(16),topics:[APTMDAO_TREE_EVENT_TOPIC]}]);
+        }catch(e){
+          const limit=Number(/requested too many blocks[\s\S]*maximum is set to (\d+)/i.exec(String(e?.message||e))?.[1]);
+          if(!(limit>0&&limit<to-from+1))throw e;
+          chunk=limit;
+          continue;
+        }
+        if(!Array.isArray(logs))throw new Error("APTMDAO: Ungültige Antwort auf eth_getLogs.");
+        aptmdaoTreeCacheDiag.rpcLogs+=logs.length;
+        for(const log of logs){
+          const e=parseAptmdaoTreeLog(log);
+          if(e){byChild.set(e.child_id,e);changed.add(e.child_id);}
+        }
+        from=to+1;
+      }
       st.edges=[...byChild.values()].sort((a,b)=>a.child_id-b.child_id);st.lastBlock=latest;aptmdaoTreeCacheDiag.changedEdges=changed.size;if(aptmdaoTreeDbAvailable){const newGlobalRows=cached?[...changed].filter(id=>Number(byChild.get(id)?.block||0)>Number(cached.lastBlock||0)).length:0,globalCount=cached?Number(cached.totalEdgeCount||0)+newGlobalRows:st.edges.length;await saveAptmdaoTreeCache(st.edges,latest,cached?changed:null,globalCount);}st.status=`${st.edges.length.toLocaleString("de-DE")} APTMDAO Partner-Verbindungen${cached?" · aktualisiert":""}`;
     }catch(e){st.error=e?.message||String(e);st.status="APTMDAO Discovery fehlgeschlagen";}finally{aptmdaoTreeCacheDiag.scanMs=performance.now()-t0;st.running=false;renderDAO1TeamTreePanel();}
   }
@@ -7289,10 +7314,14 @@ window.DAO1Project = (() => {
     // nicht nochmals als zweiter Baum duplizieren.
     const ownSet=new Set(selected.map(r=>Number(r.did)));
     const roots=selected.filter(r=>{const edge=st.edges.find(e=>Number(e.child_id)===Number(r.did));return !(edge&&ownSet.has(Number(edge.parent_id)));});
+    const system=dao1TeamTreeMode==="aptmdao"?"aptmdao":"legacy";
     const blocks=roots.map(r=>{
+      const parentDid=dao1KnownParentDid(system,r.did);
+      const parentWallet=parentDid>0?dao1CurrentDidWallet(system,parentDid):"";
+      const upline=parentDid>0&&parentDid!==Number(r.did)?`<div class="wt-team-upline-wrap"><div class="wt-team-upline-label">Direkte Upline</div><div class="wt-team-node wt-team-upline-node"><strong>DID #${parentDid}</strong>${parentWallet?`<div class="wt-team-wallet-row"><code>${escapeHtml(teamShortAddress(parentWallet))}</code>${dao1TeamCopyButtonHtml(parentWallet)}</div>`:""}</div><div class="wt-team-upline-connector">↓</div></div>`:"";
       const synthetic={child_id:r.did,parent_id:0,wallet:r.wallet_address,did:r.did};
       const direct=(children.get(Number(r.did))||[]).length;
-      return `<section class="wt-team-tree-section"><div class="wt-team-tree-heading">DID #${r.did}${dao1TeamAlias(r.did,r.wallet_address)?` · ${escapeHtml(dao1TeamAlias(r.did,r.wallet_address))}`:""} <span class="meta">· ${direct} direkte Partner</span></div><div class="wt-team-tree"><ul class="wt-team-hierarchy">${dao1TeamNodeHtml(synthetic,children,0,r.did)}</ul></div></section>`;
+      return `<section class="wt-team-tree-section"><div class="wt-team-tree-heading">DID #${r.did}${dao1TeamAlias(r.did,r.wallet_address)?` · ${escapeHtml(dao1TeamAlias(r.did,r.wallet_address))}`:""} <span class="meta">· ${direct} direkte Partner</span></div>${upline}<div class="wt-team-tree"><ul class="wt-team-hierarchy">${dao1TeamNodeHtml(synthetic,children,0,r.did)}</ul></div></section>`;
     }).join("");
     return `<div class="custom-token-card wt-team-tree-card" style="margin-top:12px"><div class="wt-team-tree-info"><b>Darstellung:</b> Leader oben, Team nach unten. Verbindungen stammen ausschließlich aus den verifizierten ${dao1TeamTreeMode==="legacy"?"DID→fid":"APTMDAO child→parent"}-Mint-Kanten. Maximal ${DAO1_TEAM_MAX_LEVELS} Ebenen.</div>${blocks||'<div class="empty">Für die gewählte DID wurden keine Downline-Kanten gefunden.</div>'}</div>`;
   }
