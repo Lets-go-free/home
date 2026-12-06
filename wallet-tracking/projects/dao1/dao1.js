@@ -5463,6 +5463,7 @@ window.DAO1Project = (() => {
   let aptmdaoOwnedDidRoots=[];
   let dao1TeamAliases={};
   let dao1TeamAliasesLoaded=false;
+  let dao1TeamAliasUserId=null;
   const dao1TeamCollapsed=new Set();
   const dao1TeamBlockTimeCache=new Map();
   const dao1TeamPartnerDetailsCache=new Map();
@@ -5548,10 +5549,14 @@ window.DAO1Project = (() => {
     return dao1CurrentDidWallet(system,did);
   }
   async function loadDAO1TeamAliases(){
-    dao1TeamAliases={};dao1TeamAliasesLoaded=true;
+    const userId=getContext?.()?.currentUser?.id;
+    dao1TeamAliases={};dao1TeamAliasesLoaded=false;
+    if(!userId)return dao1TeamAliases;
     try{
       const {data,error}=await sb.functions.invoke("wallet-private",{body:{action:"team_alias_list"}});
       if(error)throw error;if(!data?.ok)throw new Error(data?.error||"team_alias_list fehlgeschlagen");
+      if(userId!==getContext?.()?.currentUser?.id)return {};
+      dao1TeamAliasUserId=userId;dao1TeamAliasesLoaded=true;
       for(const [k,v] of Object.entries(data?.aliases||{})){if((k.startsWith("dao1:did:")||k.startsWith("aptmdao:did:"))&&String(v||"").trim())dao1TeamAliases[k]=String(v).trim();}
     }catch(e){console.warn("DAO1 Team-Namen",e);}
     return dao1TeamAliases;
@@ -6455,7 +6460,8 @@ window.DAO1Project = (() => {
     // werden, weil ihre Zahlungs-Tx anders strukturiert ist. Bei fremden/live gefundenen
     // Bots bleibt dagegen ein Kaufnachweis Pflicht, damit ein späterer NFT-Transfer nicht
     // fälschlich als neuer Bot-Kauf einer DID zugeordnet wird.
-    const purchaseVerified=Number(acq?.purchase?.amount||0)>0&&acq?.acquisitionKind==="purchase";
+    const purchaseVerified=Number(acq?.purchase?.amount||0)>0
+      && ["purchase","purchase_same_tx"].includes(acq?.acquisitionKind);
     const persistedOwnAcquisition=!!nft?.own_history&&!!(nft?.acquisition_verified||nft?.acquisition_tx_hash||nft?.owned_from_block);
     if(!purchaseVerified&&!persistedOwnAcquisition)return {system:null,did:null,type:"bot_transfer_without_purchase_evidence"};
     // Entscheidend ist anschließend der historische Besitz zum Erwerbsblock: Bot und
@@ -7400,6 +7406,7 @@ window.DAO1Project = (() => {
         let cursor=0;async function worker(){while(cursor<nfts.length){const n=nfts[cursor++],acquisitionWallet=lower(n.acquisition_wallet||wallet),acq=await dao1TeamAcquisitionForNft(n,acquisitionWallet);if(acq.at&&!n.owned_from_at)n.owned_from_at=acq.at;if(acq.txHash){n.acquisition_tx_hash=acq.txHash;n.acquisition_verified=true;}if(acq.purchase)n.purchase=acq.purchase;dao1ApplyAcquisitionEvidence(n,acq);if(acq.sourceWallet)n.source_wallet=acq.sourceWallet;if(acq.acquisitionKind)n.acquisition_kind=acq.acquisitionKind;const assignment=await dao1TeamResolveBotAssignment(n,acquisitionWallet,acq);n.assigned_system=assignment.system;n.assigned_did=assignment.did;n.assignment_type=assignment.type;n.assigned_parent_did=assignment.parentDid||0;await dao1TeamApplyCurrentBotDisplayAssignment(n,wallet);}}
         await Promise.all(Array.from({length:Math.min(2,nfts.length)},worker));
         await Promise.all(nfts.filter(n=>n.assigned_system&&n.assigned_did).map(n=>saveDAO1PartnerBotLifecycle(n,lower(n.acquisition_wallet||wallet))));
+        await publishDashboardPartnerBotActivities();
         const relevant=dao1WalletRelevantDidSet(node);
         const related=nfts.filter(n=>n.assigned_did&&relevant.has(Number(n.assigned_did)));
         // Eigene Wallets: aktueller Bestand ausschließlich beim heutigen Owner. Bots, die
@@ -7475,6 +7482,7 @@ window.DAO1Project = (() => {
         }
         await Promise.all(Array.from({length:Math.min(2,nfts.length)},acqWorker));
         await Promise.all(nfts.filter(n=>dao1TeamIsBot(n)&&n.assigned_system&&n.assigned_did).map(n=>saveDAO1PartnerBotLifecycle(n,lower(n.acquisition_wallet||wallet))));
+        await publishDashboardPartnerBotActivities();
         nfts=nfts.filter(n=>dao1TeamNftMatchesMode(n,dao1TeamTreeMode,did));
         const detailCacheKey=`did:${dao1TeamTreeMode}:${did}:${lower(wallet)}`;
         dao1TeamPartnerDetailsCache.set(detailCacheKey,{nfts:[...nfts],loadedAt:Date.now()});
@@ -8990,8 +8998,18 @@ window.DAO1Project = (() => {
 
   async function loadDashboardPartnerBotActivities(){
     const ctx=getContext?.();if(!ctx?.currentUser?.id)return [];
+    if(!dao1TeamAliasesLoaded || dao1TeamAliasUserId!==ctx.currentUser.id)await loadDAO1TeamAliases();
+    if(ctx.currentUser.id!==getContext?.()?.currentUser?.id)return [];
     const own=dao1OwnWalletSet();
     try{const {data,error}=await sb.from("dao_partner_bot_lifecycle_cache").select("tree_system,partner_did,wallet_address,bot_id,bot_type,bot_name,acquired_at,acquisition_tx_hash,evidence_type").eq("user_id",ctx.currentUser.id).eq("project_key",PROJECT_KEY).not("acquired_at","is",null).order("acquired_at",{ascending:false}).limit(120);if(error)throw error;return (data||[]).filter(r=>r.evidence_type!=="unique_tree_wallet"&&!own.has(lower(r.wallet_address))).slice(0,40).map(r=>({date:r.acquired_at,project:r.tree_system==="aptmdao"?"APTMDAO":"DAO1",partner:dao1TeamAliasFor(r.partner_did,r.tree_system==="aptmdao"?"aptmdao":"legacy")||`${r.tree_system==="aptmdao"?"APTMDAO":"DID"} #${r.partner_did||"?"}`,what:`${r.bot_type||"Bot"} #${r.bot_id}`}));}catch(e){console.warn("DAO Partneraktivitäten Cache",e);return [];}
+  }
+
+  async function publishDashboardPartnerBotActivities(){
+    const userId=getContext?.()?.currentUser?.id;
+    const activities=await loadDashboardPartnerBotActivities();
+    if(userId && userId===getContext?.()?.currentUser?.id){
+      window.setDashboardProjectCacheStats?.("dao1",{recentPartnerActivities:activities});
+    }
   }
 
   async function loadDashboardSummary(){

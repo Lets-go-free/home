@@ -14158,11 +14158,12 @@ async function lookupShowStakings(wallet,btn){
 const TEAM_ALIAS_STORAGE_KEY='tln_vow_team_aliases_v1'; // nur einmalige Legacy-Migrationsquelle, keine aktive Persistenz mehr
 let TEAM_ALIAS_CACHE={};
 let TEAM_ALIAS_CACHE_LOADED=false;
+let teamAliasCacheUserId=null;
 function teamAliasLegacyStorageKey(){
   return currentUserId?`${TEAM_ALIAS_STORAGE_KEY}:user:${currentUserId}`:'';
 }
-async function loadTeamAliasesFromSupabase(){
-  if(!currentUserId){TEAM_ALIAS_CACHE_LOADED=false;return TEAM_ALIAS_CACHE}
+async function loadTeamAliasesFromSupabase(userId=currentUserId){
+  if(!userId){TEAM_ALIAS_CACHE_LOADED=false;return TEAM_ALIAS_CACHE}
   let lastErr=null;
   for(let attempt=1;attempt<=3;attempt++){
     try{
@@ -14196,7 +14197,9 @@ async function loadTeamAliasesFromSupabase(){
         const idm=key.match(/^id:(\d{1,78})$/i);if(idm)next[`id:${idm[1]}`]=name;
         const wm=key.match(/^wallet:(0x[0-9a-fA-F]{40})$/);if(wm)next[`wallet:${norm(wm[1])}`]=name;
       }
+      if(dashboardContextGetter?.()?.currentUser?.id && dashboardContextGetter().currentUser.id!==userId)return {};
       TEAM_ALIAS_CACHE=next;
+      teamAliasCacheUserId=userId;
       TEAM_ALIAS_CACHE_LOADED=true;
       log(`Partner-Namen: ${Object.keys(TEAM_ALIAS_CACHE).length} user-spezifische, verschlüsselte Alias-Referenz(en) aus wallet-private geladen (Versuch ${attempt}/3).`,'ok');
       return TEAM_ALIAS_CACHE;
@@ -14328,7 +14331,8 @@ const TEAM_LIFECYCLE_RECHECK_HINTS=new Map();
 let TEAM_HIGHLIGHT_STATE={noActive:false,expired:false,soon:false};
 
 function loadTeamAliases(){
-  return TEAM_ALIAS_CACHE_LOADED?TEAM_ALIAS_CACHE:{};
+  const userId=dashboardContextGetter?.()?.currentUser?.id||currentUserId;
+  return TEAM_ALIAS_CACHE_LOADED && teamAliasCacheUserId===userId?TEAM_ALIAS_CACHE:{};
 }
 async function saveTeamAlias(key,value){
   if(!currentUserId){log('Partner-Name nicht gespeichert: kein eingeloggter Benutzer verfügbar.','warn');return false}
@@ -19306,8 +19310,7 @@ function dashboardDescendantsFromEdges(roots,rows,maxDepth=TLN_TEAM_MAX_LEVELS){
   while(queue.length){const {w,depth}=queue.shift();if(depth>=maxDepth)continue;for(const child of (byParent.get(w)||[])){if(seen.has(child))continue;seen.add(child);queue.push({w:child,depth:depth+1});}}
   return seen;
 }
-function dashboardPartnerStakingActivities(wallet,lots){
-  const ident=TEAM_IDENTITY_CACHE.get(norm(wallet))||{};
+function dashboardPartnerStakingActivities(wallet,lots,ident=TEAM_IDENTITY_CACHE.get(norm(wallet))||{}){
   const partner=teamAliasFor(wallet,ident)||(ident.nodeId?`TLN-ID ${ident.nodeId}`:`${wallet.slice(0,8)}…${wallet.slice(-4)}`);
   const activities=[];
   for(const entry of lots||[]){
@@ -19332,6 +19335,11 @@ async function loadDashboardTeamSummaryCacheOnly(){
   if(error)throw error;
   const included=dashboardDescendantsFromEdges(roots,rows||[],TLN_TEAM_MAX_LEVELS),ownSet=new Set(ownWallets);
   const partners=[...included].filter(w=>!ownSet.has(w));
+  const userId=dashboardContextGetter?.()?.currentUser?.id;
+  if(userId && (!TEAM_ALIAS_CACHE_LOADED || teamAliasCacheUserId!==userId)){
+    await loadTeamAliasesFromSupabase(userId);
+  }
+  const haveAliases=Object.keys(loadTeamAliases()).length>0;
   let verified=0,active=0;
   const activities=[];
   for(let i=0;i<partners.length;i+=50){
@@ -19340,12 +19348,22 @@ async function loadDashboardTeamSummaryCacheOnly(){
       .select('scope_address,scanner_version,payload').eq('chain_key','bsc')
       .eq('cache_key',TECH_CACHE_KEYS.teamLifecycle).in('scope_address',chunk);
     if(lifeError)throw lifeError;
+    const partnerIds=new Map();
+    if(haveAliases && lifeRows?.length){
+      const {data:identities,error:identityError}=await sb.from(TLN_GLOBAL_IDENTITY_TABLE)
+        .select('wallet_address,node_id').eq('chain_key','bsc').in('wallet_address',chunk);
+      if(identityError)console.warn('TLN Dashboard Partner-IDs',identityError);
+      for(const identity of identities||[]){
+        if(identity.node_id!=null)partnerIds.set(norm(identity.wallet_address),{nodeId:String(identity.node_id)});
+      }
+    }
     for(const row of (lifeRows||[])){
       if(!TEAM_LIFECYCLE_CACHE_COMPAT_VERSIONS.has(String(row?.scanner_version||''))||row?.payload?.verified!==true)continue;
       verified++;
       const lots=Array.isArray(row.payload.lots)?row.payload.lots:[];
       if(lots.some(l=>teamLifecycleStatusForLot(l?.lot||l)==='active'))active++;
-      activities.push(...dashboardPartnerStakingActivities(norm(row.scope_address),lots));
+      const wallet=norm(row.scope_address);
+      activities.push(...dashboardPartnerStakingActivities(wallet,lots,partnerIds.get(wallet)));
     }
   }
   const unknown=Math.max(0,partners.length-verified);

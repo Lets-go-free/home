@@ -1,5 +1,13 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.60 · Build 20261206-181118
+
+Delta ab 10.59. `index.html`, `projects/dao1/dao1.js` und `projects/tln-vow/tln-vow-discovery.js` veröffentlichen. Keine SQL-Migration und kein Edge-Deployment.
+
+Die historische Partner-DID-Zuordnung akzeptiert einen belegten Kauf in derselben Transaktion (`purchase_same_tx`). Nach dem Laden der Partnerdetails wird die Dashboard-Liste aus dem aktualisierten Erwerbscache nachgeladen. Für die Live-Abnahme die Details eines Downline-Partners mit einem bekannten Bot-Kauf laden und den Kauf in «Letzte Partneraktivitäten» prüfen.
+
+In «Letzte Partneraktivitäten» erscheinen beim Dashboard-Start die im Team-Baum gespeicherten Partnernamen. DAO1/APTMDAO verwendet die jeweilige DID, TLN/VOW die TLN-ID oder Wallet-Adresse. Live mit einem benannten Partner prüfen.
+
 ## Update 10.59 · Build 20261206-165748
 
 Delta ab 10.58. `index.html`, `js/app.js` und `projects/tln-vow/tln-vow-discovery.js` veröffentlichen. Keine SQL-Migration, kein Edge-Deployment.
