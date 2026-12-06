@@ -1,5 +1,13 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.55 · Build 20261206-142956
+
+Delta ab 10.54. Für die Edge Function `dao-reward-refresh` nur `supabase/functions/dao-reward-refresh/index.ts` ersetzen und die Funktion neu deployen. Die vorhandenen Begleitdateien im Funktionsordner werden für das Deployment benötigt. Danach `index.html` veröffentlichen. Keine neue SQL-Migration. Voraussetzung ist die installierte Migration `20261125123433_dao_automatic_exact_price_1003.sql`.
+
+Bei Request 20341 war die exakte Preisermittlung an das Überspringen des Imports gekoppelt. `cron-test-wallet-one` importiert zuerst und übersprang dadurch die Preisermittlung. Der Testmodus aktiviert jetzt die vorhandene Preisermittlung für den ausgewählten Claim. Import und Checkpoints laufen zuerst. Die Reservierung prüft Wallet, Hash, Auszahlung und Versuchssperre. Bei erfolgreicher Bewertung wird derselbe Finalizer einmal erneut aufgerufen.
+
+Live-Abnahme mit einem weiteren verifizierten Claim ohne Preisanker. Einzelwallet-Test einmal ausführen und `candidateTxHash`, `priceProof.pricedFlows`, `status`, `claimsCreated` und `queueTouched` prüfen. Der bereits abgeschlossene Claim aus Request 20341 eignet sich nicht für diesen Nachweis.
+
 ## Update 10.54 · Build 20261206-130704
 
 Delta ab 10.53. `index.html` und `projects/dao1/dao1.js` veröffentlichen, Seite neu laden und die betroffene Wallet aktualisieren. Voraussetzung ist die bereits installierte SQL-Migration aus 10.52. Kein Edge-Deployment.

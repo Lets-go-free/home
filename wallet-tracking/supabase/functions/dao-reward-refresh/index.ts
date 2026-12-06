@@ -1041,7 +1041,7 @@ async function fillFinalizedMinerTransactionPrice(job:any, tx:any){
  }
 }
 
-async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=false,skipImport=false){
+async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=false,{skipImport=false,resolveMissingPrice=false}={}){
  // Staged phase reuses the existing canonical single-claim implementation
  // without rescanning or moving any raw cursor a second time.
  const imported=skipImport?{mode:'already-staged',transactionScan:{complete:true},flowScan:{complete:true},referralScan:null}:await process(job,true);
@@ -1145,7 +1145,7 @@ async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=
  let {data:finalized,error:finalizeError}=await sb.rpc(rpcName,params);
  if(finalizeError)throw finalizeError;
  let priceProof:any=null;
- if(skipImport && finalized?.status==='blocked' && finalized?.reason==='canonical-price-missing'){
+ if(resolveMissingPrice && finalized?.status==='blocked' && finalized?.reason==='canonical-price-missing'){
   priceProof=await processClaimExactPrice1003(sb,job,candidate.tx_hash);
   if(priceProof.pricedFlows>0){
    const retry=await sb.rpc(rpcName,params);
@@ -1436,7 +1436,7 @@ async function runOneStagedReward(){
   job=claim.data?.[0];
   if(!job)return {statusCode:200,walletId:null,body:{ok:true,mode:'cron-staged-one',status:'no_staged_wallet',claimsCreated:0}};
   const address=await loadAddress(job);
-  const one=await processSingleNativeClaim({user_id:job.user_id,wallet_id:job.wallet_id},false,true,true);
+  const one=await processSingleNativeClaim({user_id:job.user_id,wallet_id:job.wallet_id},false,true,{skipImport:true,resolveMissingPrice:true});
   const created=Number(one.claimsCreated||0);
   if(!Number.isSafeInteger(created)||created<0||created>1)throw Error('Unexpected canonical claim count');
   const {data:readiness,error:readinessError}=await sb.rpc('wallettracking_dao_reward_readiness_v3',{
@@ -3083,12 +3083,12 @@ Deno.serve(async request=>{
    // Existing safe path: one import page per stream, at most one eligible
    // canonical claim; no daily queue/finish transition. Referral classification
    // is an independent, read-only audit and is not posted as a second reward.
-   const result=await processSingleNativeClaim({user_id:selected.user_id,wallet_id:selected.id},false,true);
+   const result=await processSingleNativeClaim({user_id:selected.user_id,wallet_id:selected.id},false,true,{resolveMissingPrice:true});
    return Response.json({ok:true,mode:'cron-test-wallet-one',project:PROJECT,chain:CHAIN,
     walletAddress:INSPECT_ADDRESS,...result,
     referralPosting:'disabled-existing-flow-classification-only',
     queueTouched:false,dailyCompletion:false,
-    notice:'Manual fixed-wallet integration rehearsal. Can import raw rows, advance isolated scan cursors and create at most one proven canonical claim. No automatic job, no referral reposting, no daily queue completion.'});
+    notice:'Manual fixed-wallet integration rehearsal. Can import raw rows, advance isolated scan cursors, resolve the selected claim’s exact price and create at most one proven canonical claim. No automatic job, no referral reposting, no daily queue completion.'});
   }catch(e){return Response.json({ok:false,mode:'cron-test-wallet-one',error:String(e instanceof Error?e.message:e)},{status:500})}
  }
  if(Deno.env.get('DAO_REWARD_ENABLE_LIVE_WORKER')!=='true')
