@@ -948,6 +948,7 @@ function wtRenderSessionExpiredState(reason="Sitzung abgelaufen"){
   wtAuthSessionLossReason=String(reason||"Sitzung abgelaufen");
   currentUser=null;
   isAdmin=false;
+  document.getElementById("adminOpsStatus")?.replaceChildren();
   adminDebugMode=false;
   try{sessionStorage.removeItem(ADMIN_DEBUG_SESSION_KEY);}catch(_){ }
   applyAdminDebugMode();
@@ -3304,7 +3305,7 @@ function showAdminTab(name) {
   if (name === "dex") loadAdminDexConfigs();
   if (name === "taxprices") loadAdminTaxPrices();
   if (name === "hardcoding") renderHardcodingAudit();
-  if (name === "system") renderAdminSystemOverview();
+  if (name === "system") { renderAdminSystemOverview(); refreshAdminOpsStatus(); }
   if (name === "alchemy") loadAdminAlchemyUsage();
   if (name === "ideas" && typeof window.renderAdminIdeas === "function") window.renderAdminIdeas();
   if (name === "documentation") renderAdminDocumentation();
@@ -3521,6 +3522,20 @@ function requestAuditPanelHtml(){
   const body=rows.slice(0,80).map(r=>`<tr><td>${escapeAttr(r.kind)}</td><td><strong>${escapeAttr(`${r.method} ${r.resource}`)}</strong></td><td class="meta">${escapeAttr(r.scope||"–")}</td><td class="num">${r.count}</td><td class="num">${(r.totalMs/r.count).toFixed(1)} ms</td><td class="num">${r.maxMs.toFixed(1)} ms</td><td class="meta">${escapeAttr(r.lastCaller||"–")}</td></tr>`).join("");
   return `<div class="custom-token-card" style="margin-top:14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">⚡ Laufender Request-Audit</h3><button type="button" class="secondary" onclick="renderAdminSystemOverview()">Neu anzeigen</button><button type="button" class="secondary" onclick="exportRequestAudit()">Audit exportieren</button><button type="button" class="secondary" onclick="resetRequestAudit()">Audit zurücksetzen</button></div><div class="meta" style="margin-top:7px">Seit ${escapeAttr(wtFormatDataStamp(WT_REQUEST_AUDIT.startedAt)||WT_REQUEST_AUDIT.startedAt)} · ${total} Requests · ${rows.length} eindeutige Signaturen · ${duplicates} mehrfach aufgerufene Signaturen · kumuliert ${Math.round(totalMs)} ms. Filterwerte werden gekürzt/anonymisiert; Auth-Header und Bodies werden nicht gespeichert.</div><div class="chain-table-wrap" style="margin-top:10px"><table class="chain-admin-table" style="min-width:1250px"><thead><tr><th>Typ</th><th>Request</th><th>Scope / Filter</th><th class="num">Anzahl</th><th class="num">Ø</th><th class="num">Max</th><th>letzter Aufrufer</th></tr></thead><tbody>${body||'<tr><td colspan="7">Noch keine Requests gemessen.</td></tr>'}</tbody></table></div></div>`;
 }
+// Read-only operational dashboard; separate from the legacy tree and request audit.
+function refreshAdminOpsStatus(){
+  const host=document.getElementById('adminOpsStatus'), select=document.getElementById('adminOpsDay');
+  if(!host||!select||!isAdmin||!currentUser||!sb||!window.WTSystemOverview)return;
+  const uid=currentUser.id;
+  const chosen=select.value;
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Zurich',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+  const today=`${parts.year}-${parts.month}-${parts.day}`;
+  const days=Array.from({length:7},(_,i)=>{const date=new Date(today+'T12:00:00Z');date.setUTCDate(date.getUTCDate()-i-1);return date.toISOString().slice(0,10)});
+  select.replaceChildren(new Option('Heute',''),...days.map(d=>new Option(d.split('-').reverse().join('.'),d)));
+  select.value=days.includes(chosen)?chosen:'';
+  return window.WTSystemOverview.load({host,rpc:(name,args)=>sb.rpc(name,args),allowed:()=>!!isAdmin&&currentUser?.id===uid,day:select.value});
+}
+window.refreshAdminOpsStatus=refreshAdminOpsStatus;
 function renderAdminSystemOverview(){
   const host=document.getElementById("adminSystemOverview");if(!host||!isAdmin)return;const cm=wtSystemChildrenMap(),pm=wtSystemParentMap();try{if(localStorage.getItem(WT_SYSTEM_TREE_STATE_KEY)===null)wtSystemExpanded=new Set(cm.keys())}catch{};
   const rows=ADMIN_SYSTEM_TREE.filter(r=>wtSystemVisible(r,pm)).map(r=>{const st=adminSystemIdeaStatus(r),m=adminSystemStatusMeta(st),hasKids=cm.has(r.id),toggle=hasKids?`<button class="wt-system-tree-toggle" onclick="toggleAdminSystemNode('${escapeAttr(r.id)}',event)" title="${wtSystemExpanded.has(r.id)?'Zuklappen':'Aufklappen'}">${wtSystemExpanded.has(r.id)?'▼':'▶'}</button>`:'<span style="display:inline-block;width:30px"></span>';const leaf=!hasKids;return `<tr class="wt-system-row" onclick="selectAdminSystemRow('${escapeAttr(r.id)}')"><td style="padding-left:${8+r.level*20}px;white-space:nowrap">${toggle}<strong>${escapeAttr(r.label)}</strong></td><td style="white-space:nowrap" title="${m[1]}">${m[0]} ${m[1]}</td><td>${escapeAttr(leaf?wtSystemCurrentText(r,cm):'–')}</td><td>${escapeAttr(leaf?(r.start||'–'):'–')}</td><td>${escapeAttr(leaf?(r.daily||'–'):'–')}</td><td>${escapeAttr(leaf?(r.open||'–'):'–')}</td><td>${escapeAttr(leaf?(r.manual||'–'):'–')}</td></tr>`}).join("");

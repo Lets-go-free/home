@@ -1,3 +1,9 @@
+# 10.70 – Systemübersicht · 20261206-221126
+
+Admin-only read-only RPC, Betriebsübersicht mit Queue, Bestandslauf, Cronjobs, Alchemy-Snapshot und Team-Caches; historischer Baum und Audit erhalten. Keine Änderungen an Jobs, Edge Functions oder Providerzugriff. Live-Abnahme offen.
+
+---
+
 # 10.69 – DAO-Reward-Kapazität · 20261206-215058
 
 Bis zu zehn sequenzielle abgesicherte Reward-Schritte pro Aufruf, 40 s Startbudget, 256 Schritte je Wallet/Tag; unveränderte Nachweislogik. SQL-Migration, Edge-Deployment, Live-Abnahme erforderlich. Job 17 nicht aktivieren.

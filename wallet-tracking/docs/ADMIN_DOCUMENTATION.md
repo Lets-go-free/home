@@ -110,9 +110,9 @@ Der allgemeine Wallet-Tageslauf ist auf 01:00–04:00 Europe/Zurich und fünfmin
 
 Der DAO-Worker cron-daily-step-1063 verwendet eine Tagesqueue für geeignete verschlüsselte EVM-Wallets, getrennte Staging-/Reward-Phasen, ein projektweites Lease-Gate und zehnminütige Leases. Ab 10.69 maximal 256 Schritte und 3 registrierte Fehler pro Wallet/Tag. Pro Aufruf maximal zehn sequenzielle Reward-Schritte mit jeweils eigener Lease; 40 Sekunden Startbudget (keine harte Abbruchfrist). Staging bleibt ein Schritt pro Aufruf. Eine neue Tagesqueue kann blockierte Wallets erneut berücksichtigen; historische Einträge bleiben erhalten.
 
-Die Migration installiert den produktiven Job deaktiviert. Freigabe erst nach Live-Abnahme. Der Abnahmestand gehört in Offene Punkte und die aktuelle Betriebsanzeige in die Systemübersicht. Keine unabhängige Referral-Buchung.
+Die Migration 10.63 installierte den produktiven Job deaktiviert. Freigabe erst nach Live-Abnahme. Der Abnahmestand gehört in Offene Punkte und die aktuelle Betriebsanzeige in die Systemübersicht. Keine unabhängige Referral-Buchung. Ab 10.70 liest die Systemübersicht Tagesqueue, offene Kandidaten, Bestandslauf, Cron-SQL-Status, Alchemy-Snapshot und ausgewählte Team-Caches über eine Admin-geprüfte SECURITY-DEFINER-Funktion. Keine Secrets, Cron-Befehle, Adressen oder Rohfehler; keine Provider-Abfragen. Bei historischen Queue-Tagen zeigen offene Claims und übrige Betriebsdaten den aktuellen Stand. Manuell aktualisieren; keine automatische Polling-Schleife.
 
-Quellreferenzen: `supabase/functions/wallet-daily-refresh/index.ts` · `supabase/functions/dao-reward-refresh/index.ts` · `supabase/migrations/20261206203526_dao_daily_worker_1063.sql` · `supabase/migrations/20261206215058_dao_daily_capacity_1069.sql` · `INSTALL.md`
+Quellreferenzen: `supabase/functions/wallet-daily-refresh/index.ts` · `supabase/functions/dao-reward-refresh/index.ts` · `supabase/migrations/20261206203526_dao_daily_worker_1063.sql` · `supabase/migrations/20261206215058_dao_daily_capacity_1069.sql` · `supabase/migrations/20261206221126_admin_system_overview_1070.sql` · `admin/system-overview.js` · `INSTALL.md`
 
 ### Provider, Alchemy und Fehlerbehandlung
 

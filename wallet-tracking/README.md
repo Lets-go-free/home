@@ -1,3 +1,11 @@
+# WalletTracking – 10.70
+
+**Build 20261206-221126 · 06.12.2026 22:11:26 CET**
+
+Admin-Systemübersicht: lesender Betriebsstatus, Queue-Fortschritt, Cronjobs und gespeicherte Datenstände. SQL-Migration und Browser-Abnahme erforderlich; keine Worker-Änderung.
+
+---
+
 # WalletTracking – 10.69
 
 **Build 20261206-215058 · 06.12.2026 21:50:58 CET**

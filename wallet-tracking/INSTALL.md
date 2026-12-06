@@ -1,3 +1,9 @@
+# Update 10.70 · 20261206-221126
+
+Delta auf 10.69. Zuerst nur `supabase/migrations/20261206221126_admin_system_overview_1070.sql` ausführen, danach Admin-/Nicht-Admin-Berechtigungen prüfen und GitHub-Dateien veröffentlichen. Admin → Systemübersicht: heutigen/historischen Tag, Status aktualisieren, DAO-Queue gegen SQL vergleichen, Cron-/Alchemy-/Cache-Status und technischen Funktionsbaum/Request-Audit prüfen. Keine Edge-, Secret- oder Cronänderung. Job 18 läuft unverändert; Job 17 aus. Keine Provider-Abfrage.
+
+---
+
 # Update 10.69 · 20261206-215058
 
 Delta auf 10.68. Zuerst Job 18 deaktivieren und keine aktiven DAO-Leases oder laufenden HTTP-Aufrufe bestätigen; Job 17 bleibt aus. Dann `supabase/migrations/20261206215058_dao_daily_capacity_1069.sql` ausführen, Edge `supabase/functions/dao-reward-refresh/index.ts` ersetzen/deployen, ZIP-Dateien veröffentlichen. Secrets unverändert. Kontrollierter manueller Aufruf des bestehenden Modus `cron-daily-step-1063`, Batch-Telemetrie und Queue prüfen, danach separater befristeter Abnahmetest mit neuer Schrittgrenze 256. Kein alter Testjob mit 32er Filter reaktivieren. Job 17 erst nach Abschlussaudit freigeben.

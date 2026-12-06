@@ -1,3 +1,9 @@
+# Kurzübergabe 10.70 · 20261206-221126
+
+Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. 10.69 installiert, Batch 20443 neun Claims in 40,94 s; Job 18 aktiv, Job 17 aus. Stand 22:08 CH: 14/16 completed, Reto 77 und ecbc2543… 149 offene Kandidaten, 0 Fehler, 1 Lease. Abschlussaudit, Tageswechsel und Referral/WUSDT offen. 10.70 Systemübersicht lesend; Migration/Browser/Admin-Negativtest offen. Ein SQL-Skript pro Schritt. Alchemy separat.
+
+---
+
 # Kurzübergabe 10.69 · 20261206-215058
 
 Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. 10.63 live: 14/16 completed, Reto 89 und ecbc2543… 161 offene Kandidaten um 21:48 CH. Job 18 vor Migration deaktivieren und Leases/HTTP prüfen; Job 17 bleibt aus. 10.69 bündelt Reward-Schritte und erhöht Tageslimit. Installation, kontrollierter Wiederanlauf, Abschlussaudit, Tageswechsel, Referral/WUSDT offen; Alchemy separat. Systemübersicht offen. Ein SQL-Skript pro Schritt.
