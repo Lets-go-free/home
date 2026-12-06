@@ -1,5 +1,11 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.58 · Build 20261206-163537
+
+Delta ab 10.57. `index.html` und `projects/tln-vow/tln-vow-discovery.js` veröffentlichen. Dashboard neu laden. Keine SQL-Migration, kein Edge-Deployment.
+
+«Letzte Partneraktivitäten» lädt bestätigte TLN/VOW-Stakings aus dem gespeicherten Team-Lifecycle bereits beim Dashboard-Start. Live prüfen, ob ein bekannter Partner-Stake direkt nach dem Laden auf der Startseite erscheint. DAO-Bot-Erwerbe werden separat geprüft.
+
 ## Update 10.57 · Build 20261206-161721
 
 Delta ab 10.56. `index.html` und `projects/dao1/dao1.js` veröffentlichen. Die SQL-Migration aus 10.56 muss installiert sein. Keine neue SQL-Migration und kein Edge-Deployment.

@@ -17937,17 +17937,8 @@ function renderTeamTree(){
         expiredPartnerStakings.push({wallet:w,tlnId:String(ident.nodeId||''),name:teamAliasFor(w,ident)||projectOwnWalletLabel(w)||`TLN-ID ${ident.nodeId||'?'}`,asset:safePairLabel(lot)||lot.pairLabel||lot.symbol||'Staking',expiry:expiry?teamFormatStakeDate(expiry,true):''});
       }
     }
-    const recentPartnerActivities=[];
-    for(const w of partnerRows){
-      const life=TEAM_STAKING_LIFECYCLE.get(norm(w));if(!life?.verified)continue;
-      const ident=TEAM_IDENTITY_CACHE.get(norm(w))||{};
-      for(const x of (life.lots||[])){
-        const lot=x?.lot||x||{},rawDate=lot.stakeTime||lot.startTime||lot.createdAt||lot.timestamp||null;
-        const dt=rawDate?(typeof rawDate==='number'&&rawDate<1e12?new Date(rawDate*1000):new Date(rawDate)):null;
-        if(!dt||Number.isNaN(dt.getTime()))continue;
-        recentPartnerActivities.push({date:dt.toISOString(),project:'TLN / VOW',partner:teamAliasFor(w,ident)||`TLN-ID ${ident.nodeId||'?'}`,what:`Staking · ${safePairLabel(lot)||lot.pairLabel||lot.symbol||'Position'}`});
-      }
-    }
+    const recentPartnerActivities=verifiedPartners.flatMap(w=>
+      dashboardPartnerStakingActivities(w,TEAM_STAKING_LIFECYCLE.get(norm(w)).lots));
     recentPartnerActivities.sort((a,b)=>new Date(b.date)-new Date(a.date));
     window.setDashboardProjectCacheStats?.('tln_vow',{
       teamPartners:partnerRows.length,
@@ -19315,6 +19306,21 @@ function dashboardDescendantsFromEdges(roots,rows,maxDepth=TLN_TEAM_MAX_LEVELS){
   while(queue.length){const {w,depth}=queue.shift();if(depth>=maxDepth)continue;for(const child of (byParent.get(w)||[])){if(seen.has(child))continue;seen.add(child);queue.push({w:child,depth:depth+1});}}
   return seen;
 }
+function dashboardPartnerStakingActivities(wallet,lots){
+  const ident=TEAM_IDENTITY_CACHE.get(norm(wallet))||{};
+  const partner=teamAliasFor(wallet,ident)||(ident.nodeId?`TLN-ID ${ident.nodeId}`:`${wallet.slice(0,8)}…${wallet.slice(-4)}`);
+  const activities=[];
+  for(const entry of lots||[]){
+    const lot=entry?.lot||entry||{};
+    const rawDate=lot.stakeTime||lot.startTime||lot.createdAt||lot.timestamp;
+    if(!rawDate)continue;
+    const date=new Date(typeof rawDate==='number'&&rawDate<1e12?rawDate*1000:rawDate);
+    if(Number.isNaN(date.getTime()))continue;
+    activities.push({date:date.toISOString(),project:'TLN / VOW',partner,
+      what:`Staking · ${safePairLabel(lot)||lot.pairLabel||lot.symbol||'Position'}`});
+  }
+  return activities;
+}
 async function loadDashboardTeamSummaryCacheOnly(){
   const ownWallets=dashboardOwnEvmWallets();if(!ownWallets.length)return null;
   const {data:ids,error:idError}=await sb.from(TLN_GLOBAL_IDENTITY_TABLE)
@@ -19327,6 +19333,7 @@ async function loadDashboardTeamSummaryCacheOnly(){
   const included=dashboardDescendantsFromEdges(roots,rows||[],TLN_TEAM_MAX_LEVELS),ownSet=new Set(ownWallets);
   const partners=[...included].filter(w=>!ownSet.has(w));
   let verified=0,active=0;
+  const activities=[];
   for(let i=0;i<partners.length;i+=50){
     const chunk=partners.slice(i,i+50);
     const {data:lifeRows,error:lifeError}=await sb.from(TLN_GLOBAL_TECH_CACHE_TABLE)
@@ -19338,10 +19345,12 @@ async function loadDashboardTeamSummaryCacheOnly(){
       verified++;
       const lots=Array.isArray(row.payload.lots)?row.payload.lots:[];
       if(lots.some(l=>teamLifecycleStatusForLot(l?.lot||l)==='active'))active++;
+      activities.push(...dashboardPartnerStakingActivities(norm(row.scope_address),lots));
     }
   }
   const unknown=Math.max(0,partners.length-verified);
-  return {teamPartners:partners.length,activePartners:unknown?null:active,activePartnersVerified:active,activePartnersUnknown:unknown,roots:roots.length,rootWallets:roots,cacheOnly:true};
+  activities.sort((a,b)=>new Date(b.date)-new Date(a.date));
+  return {recentPartnerActivities:activities.slice(0,20),teamPartners:partners.length,activePartners:unknown?null:active,activePartnersVerified:active,activePartnersUnknown:unknown,roots:roots.length,rootWallets:roots,cacheOnly:true};
 }
 
 window.TLNVOWDiscovery={
@@ -19369,7 +19378,7 @@ window.TLNVOWDiscovery={
         patch.rewardDataWallets=walletCount;patch.rewardDataCovered=covered;patch.rewardDataMissing=missing;patch.rewardDataError=null;
         patch.rewardDataState=FIRST_DISCOVERY_INFLIGHT?'loading':missing<=0?'complete':covered>0?'partial':'unknown';
       }
-      if(team){patch.teamPartners=team.teamPartners;patch.activePartners=team.activePartners;patch.activePartnersVerified=team.activePartnersVerified;patch.activePartnersUnknown=team.activePartnersUnknown;}
+      if(team){patch.recentPartnerActivities=team.recentPartnerActivities||[];patch.teamPartners=team.teamPartners;patch.activePartners=team.activePartners;patch.activePartnersVerified=team.activePartnersVerified;patch.activePartnersUnknown=team.activePartnersUnknown;}
       window.setDashboardProjectCacheStats?.('tln_vow',patch);
       if(initialized&&CURRENT_TEAM_PROJECT_FOREST)renderTeamTree();
       console.info('TLN Dashboard cache-only Summary',{rewards:r?.diagnostic||null,team:team?{roots:team.roots,teamPartners:team.teamPartners,activePartnersVerified:team.activePartnersVerified,activePartnersUnknown:team.activePartnersUnknown}:null});
