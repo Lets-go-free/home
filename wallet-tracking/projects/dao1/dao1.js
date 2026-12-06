@@ -5614,9 +5614,9 @@ window.DAO1Project = (() => {
     const edge=(dao1TeamDiscovery[system]?.edges||[]).find(e=>Number(e.child_id)===Number(did));
     return edge?Number(edge.parent_id):null;
   }
-  function dao1ReachableRelations(system){
-    const st=dao1TeamDiscovery[system]||{edges:[]},roots=system==="aptmdao"?aptmdaoOwnedDidRoots:dao1OwnedDidRoots;
-    const children=new Map();for(const e of st.edges||[]){const p=Number(e.parent_id);if(!children.has(p))children.set(p,[]);children.get(p).push(e);}
+  function dao1ReachableRelations(system,edges=dao1TeamDiscovery[system]?.edges||[]){
+    const roots=system==="aptmdao"?aptmdaoOwnedDidRoots:dao1OwnedDidRoots;
+    const children=new Map();for(const e of edges){const p=Number(e.parent_id);if(!children.has(p))children.set(p,[]);children.get(p).push(e);}
     const didWallet=dao1DidWalletMap(system),out=[],seen=new Set();
     const q=roots.map(r=>({did:Number(r.did),level:0,rootDid:Number(r.did)}));
     while(q.length){const cur=q.shift();if(cur.level>=DAO1_TEAM_MAX_LEVELS)continue;for(const e of children.get(cur.did)||[]){const key=`${cur.rootDid}|${Number(e.child_id)}`;if(seen.has(key))continue;seen.add(key);const childDid=Number(e.child_id),parentDid=Number(e.parent_id),childWallet=lower(didWallet.get(childDid)||""),parentWallet=lower(didWallet.get(parentDid)||"");out.push({system,childDid,parentDid,childWallet,parentWallet,level:cur.level+1,rootDid:cur.rootDid,edge:e});q.push({did:childDid,level:cur.level+1,rootDid:cur.rootDid});}}
@@ -9001,8 +9001,8 @@ window.DAO1Project = (() => {
       teamOk=!dao1TeamDiscovery.legacy.error&&!dao1TeamDiscovery.aptmdao.error;
       if(teamOk) await ctx.saveWalletRefreshState(anchor,CHAIN_KEY,teamType,{last_checked_at:now(),last_refreshed_at:now(),last_result:"refreshed"});
     }
-    await loadDashboardSummary().catch(e=>console.warn("DAO Daily Dashboard-Summary",e));
-    return {transactions:txResult,team:{due:teamDue,ok:teamOk}};
+    const partnerPurchases=await loadDashboardSummary({waitForPartnerPurchases:true});
+    return {transactions:txResult,team:{due:teamDue,ok:teamOk},partnerPurchases};
   }
 
   async function refreshCachedViews(){
@@ -9081,7 +9081,59 @@ window.DAO1Project = (() => {
     }
   }
 
-  async function loadDashboardSummary(){
+  let dao1DailyPartnerPurchasesInFlight=null;
+  let dao1DailyPartnerPurchasesCompletedKey=null;
+
+  function runDailyPartnerPurchases(ctx,legacy,aptmdao){
+    const userId=ctx?.currentUser?.id;
+    const trees=[["legacy",legacy,dao1OwnedDidRoots],["aptmdao",aptmdao,aptmdaoOwnedDidRoots]]
+      .filter(([,cache,roots])=>cache?.edges?.length && roots.length);
+    if(!userId || !trees.length)return Promise.resolve({skipped:true});
+    const day=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Zurich"}).format(new Date());
+    const scope=trees.map(([mode,cache,roots])=>[mode,cache.lastBlock,roots.map(root=>String(root.did)).sort()]);
+    const key=JSON.stringify([userId,day,scope]);
+    if(dao1DailyPartnerPurchasesCompletedKey===key)return Promise.resolve({skipped:true});
+    if(dao1DailyPartnerPurchasesInFlight)return dao1DailyPartnerPurchasesInFlight;
+    if(dao1PartnerPurchaseScanRunning)return Promise.resolve({skipped:true});
+    dao1PartnerPurchaseScanRunning=true;
+    renderDao1PartnerPurchaseStatus();
+    const currentUserMatches=()=>getContext?.()?.currentUser?.id===userId;
+    const own=new Set((ctx.wallets||[]).filter(w=>w.isOwnWallet!==false).map(w=>lower(walletAddress(w))));
+    const job=(async()=>{
+      await Promise.all(trees.map(([mode,cache])=>dao1HydrateVisibleDidOwners(mode,cache.edges)));
+      if(!currentUserMatches())return {skipped:true};
+      const relations=trees.flatMap(([mode,cache])=>dao1ReachableRelations(mode,cache.edges));
+      const wallets=[...new Set(relations.map(row=>row.childWallet)
+        .filter(wallet=>/^0x[0-9a-f]{40}$/.test(wallet)&&!own.has(wallet)))];
+      const dueWallets=[];
+      for(let offset=0;offset<wallets.length;offset+=50){
+        if(!currentUserMatches())return {skipped:true};
+        const batch=wallets.slice(offset,offset+50);
+        await dao1PrefetchPartnerBotScanStates(batch);
+        const due=await Promise.all(batch.map(wallet=>dao1PartnerBotScanDue(wallet)));
+        dueWallets.push(...batch.filter((_,index)=>due[index].due));
+      }
+      let failed=0;
+      for(let offset=0;offset<dueWallets.length;offset+=3){
+        if(!currentUserMatches())return {skipped:true};
+        const batch=dueWallets.slice(offset,offset+3);
+        const results=await Promise.all(batch.map(wallet=>dao1RefreshOnePartnerBots({wallet})));
+        failed+=results.filter(ok=>!ok).length;
+      }
+      if(!currentUserMatches())return {skipped:true};
+      if(dueWallets.length)await publishDashboardPartnerBotActivities();
+      if(!failed && relations.every(row=>row.childWallet))dao1DailyPartnerPurchasesCompletedKey=key;
+      return {checked:dueWallets.length,failed};
+    })().finally(()=>{
+      dao1DailyPartnerPurchasesInFlight=null;
+      dao1PartnerPurchaseScanRunning=false;
+      renderDao1PartnerPurchaseStatus();
+    });
+    dao1DailyPartnerPurchasesInFlight=job;
+    return job;
+  }
+
+  async function loadDashboardSummary({waitForPartnerPurchases=false}={}){
     // Absichtlich KEIN ensureLoaded(): Das Dashboard darf den vollständigen DAO1-Tab
     // (NFTs, Konfiguration, Transaktions-UI usw.) nicht als Nebeneffekt initialisieren.
     try{
@@ -9108,6 +9160,9 @@ window.DAO1Project = (() => {
       // "davon aktiv" bleibt bewusst offen: Im aktuellen DAO1-Code existiert noch kein
       // belastbarer Contract-/Target-Proof, der "Bot läuft" vs. "Target erreicht" trennt.
       window.setDashboardProjectCacheStats?.("dao1",patch);
+      const purchases=runDailyPartnerPurchases(getContext?.(),cached,aptmCached)
+        .catch(error=>{console.warn("DAO Daily Partnerkäufe",error);return {failed:1};});
+      if(waitForPartnerPurchases)return await purchases;
     }catch(e){console.warn("DAO1 Dashboard-Summary Cache",e);}
   }
 

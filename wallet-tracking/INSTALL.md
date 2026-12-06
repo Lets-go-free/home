@@ -1,5 +1,13 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.61 · Build 20261206-185447
+
+Delta ab 10.60 Build 20261206-184239. `index.html` und `projects/dao1/dao1.js` veröffentlichen. Keine SQL-Migration und kein Edge-Deployment.
+
+Der DAO-Tageslauf und das Laden der Dashboard-Projektübersicht prüfen fällige Partnerkäufe für beide DAO-Systeme. Basis sind die gespeicherten Team-Bäume der verbleibenden Root-DIDs. Fehlende oder fehlgeschlagene Prüfstände werden erneut bearbeitet. Erfolgreich geprüfte Wallets werden frühestens nach 24 Stunden erneut geprüft. Nach Wallet-Löschung baut die Übersicht den betroffenen Kaufcache beim nächsten Laden im Hintergrund neu auf. Der Browser muss dafür geöffnet sein.
+
+Live-Abnahme mit einem vorhandenen Partnerkauf und einem Reload nach geleertem Cache. Der serverseitige Supabase-Cron enthält diesen Browser-Lauf nicht.
+
 ## Update 10.60 · Build 20261206-184239
 
 Delta ab 10.59. `index.html`, `projects/dao1/dao1.js` und `projects/tln-vow/tln-vow-discovery.js` veröffentlichen. Keine SQL-Migration und kein Edge-Deployment.
