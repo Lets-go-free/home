@@ -1,3 +1,11 @@
+# WalletTracking – aktueller Stand 10.63
+
+**10.63 · Build 20261206-203526 (06.12.2026 20:35:26 CET)** — Delta auf dem laut Benutzer installierten 10.62. Installation/Live-Abnahme 10.63 offen.
+
+Produktiver DAO-Tagesworker vorbereitet; neuer Cronjob wird inaktiv installiert. [Installation](INSTALL.md) · [Pendenzen](docs/PROJECT_STATUS_OPEN_ITEMS.md) · [Kurzübergabe](docs/NEW_CHAT_HANDOVER.md).
+
+---
+
 # WalletTracking – aktueller Stand 10.62
 
 Vorbereiteter Build `20261206-195917` (06.12.2026 19:59:17 CET), Installation und Live-Abnahme offen. Kandidatenabgleich für bereits gespeicherte native DAO1/APTMDAO-Claims in gemeinsamer SQL-Prüf-/Markierungslogik und regulärem Edge-/Browser-Refresh. Nur die Kandidatenmarkierung wird synchronisiert; keine neuen Claim-Buchungen, keine Preisänderungen, kein Cron/Alchemy-Eingriff.

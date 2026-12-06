@@ -1,3 +1,14 @@
+# 10.63 · 06.12.2026 20:35:26 CET · Build 20261206-203526
+
+**10.63 · Build 20261206-203526 (06.12.2026 20:35:26 CET)** — Delta auf dem laut Benutzer installierten 10.62. Installation/Live-Abnahme 10.63 offen.
+
+- Produktiver DAO-Worker `cron-daily-step-1063` mit eigener Freigabe und Ausschluss alter Cron-Schreibmodi; bestehende strenge Staging-/Claim-Logik wiederverwendet.
+- Gemeinsame Reservierungssperre, 10-Minuten-Lease, abgelaufene heutige Leases zählen als Fehler, ausgeschöpftes Schrittbudget sichtbar. Neuer Cronjob inaktiv installiert, bestehende Jobs unverändert. Keine unabhängige Referral-Verbuchung/Partnerkäufe. Live-Abnahme offen.
+
+**Lokale Abnahme:** 28 gezielte Node-Tests (8 neue, 20 bestehende), TypeScript-Strip-/Syntaxprüfung bestanden. SQL-Checks statisch, keine PostgreSQL-Live-Ausführung, keine vollständige Deno-Typprüfung.
+
+---
+
 # 10.62 · 06.12.2026 19:59:17 CET · Build 20261206-195917
 
 - DAO1/APTMDAO: native vorhandene kanonische Claims über eine gemeinsame SQL-Prüfbedingung abgleichen; exakter Wei-Vergleich per Multiplikation, begrenzte Dezimaltoleranz, Bot-/Block-/Flow-/Bewertungsprüfung; nur kanonische Kandidatenmarkierung. Browser-RPC auf eigene Wallet begrenzt, bestehende Service-RPCs bleiben service-only; Edge-Abgleich vor Auswahl und im regulären Importpfad, Raw-Staging unverändert.

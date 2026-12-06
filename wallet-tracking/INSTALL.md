@@ -1,5 +1,24 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.63 · Build 20261206-203526
+
+Delta ab 10.62 Build 20261206-195917. Neuer produktiver DAO-Tagesworker, vorerst deaktiviert.
+
+1. Ausschliesslich `supabase/migrations/20261206203526_dao_daily_worker_1063.sql` in Supabase SQL Editor ausführen. Die Migration ersetzt zwei DAO-Reservierungs-RPCs und installiert `dao-reward-daily-1m` **inaktiv** in einer Transaktion. Kein Netzwerkaufruf bei Installation. Job 6/13, Alchemy und historische Queue-Zeilen bleiben unverändert.
+2. Separat `sql/maintenance/dao-daily-worker-preview-1063.sql` ausführen; neuer Job muss inaktiv sein, Job 6 aktiv, Job 13 inaktiv. Vault-Namen und Wallet-Anzahl prüfen; keine Secrets ausgeben.
+3. Edge Function `dao-reward-refresh` deployen: nur `supabase/functions/dao-reward-refresh/index.ts` ersetzen, alle Begleitdateien beibehalten. `verify_jwt=false` unverändert; eigener DAO-Cron-Secret-Check bleibt zwingend. GitHub: `index.html`, SQL, Tests und Dokumentation veröffentlichen.
+4. Edge-Secret-Schalter `DAO_REWARD_ENABLE_DAILY_WORKER_1063` zunächst nicht setzen (oder `false`). Bestehende `DAO_REWARD_ENABLE_LIVE_WORKER=false` und `DAO_REWARD_ENABLE_MULTI_WALLET_TEST=false` für Produktion sicherstellen. Auth-Check über vorhandenen Vault-Secret, ohne Queue-Writes. Danach neuen Schalter explizit auf `true` setzen und einzeln einen authentifizierten `cron-daily-step-1063`-Aufruf via pg_net absetzen; HTTP-Antwort separat auslesen. Ein manueller Aufruf ausserhalb 01–04 Uhr ist für kontrollierte Abnahme zulässig; die geplanten Aufrufe bleiben auf dieses Fenster begrenzt. Keine alten Rehearsals parallel.
+5. Erst nach kontrollierter Einzelstep-/Mehrwallet-Abnahme den neuen Job separat aktivieren (über ermittelte Job-ID, nicht fest kodiert). 01:00–04:00 Europe/Zurich, minütliche Prüfung, maximal ein gültiger DAO-Lease. Keine HTTP-Aufrufe bei kompletter Queue oder aktivem Lease. Bei Störung neuen Cronjob deaktivieren und Produktionsschalter `false`; keine anderen Jobs ändern.
+6. Queue je Wallet, Reto (581 Kandidaten; Readiness 0/0 am 06.12.), aktuelle Referral-Abdeckung, neue Claims, Wallet-Erstimport und Finanz-/Duplikataudit abnehmen. Historisches `blocked` vom 25.11. bleibt erhalten.
+
+**Betriebsdetails:** Wiederverwendung von zwei Phasen und Readiness aus 10.62. Service-role und Swiss-day-Prüfungen bleiben bestehen. Gemeinsamer transaktionaler Advisory-Lock plus projektweite Prüfung aktiver Leases in beiden Reservierungs-RPCs. Lease jetzt 10 statt 4 Minuten, damit langsame Aufrufe weniger leicht überlappen; nur gültige Queue-Leases sind damit exklusiv, keine allgemeine Sperre gegen Browser-Refresh oder einen nach Lease-Ablauf noch laufenden externen Prozess. Abgelaufener heutiger Lease wird einmal als technischer Fehler gezählt, danach gegebenenfalls erneutes Staging; höchstens 3 Fehler und 32 Schritte pro Tag. Nicht abgeschlossene Fälle mit ausgeschöpftem Schrittbudget werden als `blocked` sichtbar. Nächster Tag erstellt eigene Zeilen; dauerhafte Raw-Checkpoints bleiben erhalten. Keine automatische Rücksetzung eines blockierten Tages; gezielter Wiederanlauf am selben Tag bleibt offen. Maximal ein neuer nativer Claim pro Reward-Aufruf. Keine eigenständige Referral-Buchung oder Partnerkaufprüfung. Preis-/Bot-/Evidence-Gates unverändert. Lokale Tests, keine produktive SQL-/Edge-Ausführung, keine Deno-Volltypprüfung.
+
+
+**Lokale Abnahme:** 28 gezielte Node-Tests (8 neue, 20 bestehende), TypeScript-Strip-/Syntaxprüfung bestanden. SQL-Checks statisch, keine PostgreSQL-Live-Ausführung, keine vollständige Deno-Typprüfung.
+
+---
+
+
 ## Update 10.62 · Build 20261206-195917
 
 Delta ab 10.61 Build 20261206-185948. Funktionskorrektur für dauerhaft auf `pending` verbleibende Kandidaten trotz vorhandener kanonischer nativer Miner-Claims. Installation und Live-Abnahme noch offen.

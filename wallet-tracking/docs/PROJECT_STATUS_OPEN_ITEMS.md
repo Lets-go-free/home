@@ -1,3 +1,19 @@
+# Aktueller Betriebsstand und offene Punkte – 06.12.2026 · 10.63
+
+**10.63 · Build 20261206-203526 (06.12.2026 20:35:26 CET)** — Delta auf dem laut Benutzer installierten 10.62. Installation/Live-Abnahme 10.63 offen.
+
+- [x] 10.62 laut Benutzer installiert; 37 Kandidaten automatisch synchronisiert, 0 offene, Wiederholung ohne Duplikate/Finanzänderung; systemweites Kandidatenaudit 0 tatsächlich offen.
+- [x] Reto: Blockierung vom 25.11. durch 5 ungeklärte Fälle; am 06.12. 581 Kandidaten, 0 ungeklärt, 0 unbekannte Ausnahmen. Aktuelle Referral-Abdeckung separat offen.
+- [x] Job 6 heute 36 Cron-Aufrufe, 16/16 Wallets abgeschlossen; historische Solana-Guard-/BTC-Fehler separat, fehlende Queue-Tage 02./03.12. nicht abschliessend erklärt.
+- [x] 10.63 lokal: produktiver Modus, gemeinsame Lease-Reservierung, Timeout-Fehlerzählung, Budgetdiagnose, inaktiver neuer Cronjob.
+- [ ] SQL/Edge/GitHub installieren, Auth-Check, kontrollierte Live-Mehrwallet-/Reto-Abnahme, danach Cron separat aktivieren und Tagesabschluss prüfen.
+- [ ] Gezielter Wiederanlauf eines blockierten Tages, neue Claims und Erstimport; aktuelle Referral-Abdeckung und unabhängige Referral-Verbuchung getrennt prüfen.
+- [ ] Partnerkauf-Cache Reload, serverseitige DAO1/APTMDAO-Partnerkäufe, Alchemy separat. Ältere offene Punkte bleiben bestehen, ausser oben ausdrücklich abgeschlossen.
+
+**Lokale Abnahme:** 28 gezielte Node-Tests (8 neue, 20 bestehende), TypeScript-Strip-/Syntaxprüfung bestanden. SQL-Checks statisch, keine PostgreSQL-Live-Ausführung, keine vollständige Deno-Typprüfung.
+
+---
+
 # Aktueller Betriebsstand und offene Punkte – 06.12.2026 · 10.62
 
 **Vorbereiteter Release:** 10.62, Build 20261206-195917 (06.12.2026 19:59:17 CET). Basis-ZIP 10.61 Build 20261206-185948; dessen Live-Installation nicht unabhängig bestätigt. 10.62 noch nicht installiert. Dieser Abschnitt ersetzt alle widersprüchlichen historischen Statusangaben weiter unten. Schrittfolge: [INSTALL.md](../INSTALL.md).

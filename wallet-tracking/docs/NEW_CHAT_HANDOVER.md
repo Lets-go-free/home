@@ -1,3 +1,13 @@
+# WalletTracking – Kurzübergabe 06.12.2026 · 10.63
+
+**10.63 · Build 20261206-203526 (06.12.2026 20:35:26 CET)** — Delta auf dem laut Benutzer installierten 10.62. Installation/Live-Abnahme 10.63 offen.
+
+Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. Nächster Schritt: nur `supabase/migrations/20261206203526_dao_daily_worker_1063.sql`, dann separater Preview. Neuer Job bleibt aus bis Live-Abnahme. 10.62: 37 Kandidaten automatisch synchronisiert; Zielwallet 425 markiert, 0 offen, 446 eindeutige Claims stabil; systemweit 0 tatsächlich offene Kandidaten. Reto: 581 Kandidaten, Readiness 0/0, historische Blockierung bleibt. Job 6: heute 16/16 abgeschlossen, frühere Solana-Guard-Fehler separat. Neue Claims/Erstimport, Referral-Abdeckung und Tagesqueue live abnehmen. Partnerkaufprüfung serverseitig weiterhin offen, Alchemy separat. Ein SQL-Skript je Schritt.
+
+**Lokale Abnahme:** 28 gezielte Node-Tests (8 neue, 20 bestehende), TypeScript-Strip-/Syntaxprüfung bestanden. SQL-Checks statisch, keine PostgreSQL-Live-Ausführung, keine vollständige Deno-Typprüfung.
+
+---
+
 # WalletTracking – Kurzübergabe 06.12.2026 · 10.62
 
 **Paket:** `wt-update-10.62-20261206-195917.zip`, Build `20261206-195917`, Basis 10.61 `20261206-185948`. 10.62 noch nicht installiert. Zuerst [INSTALL.md](../INSTALL.md) und [PROJECT_STATUS_OPEN_ITEMS.md](PROJECT_STATUS_OPEN_ITEMS.md) lesen; aktuelle Abschnitte haben Vorrang.
