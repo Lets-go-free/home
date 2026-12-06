@@ -5,7 +5,7 @@ const src=readFileSync(new URL('../supabase/functions/alchemy-usage-refresh/inde
 let handler, calls=0,writes=[],config=30000000,provider;
 const Deno={env:{get:k=>({SUPABASE_URL:'https://test.invalid',SUPABASE_SERVICE_ROLE_KEY:'db-secret',TLN_REWARD_CRON_SECRET:'test-secret',ALCHEMY_USAGE_ACCESS_KEY:'access-secret'})[k]},serve:f=>handler=f};
 const fetch=async()=>{calls++;return Response.json(provider)};
-const createClient=()=>({rpc:async(name,args)=>{if(name==='wallettracking_alchemy_limit_1030')return {data:config};assert.equal(name,'wallettracking_alchemy_usage_write_1030');writes.push(args);return {data:{manualHold:true}}}});
+const createClient=()=>({rpc:async(name,args)=>{if(name==='wallettracking_alchemy_usage_begin_1072')return {data:{allowed:true,token:'lease'}};if(name==='wallettracking_alchemy_usage_finish_1072')return {data:{usageFailures:1}};if(name==='wallettracking_alchemy_limit_1030')return {data:config};assert.equal(name,'wallettracking_alchemy_usage_commit_1072');assert.equal(args.p_token,'lease');writes.push(args);return {data:{manualHold:true}}}});
 new Function('Deno','fetch','createClient',stripTypeScriptTypes(src))(Deno,fetch,createClient);
 const now=Date.now();const base={billingPeriod:{startTime:new Date(now-86400000).toISOString(),endTime:new Date(now+86400000).toISOString()},freshness:{dataThrough:new Date(now-60000).toISOString()}};
 const send=async(body={},secret='test-secret')=>{const res=await handler(new Request('https://test.invalid',{method:'POST',headers:{'x-tln-reward-secret':secret},body:JSON.stringify(body)}));return [res.status,await res.json()]};

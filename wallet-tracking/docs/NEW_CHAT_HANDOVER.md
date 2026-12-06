@@ -1,3 +1,9 @@
+# Kurzübergabe 10.72 · 20261206-224134
+
+Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. 10.71 SQL/GitHub gemäss Nutzer installiert, Systemübersicht zeigt veralteten Alchemy-Stand. Job 16 läuft alle 15 Min., 12 HTTP 429/503 belegt; letzter erfolgreicher Verbrauch 06.12. 05:45 CH, 64’604 CU, Guard usage-stale/allowed=false live bestätigt. 10.72 Migration/Edge/Browser/Backoff-Live-Abnahme offen. DAO 10.69 zuletzt 22:08 CH 14/16 abgeschlossen, 226 offen, Job 18 zuletzt aktiv, Job 17 aus; aktuellen Stand separat prüfen. Verbindliche Release-Regel: Bei jedem Release Hilfe inklusive Kontext-Hilfe, technische Dokumentation, Systemübersicht, offene Punkte, INSTALL, README, Changelog und Chat-Übergabe prüfen und betroffene Inhalte synchron aktualisieren.
+
+---
+
 # Kurzübergabe 10.71 · 20261206-222526
 
 Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. 10.71 Systemübersicht verständlich nach Jobs, Aktualisierungswegen und Betriebsstatus getrennt; SQL/Browser/Admin-Negativtest offen. 10.69 Stapelverarbeitung live bestätigt, letzter belegter Stand 22:08 CH: 14/16 completed, Reto 77 und ecbc2543… 149 offene Kandidaten, keine Fehler. Job 18 aktiv, Job 17 aus. Neuere SQL-Auswertung angekündigt, nicht im Chat enthalten. Abschlussaudit und Tageswechsel offen; Alchemy separat.

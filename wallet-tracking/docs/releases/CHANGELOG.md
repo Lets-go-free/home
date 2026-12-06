@@ -1,3 +1,9 @@
+# 10.72 – Alchemy-Verbrauchsprüfung · 20261206-224134
+
+10.72: Alchemy-Verbrauch separat protokolliert, Lease und adaptive Wartezeit 30/60/120 Minuten; längeres Retry-After beachten. Guard unverändert, usage-stale live bestätigt. Keine historischen Fehler rückwirkend gezählt. Live-Abnahme offen. Verbindliche Release-Regel: Bei jedem Release Hilfe inklusive Kontext-Hilfe, technische Dokumentation, Systemübersicht, offene Punkte, INSTALL, README, Changelog und Chat-Übergabe prüfen und betroffene Inhalte synchron aktualisieren.
+
+---
+
 # 10.71 – Verständliche Systemübersicht · 20261206-222526
 
 Job-Aufgaben, lesbare Zeitfenster, mögliche nächste Takte, aktive/inaktive/abgelaufene Jobs, Datenaktualisierung pro Bereich, Client-/Server-Unterscheidung. DB-Kürzel in der manuellen Spalte ersetzt. Safe Admin-RPC 1071 ergänzt 1070; keine Änderung an Jobs oder Worker. Live-Abnahme offen.

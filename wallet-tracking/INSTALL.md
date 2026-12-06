@@ -1,3 +1,9 @@
+# Update 10.72 · 20261206-224134
+
+Delta auf 10.71. Job 16 zunächst deaktivieren und laufende Verbrauchsabfrage auslaufen lassen. Migration `supabase/migrations/20261206224134_alchemy_usage_backoff_1072.sql` installieren und prüfen; nur `supabase/functions/alchemy-usage-refresh/index.ts` ersetzen/deployen. GitHub-Dateien aktualisieren. Autorisierten Verbrauchstest auslösen, gespeicherten separaten Fehlerstatus und Backoff prüfen; Job 16 erst nach Prüfung aktivieren. Keine Secrets ändern, Guard nicht lockern. Job 17 aus, DAO-Abnahme separat. Verbindliche Release-Regel: Bei jedem Release Hilfe inklusive Kontext-Hilfe, technische Dokumentation, Systemübersicht, offene Punkte, INSTALL, README, Changelog und Chat-Übergabe prüfen und betroffene Inhalte synchron aktualisieren.
+
+---
+
 # Update 10.71 · 20261206-222526
 
 Delta auf 10.70. Zuerst `supabase/migrations/20261206222526_admin_system_overview_schedule_1071.sql` ausführen, danach GitHub-Dateien veröffentlichen. Admin → Systemübersicht: aktive/inaktive Jobs, CH-Zeitfenster, Testgrenzen, mögliche nächste SQL-Takte, Aufgaben und Datenbereiche prüfen; Status gegen SQL vergleichen. Admin-Negativtest offen. Keine Edge-, Secret- oder Cronänderung. Job 18 unverändert, Job 17 aus bis Abnahme.

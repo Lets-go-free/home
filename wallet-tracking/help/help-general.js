@@ -49,7 +49,7 @@ const articles = [
       "Kontrolliere Datenstatus und Preisstand.",
       "Klicke bei Bedarf auf Daten aktualisieren und beachte den Fortschritt."
     ],
-    "note": "Bestände werden auch nachts automatisch aktualisiert. Die automatische DAO-Reward-Verarbeitung befindet sich noch in der Abnahme. Bei Fehlern kann der letzte gespeicherte Stand sichtbar bleiben.",
+    "note": "Bestände werden auch nachts automatisch aktualisiert. Die automatische DAO-Reward-Verarbeitung befindet sich noch in der Abnahme. Bei Fehlern kann der letzte gespeicherte Stand sichtbar bleiben. Bei vorübergehend gesperrten Datenquellen wartet das System automatisch; wiederholtes Aktualisieren hebt die Sperre nicht auf.",
     "keywords": "refresh datum cache veraltet",
     "scope": "general"
   },
@@ -176,7 +176,7 @@ const articles = [
     "answer": "Wenn ein Betrag, eine Transaktion oder ein Ertrag fehlt, überprüfe zuerst die ausgewählte Wallet, Chain und den Zeitraum sowie den Datenstand. Falls das Problem bestehen bleibt, kannst du es im Support-Chat mit den relevanten Angaben melden.",
     "steps": [
       "Kontrolliere Wallet-Ansicht, Chain und Zeitraum.",
-      "Aktualisiere die Daten bei Bedarf einmal.",
+      "Aktualisiere die Daten bei Bedarf einmal. Bei einer Provider-Sperre bleiben gespeicherte Daten sichtbar; die automatische Verbrauchsprüfung versucht es später erneut.",
       "Öffne Support & Hilfe → Chat und nenne Funktion, Wallet-Bezeichnung, Fehlermeldung und gegebenenfalls Transaktionshash."
     ],
     "note": "Niemals Seed-Phrase, Private Key oder Passwort weitergeben.",

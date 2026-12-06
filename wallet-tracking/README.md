@@ -1,3 +1,9 @@
+# WalletTracking – 10.72 · 20261206-224134
+
+10.72: Alchemy-Verbrauch separat protokolliert, Lease und adaptive Wartezeit 30/60/120 Minuten; längeres Retry-After beachten. Guard unverändert, usage-stale live bestätigt. Keine historischen Fehler rückwirkend gezählt. Live-Abnahme offen. Verbindliche Release-Regel: Bei jedem Release Hilfe inklusive Kontext-Hilfe, technische Dokumentation, Systemübersicht, offene Punkte, INSTALL, README, Changelog und Chat-Übergabe prüfen und betroffene Inhalte synchron aktualisieren.
+
+---
+
 # WalletTracking – 10.71
 
 **Build 20261206-222526 · 06.12.2026 22:25:26 CET**

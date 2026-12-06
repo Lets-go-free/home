@@ -32,7 +32,7 @@
     'Token-Übersicht':'Hier findest du die erfassten Token und die verfügbaren Kursinformationen. Fehlende Kurse bedeuten nicht automatisch, dass ein Token wertlos ist.',
     'Offene Punkte':'Diese Admin-Liste enthält bekannte Fehler, geplante Erweiterungen, offene Abnahmen und erledigte Arbeiten.',
     'Dokumentation':'Das technische Admin-Handbuch erklärt Architektur, Datenquellen, Berechnungsregeln, Sicherheit, Betrieb und Installation.',
-    'Systemübersicht · Daten & Ladezeitpunkte':'Diese Admin-Ansicht beschreibt Datenquellen, Ladezeitpunkte und technische Zuständigkeiten. Sie ersetzt keine Prüfung der tatsächlich ausgeführten Jobs.'
+    'Systemübersicht · Daten & Ladezeitpunkte':'Diese Admin-Ansicht erklärt Zeitpläne und Datenquellen und zeigt gespeicherte Betriebsdaten. Status aktualisieren liest nur die Datenbank. Bei Alchemy sind effektiver Sperrgrund, Provider-Fehler und Wartezeit getrennt sichtbar. Ein erfolgreicher Cron-Takt beweist keine erfolgreiche Datenaktualisierung.'
   };
   const normalize = text => text.trim().replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s+/g,' ').trim();
   function description(title, scope='') {

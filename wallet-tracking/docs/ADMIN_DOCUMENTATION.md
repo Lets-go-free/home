@@ -118,6 +118,8 @@ Quellreferenzen: `supabase/functions/wallet-daily-refresh/index.ts` · `supabase
 
 Provider-Schutz und Quota-Sperren nicht umgehen. Alchemy-Optimierung getrennt von DAO- und UI-Arbeiten prüfen. Fehlgeschlagene Abfragen nicht als leere Bestände interpretieren. Cache und Cursor nur bei belegtem Fortschritt aktualisieren.
 
+Ab 10.72: Verbrauchsabfrage getrennt von Blockchain-Guard-Fehlern protokolliert, Lease vor Providerzugriff, Fehlerwartezeit 30/60/120 Minuten (längeres Retry-After beachten). Cron 16 prüft unverändert alle 15 Minuten; manuelle Abfrage respektiert dieselbe Wartezeit. Erfolgreich validierter und gespeicherter Verbrauch setzt nur die Verbrauchsfehler zurück. Guard sperrt bei mehr als einer Stunde alten Werten, abgelaufener Periode oder anderen Sperren; keine Änderung der bestehenden Guard-Funktion. Live-Abnahme offen.
+
 Request-Audit im Systemtab misst Browser-Aufrufe; es ersetzt weder serverseitige Logs noch den Verbrauchszähler eines Providers. pg_net-Aufrufe und Antworten getrennt auswerten; SQL-Abfragen einzeln ausführen.
 
 Quellreferenzen: `supabase/functions/alchemy-usage-refresh/` · `supabase/migrations/20261128111710_alchemy_guard_1028.sql` · `js/app.js`
@@ -130,7 +132,7 @@ Immer auf dem zuletzt ausgelieferten Stand aufbauen. Delta-ZIP mit geänderten D
 
 Bei fachlichen Änderungen Datenversion, Re-Klassifikation, Nachscan oder Fullscan prüfen; keine ungeprüften Finanzwerte oder Cursor schreiben. Syntax, Regression, Live-Abnahme und bei Admin-Funktionen auch Berechtigungen prüfen.
 
-Benutzerhilfe für Bedienung, diese Dokumentation für fachlich-technische Regeln, Systemübersicht für Laufzeit und Offene Punkte für Restaufgaben. Markdown aus der Dokumentationsquelle erzeugen; Historie im Changelog.
+Benutzerhilfe für Bedienung, diese Dokumentation für fachlich-technische Regeln, Systemübersicht für Laufzeit und Offene Punkte für Restaufgaben. Markdown aus der Dokumentationsquelle erzeugen; Historie im Changelog. Verbindlich bei JEDEM Release: Hilfe (inkl. Kontext-Hilfe), technische Dokumentation, Systemübersicht, offene Punkte, INSTALL, README, Changelog und Chat-Übergabe auf Aktualität prüfen und betroffene Inhalte synchron nachführen. Nicht betroffene Bereiche ausdrücklich als geprüft kennzeichnen.
 
 Quellreferenzen: `INSTALL.md` · `docs/NEW_CHAT_HANDOVER.md` · `docs/releases/CHANGELOG.md` · `tools/sync-open-items.mjs` · `tools/sync-admin-documentation.mjs`
 
