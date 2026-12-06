@@ -1,5 +1,11 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.54 · Build 20261206-130704
+
+Delta ab 10.53. `index.html` und `projects/dao1/dao1.js` veröffentlichen, Seite neu laden und die betroffene Wallet aktualisieren. Voraussetzung ist die bereits installierte SQL-Migration aus 10.52. Kein Edge-Deployment.
+
+Erstimport und Refresh übernehmen gespeicherte Miner-Transaktionskurse in 500er-Serien, bevor für verbleibende Zielblöcke Preisanker gesucht werden. Die Live-Abnahme prüft die Wallet mit 850 gespeicherten Preisankern und fünf bisher offenen Blöcken.
+
 ## Update 10.53 · Build 20261206-115015
 
 Delta ab 10.52. `index.html` und `projects/dao1/dao1.js` übernehmen und die Website neu laden. Keine SQL-Migration und kein Edge-Deployment.

@@ -4586,7 +4586,14 @@ window.DAO1Project = (() => {
     }
     const initial=await pending();
     if(!initial.length || jobToken!==transactionJobToken)return {updated:0,missing:initial.length};
-    let updated=await apply([]);
+    // The SQL function writes at most 500 rows per call. Exhaust the
+    // stored anchors before spending RPC requests on unresolved blocks.
+    let updated=0;
+    while(updated<initial.length && jobToken===transactionJobToken){
+      const batchUpdated=await apply([]);
+      updated+=batchUpdated;
+      if(batchUpdated<500)break;
+    }
     const remaining=await pending();
     const blocks=[...new Set(remaining.filter(r=>r.aptm_usd==null).map(r=>Number(r.block_number)))].sort((a,b)=>b-a);
     const previous=minerPriceLastAttemptByWallet.get(walletId);

@@ -63,3 +63,37 @@ test('wallet creation, normal refresh and staged completion run the price path',
   assert.match(sql,/FOR UPDATE OF t/);
   assert.doesNotMatch(sql,/UPDATE public\.project_nft_claims|SET claim_reward_usd/);
 });
+
+test('one import fills 850 stored anchors before requesting the five missing blocks',async()=>{
+  const rows=Array.from({length:855},(_,i)=>({
+    block_number:100000+i, selector:'0x86bb8f37',status:'ok',
+    aptm_usd:null,gas_usd:null,gas_aptm:0.1
+  }));
+  const batches=[];
+  const deps={
+    isKnownClaimSelector:()=>true,lower:s=>s.toLowerCase(),
+    walletIdForAddress:()=>'wallet',transactionJobToken:1,loadTransactionRows:async()=>rows,
+    APTM_MARKET_START_BLOCK:88356,daoHistoryTxCache:new Map(),setTransactionStatus:()=>{},
+    document:{getElementById:()=>null},
+    sb:{rpc:async(_,{p_prices})=>{
+      const supplied=new Set(p_prices.map(p=>p.block));
+      const eligible=rows.filter(r=>r.aptm_usd==null &&
+        (r.block_number<100850||supplied.has(r.block_number))).slice(0,500);
+      batches.push(eligible.length);
+      for(const row of eligible){
+        row.aptm_usd=0.5;
+        row.gas_usd=0.05;
+      }
+      return {data:eligible.length};
+    }},
+    ensurePricesForClaimBlocks:async blocks=>{
+      assert.deepEqual(batches,[500,350]);
+      assert.deepEqual(blocks,[100854,100853,100852,100851,100850]);
+      return {_anchorByTarget:new Map(blocks.map(b=>[b,{sync_block:b,aptm_usd:0.5}]))};
+    }
+  };
+  const fill=new Function(...Object.keys(deps),code+'\nreturn fillMinerTransactionPrices;')(...Object.values(deps));
+  assert.deepEqual(await fill('address'),{updated:855,missing:0});
+  assert.deepEqual(batches,[500,350,5]);
+  assert.deepEqual(await fill('address'),{updated:0,missing:0});
+});
