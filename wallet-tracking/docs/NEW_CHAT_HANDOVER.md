@@ -1,3 +1,17 @@
+# WalletTracking – Kurzübergabe 06.12.2026 · 10.62
+
+**Paket:** `wt-update-10.62-20261206-195917.zip`, Build `20261206-195917`, Basis 10.61 `20261206-185948`. 10.62 noch nicht installiert. Zuerst [INSTALL.md](../INSTALL.md) und [PROJECT_STATUS_OPEN_ITEMS.md](PROJECT_STATUS_OPEN_ITEMS.md) lesen; aktuelle Abschnitte haben Vorrang.
+
+- **Nächster Schritt:** zuerst nur SQL-Migration `supabase/migrations/20261206195917_dao_existing_claim_sync_1062.sql`, danach separat `sql/maintenance/dao-existing-claim-sync-preview-1062.sql`. 37 erwartete passende Kandidaten bei unverändertem Bestand; weitere Identitäts-/Preismetadatenprüfung live erforderlich. Bei Abweichung nicht blind markieren. Danach Edge `dao-reward-refresh/index.ts` und Browser `index.html`, `projects/dao1/dao1.js` deployen. Live-Installation und Wiederholung testen.
+- **10.62:** 37 bereits vorhandene Claims mit 37 nativen Eingängen, exakt 139.481360663201621661 APTM; alter Vergleich 1/37, neuer 37/37. Gemeinsame serverseitige Prüf-/Markierungslogik in normalem Browser-/Edge-Pfad eingebunden; keine Datenbankzeilen verändert, keine Finanzwerte geändert, kein Cron/Alchemy-Eingriff. Keine neue unabhängige Besitzprüfung. 19 `no_payout_evidence` separat. «zuza dao» Walletname nicht bestätigt.
+- **Abgenommen im bisherigen Testumfang:** systemweite Apertum-Kurskorrektur (0 fehlende Werte), normaler Transfer, neuer Miner-Claim mit Bot-ID und Duplikatschutz, manuelle Partnerkäufe/Partnernamen, Pre-Launch Excel/PDF (5+1), 16 fehlgeschlagene Transaktionen als zulässige Ausnahme mit `pending` belassen.
+- **Offen:** 37 Kandidaten live synchronisieren und systemweit auditieren, neuen Claim/Erstimport und Mehrwallet-Tagesqueue abnehmen, leeren Partnerkauf-Cache bei Reload prüfen, serverseitige DAO1/APTMDAO-Partnerkäufe bei geschlossenem Browser implementieren. Alchemy separat; aktuellen Schutz-/Jobstatus prüfen. 10.61 Installationsbestätigung nicht unabhängig vorhanden.
+- **Regeln:** ein SQL-Skript pro Schritt; kein Alchemy-Verbrauch für die Synchronisierung; ZIP/Version/Build mit Schweizer Zeit, Delta unter `wallet-tracking/`; bei Edge-Deploy alle ersetzten Dateien nennen. Keine neue Release-Änderung vor kontrollierter Live-Abnahme.
+
+---
+
+## Historische Übergabe (03.12.2026 und früher – obiger Abschnitt hat Vorrang)
+
 # WalletTracking – Kurzübergabe vom 03.12.2026
 
 **Live-Stand:** Version 10.49, Build 20261203-082717, Installation bestätigt. Zuerst [Pendenzen](PROJECT_STATUS_OPEN_ITEMS.md) und [Installation](../INSTALL.md) lesen.

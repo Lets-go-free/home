@@ -571,7 +571,7 @@ async function verifyPendingCandidates(job:any,address:string){
  const {data,error}=await sb.from('dao_reward_claim_candidates')
   .select('tx_hash,claim_block,nft_contract,nft_id')
   .eq('user_id',job.user_id).eq('wallet_id',job.wallet_id)
-  .eq('chain_key',CHAIN).eq('status','pending')
+  .eq('chain_key',CHAIN).eq('status','pending').eq('canonical_existing_verified',false).is('audit_classification',null)
   .order('claim_block',{ascending:true}).limit(MAX_HISTORICAL_CHECKS);
  if(error)throw error;
  let verified=0,checked=0;
@@ -593,13 +593,13 @@ async function verifyPendingCandidates(job:any,address:string){
    status:candidateStatus,
    proof_reason:proof.reason,checked_at:new Date().toISOString()})
    .eq('user_id',job.user_id).eq('wallet_id',job.wallet_id)
-   .eq('chain_key',CHAIN).eq('tx_hash',item.tx_hash).eq('status','pending');
+   .eq('chain_key',CHAIN).eq('tx_hash',item.tx_hash).eq('status','pending').eq('canonical_existing_verified',false).is('audit_classification',null);
   if(updateError)throw updateError;
   checked++;if(proof.verified)verified++;
  }
  const {count,error:countError}=await sb.from('dao_reward_claim_candidates')
   .select('tx_hash',{count:'exact',head:true}).eq('user_id',job.user_id)
-  .eq('wallet_id',job.wallet_id).eq('chain_key',CHAIN).eq('status','pending');
+  .eq('wallet_id',job.wallet_id).eq('chain_key',CHAIN).eq('status','pending').eq('canonical_existing_verified',false).is('audit_classification',null);
  if(countError)throw countError;
  return {historicalChecks:checked,historicallyVerifiedCandidates:verified,pendingHistoricalChecks:count||0};
 }
@@ -877,6 +877,7 @@ async function process(job:any,stageOnly=false){
    notice:'Only insert-if-absent raw events, claim candidates and separate scan cursors were written. No canonical claim, reward total, price, NFT ownership verification, snapshot, or job queue was modified.'};
  }
 
+ const existingClaimsSynchronized=await classifyExistingClaims(job);
  const referrals=await verifiedReferralSummary(job,address);
  // Separate verification budget: unprocessed candidates stay persisted and are
  // retried independently of the raw block cursors on subsequent invocations.
@@ -933,7 +934,8 @@ async function process(job:any,stageOnly=false){
   if(error)throw error;
   canonicallyCreatedUnassignedMinerClaims=Number(data||0);
  }
- return {...payoutVerification,referrals,exactAnchorPricedFlows,canonicallyPricedFlows,canonicallyCreatedLegacyClaims,canonicallyReconciledClaims,canonicallyCreatedUnassignedMinerClaims,transactions:txCount,flows:flowCount,targetedReferralFlows,referralScan:referralProgress,nativeClaimFlows,
+ const existingClaimsSynchronizedAfter=await classifyExistingClaims(job);
+ return {existingClaimsSynchronized,existingClaimsSynchronizedAfter,...payoutVerification,referrals,exactAnchorPricedFlows,canonicallyPricedFlows,canonicallyCreatedLegacyClaims,canonicallyReconciledClaims,canonicallyCreatedUnassignedMinerClaims,transactions:txCount,flows:flowCount,targetedReferralFlows,referralScan:referralProgress,nativeClaimFlows,
   claimNftCandidatesObserved:claimNftCandidates,transactionScan:txProgress,flowScan:flowProgress,...verification,
   classification:'observational-only'};
 }
@@ -1047,10 +1049,11 @@ async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=
  const imported=skipImport?{mode:'already-staged',transactionScan:{complete:true},flowScan:{complete:true},referralScan:null}:await process(job,true);
  if(!imported.transactionScan.complete||!imported.flowScan.complete||imported.referralScan?.complete===false)
   return {status:'import_partial',claimsCreated:0,imported};
+ const existingClaimsSynchronized=await classifyExistingClaims(job);
  const {data:candidate,error:pickError}=await sb.rpc('wallettracking_dao_next_native_claim_candidate',{
   p_user:job.user_id,p_wallet:job.wallet_id,p_retry_blocked:retryBlocked});
  if(pickError)throw pickError;
- if(!candidate)return {status:'no_eligible_claim',claimsCreated:0,imported};
+ if(!candidate)return {status:'no_eligible_claim',claimsCreated:0,imported,existingClaimsSynchronized};
  const address=await loadAddress(job);
  // Current NFT inventory was only a candidate. Reuse historical owner proof;
  // incomplete evidence never manufactures an NFT or a positive owner decision.
@@ -1154,7 +1157,7 @@ async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=
   }
  }
  const transactionPrice=finalized?.status==='completed' ? await fillFinalizedMinerTransactionPrice(job,tx) : null;
- return {...(finalized||{}),priceProof,transactionPrice,imported,payout,candidateTxHash:candidate.tx_hash,ownershipProofReason,
+ return {...(finalized||{}),existingClaimsSynchronized,priceProof,transactionPrice,imported,payout,candidateTxHash:candidate.tx_hash,ownershipProofReason,
   payoutReason:payout?.results?.[0]?.reason??(candidate.payout_status==='verified'?'already-verified':null),
   ...(includeErc20?{assetEvidence}:{})};
 }
@@ -1356,9 +1359,13 @@ async function reconcileTestClaims(){
    if(examples.length<20)examples.push({txHash:c.tx_hash,reason:'payout-not-equal-to-canonical-aptm'});
   }
  }
- return {ok:true,mode:'read-only-existing-claim-reconciliation',project:PROJECT,chain:CHAIN,
+ const {data:eligible,error:eligibleError}=await sb.rpc('wallettracking_dao_preview_existing_paid_1062',{p_user:job.user_id,p_wallet:job.id});
+ if(eligibleError)throw eligibleError;
+ const legacyDiagnosticNativeMatches=totals.strictNativeMatches;
+ totals.strictNativeMatches=Number(eligible?.eligible??0);
+ return {ok:true,mode:'read-only-existing-claim-reconciliation',project:PROJECT,chain:CHAIN,legacyDiagnosticNativeMatches,overBatchLimit:eligible?.overBatchLimit===true,
   walletAddress:INSPECT_ADDRESS,totals,examples,
-  notice:'Read-only, strict native amount match is diagnostic only; token payouts need canonical asset and ownership checks. No automatic marking or canonical reward modification.'};
+  notice:'No data changes. strictNativeMatches uses the same stored canonical SQL predicate as marking (up to 501); other categories are older diagnostics. No independent on-chain re-verification.'};
 }
 
 // Diagnostic only: pin down why the server has no eligible NFT for a bot
@@ -1460,6 +1467,7 @@ async function runOneStagedReward(){
   let blockReason:string|null=null;
   if(!complete){
    if(job.step_count>=32)blockReason='daily-step-budget-exhausted';
+   else if(one.status==='no_eligible_claim'&&one.existingClaimsSynchronized===500&&unresolved>0&&exceptionCount===0){/* bounded reconciliation made progress; continue under the existing step budget */}
    else if(one.status==='no_eligible_claim')blockReason='no-eligible-claim-with-open-readiness';
    else if(!['completed','blocked','skipped'].includes(one.status)||!one.candidateTxHash)
     blockReason='unexpected-claim-result';
@@ -1484,7 +1492,7 @@ async function runOneStagedReward(){
   return {statusCode:200,walletId:job.wallet_id,body:{ok:true,mode:'cron-staged-one',status:state,queueStep:job.step_count,
    priceProof:one.priceProof??null,transactionPrice:one.transactionPrice??null,claimStatus:one.status||'unknown',claimTxHash:one.candidateTxHash??null,claimReason:one.reason??null,
    ownershipProofReason:one.ownershipProofReason??null,payoutReason:one.payoutReason??null,
-   blockReason,claimsCreated:created,readiness,
+   blockReason,claimsCreated:created,existingClaimsSynchronized:one.existingClaimsSynchronized??0,readiness,
    referralFlowsVerified:referral?.verifiedFlows??null,unreviewedWusdt:referral?referral.unverifiedIncomingWusdt:null,
    referralCoverage,notice:'One previously staged wallet. At most one canonical claim with existing strict guards. No new referral postings or raw cursor updates. Completed only after conservative candidate and referral checks.'}};
  }catch(e){
@@ -2675,7 +2683,7 @@ Deno.serve(async request=>{
     // Fresh pending-only selection after each group prevents duplicate processing.
     const {data:candidates,error:candidateError}=await sb.from('dao_reward_claim_candidates')
      .select('tx_hash,claim_block').eq('user_id',job.user_id).eq('wallet_id',job.wallet_id)
-     .eq('project_key',PROJECT).eq('chain_key',CHAIN).eq('status','pending')
+     .eq('project_key',PROJECT).eq('chain_key',CHAIN).eq('status','pending').eq('canonical_existing_verified',false).is('audit_classification',null)
      .eq('payout_status','pending').is('audit_classification',null)
      .eq('canonical_existing_verified',false)
      .order('claim_block',{ascending:true}).order('tx_hash',{ascending:true}).limit(4);

@@ -1,5 +1,19 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
+## Update 10.62 · Build 20261206-195917
+
+Delta ab 10.61 Build 20261206-185948. Funktionskorrektur für dauerhaft auf `pending` verbleibende Kandidaten trotz vorhandener kanonischer nativer Miner-Claims. Installation und Live-Abnahme noch offen.
+
+1. **Nur zuerst SQL:** In Supabase SQL Editor `supabase/migrations/20261206195917_dao_existing_claim_sync_1062.sql` einmal ausführen. Die Migration ersetzt/erstellt Funktionen, ändert noch keine Datenzeilen, Cronjobs oder Alchemy-Sperren.
+2. Danach separat `sql/maintenance/dao-existing-claim-sync-preview-1062.sql` ausführen. Vor weiteren Deployments erwarten wir für die geprüfte Wallet 37 synchronisierbare offene Kandidaten und 0 nicht synchronisierbare offene `pending`-Kandidaten, sofern der Bestand unverändert ist. Bei Abweichung zuerst die zusätzlichen Identitäts-, Block- und Preisprüfungen untersuchen. Das Preview verändert keine Datenzeilen, nimmt nur kurzzeilige Datenbanksperren.
+3. **Edge Function `dao-reward-refresh`:** ausschliesslich `supabase/functions/dao-reward-refresh/index.ts` ersetzen; alle vorhandenen Begleitdateien im Funktionsordner für den Deploy erhalten. Funktion neu deployen. Kein neues Secret/keine Änderung der Cron-Konfiguration.
+4. **GitHub:** `index.html`, `projects/dao1/dao1.js` und die mitgelieferten Dokumentations-/Test-/SQL-Dateien unter `wallet-tracking/` veröffentlichen. Version/Build kontrollieren; Browser neu laden.
+5. Einmal «Daten aktualisieren» für die geprüfte Wallet, danach Kandidaten- und Finanz-Audit separat. Dieselbe Wallet erneut aktualisieren: keine zusätzlichen Claims, keine geänderten Reward-/Preis-/Wei-Werte, neuer Markierungszähler 0. Anschliessend serverseitigen Einzelwallet-Lauf, neue Claims und Erstimport einer Wallet abnehmen. Automatische Mehrwallet-Tagesqueue bleibt eigener offener Abnahmepunkt.
+
+Die normale und die abgesicherte bisherige Markierungsfunktion nutzen dasselbe SQL-Prädikat; der Browser ruft eine auf den angemeldeten Eigentümer und dessen Wallet begrenzte RPC auf. Kein direkter Kandidatentabellen-Zugriff für Browser. Der Edge Worker synchronisiert vorhandene Claims vor der Kandidatenauswahl und in seinem nicht rein-stagenden Importpfad. Die reine Raw-Staging-Phase bleibt unverändert. Es werden maximal 500 eindeutige Kandidaten je RPC markiert, ohne neue Claim-Zeilen. Ein voller Batch in der Staged-Queue zählt als Fortschritt innerhalb des bestehenden 32-Schritt-Budgets. Nur `canonical_existing_verified` und `canonical_existing_checked_at` werden geschrieben. Dies bestätigt den bereits gespeicherten kanonischen Bestand, keine neue unabhängige Blockchain-Besitzprüfung. Unklare, klassifizierte, nicht-native, unbewertete und manuell bewertete Fälle bleiben unberührt. Für die Legacy- und APTM-Miner-Selektoren werden vorhandene kanonische Claims, Wallet-/Block-/Bot-Zuordnung, Flow-Key, exakter Wei-Rohbetrag und konsistente USD-/Preismetadaten verlangt; APTM-Miner zusätzlich Call-Argument und Contract. Der Vergleich gerundeter Anzeige-/Claimwerte nutzt die geprüfte absolute Toleranz von 1e-12 APTM/USD; Wei selbst bleiben exakt. Keine zusätzlichen Blockchain-/Alchemy-Abfragen für die Synchronisierung.
+
+Lokale JS/TS-Syntaxprüfung und gezielte Regressionstests bestanden. PostgreSQL-Migration, Berechtigungen und Deno-Volltypprüfung nicht lokal ausgeführt; Live-Preview und Abnahme sind zwingend. Die 37 Kandidaten wurden in der produktiven Datenbank noch nicht verändert.
+
 ## Update 10.61 · Build 20261206-185948
 
 Delta ab 10.60 Build 20261206-184239. `index.html` und `projects/dao1/dao1.js` veröffentlichen. Keine SQL-Migration und kein Edge-Deployment.

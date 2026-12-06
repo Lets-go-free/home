@@ -1,3 +1,11 @@
+# 10.62 · 06.12.2026 19:59:17 CET · Build 20261206-195917
+
+- DAO1/APTMDAO: native vorhandene kanonische Claims über eine gemeinsame SQL-Prüfbedingung abgleichen; exakter Wei-Vergleich per Multiplikation, begrenzte Dezimaltoleranz, Bot-/Block-/Flow-/Bewertungsprüfung; nur kanonische Kandidatenmarkierung. Browser-RPC auf eigene Wallet begrenzt, bestehende Service-RPCs bleiben service-only; Edge-Abgleich vor Auswahl und im regulären Importpfad, Raw-Staging unverändert.
+- Live-Diagnose: bisherige Vergleichslogik 1/37, neue Rohbetrag-/Toleranzprüfung 37/37. Keine finanziellen Änderungen an diesen 37 Claims erforderlich. Gesamtes neues Prädikat noch live zu prüfen. Kein bestehender Kandidat in Produktion verändert. Keine Cron-/Alchemy-Änderung.
+- Installationsreihenfolge und Preview in `INSTALL.md`; lokale Regression und Syntax geprüft, Live-SQL/Deployment/Deno-Volltypprüfung ausstehend.
+
+---
+
 # Nachtrag 10.40 – Installationsbestätigung 30.11.2026
 
 Dokumentationsbuild: 20261130-203935 (30.11.2026 20:39:35 CET), Release 10.40. GitHub-Installation dieses Pakets noch offen. Letzter bestätigter Funktionsbuild: 20261130-172502. Keine funktionale Änderung; index.html nur Build-/Versionsanzeige und Cache-Parameter. Kein SQL, kein Edge-Deployment.

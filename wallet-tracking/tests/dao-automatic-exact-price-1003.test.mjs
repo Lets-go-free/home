@@ -13,7 +13,7 @@ async function run({reason='canonical-price-missing',priced=1,skipImport=true,re
  const calls=[];let finalizations=0;
  const sb={rpc:async(name,params)=>{calls.push([name,params]);if(name.includes('next_native'))return {data:{tx_hash:tx,claim_block:target.claim_block,status:'ownership_verified',payout_status:'verified'}};return {data:++finalizations===1?{status:'blocked',reason,claimsCreated:0}:{status:'completed',claimsCreated:1}};},from(table){const q={select(){return q},eq(){return q},match(){return q},
   maybeSingle:async()=>({data:table==='project_transactions'?{tx_hash:tx,selector:'0x86bb8f37',block_number:target.claim_block,status:'ok'}:{payout_status:'verified',payout_token_address:'native'}})};return q;}};
- const context={sb,PROJECT:'dao1',CHAIN:'apertum',NEW_MINER_CLAIM_SELECTOR:'0x19da4078',
+ const context={sb,classifyExistingClaims:async()=>{calls.push(['existing-sync']);return 0;},PROJECT:'dao1',CHAIN:'apertum',NEW_MINER_CLAIM_SELECTOR:'0x19da4078',
   fillFinalizedMinerTransactionPrice:async(_job,row)=>{assert.equal(row.tx_hash,tx);calls.push(['tx-price']);return {status:'priced'};},loadAddress:async()=>'',process:async()=>({transactionScan:{complete:true},flowScan:{complete:true},referralScan:null}),processClaimExactPrice1003:async(_sb,j,t)=>{assert.equal(j.wallet_id,'w');assert.equal(t,tx);calls.push(['price']);return {pricedFlows:priced};}};
  const result=await vm.runInNewContext(code+`\nprocessSingleNativeClaim(${JSON.stringify(job)},false,true,${JSON.stringify({skipImport,resolveMissingPrice})})`,context);return {result,calls,finalizations};
 }

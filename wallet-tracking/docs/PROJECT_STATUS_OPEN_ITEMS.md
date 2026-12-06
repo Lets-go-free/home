@@ -1,3 +1,33 @@
+# Aktueller Betriebsstand und offene Punkte – 06.12.2026 · 10.62
+
+**Vorbereiteter Release:** 10.62, Build 20261206-195917 (06.12.2026 19:59:17 CET). Basis-ZIP 10.61 Build 20261206-185948; dessen Live-Installation nicht unabhängig bestätigt. 10.62 noch nicht installiert. Dieser Abschnitt ersetzt alle widersprüchlichen historischen Statusangaben weiter unten. Schrittfolge: [INSTALL.md](../INSTALL.md).
+
+## DAO1/APTMDAO – Kandidatenabgleich (10.62)
+
+- [x] Live-SQL: 37 offene Kandidaten einer Wallet haben je eine erfolgreiche Miner-TX, einen bereits gespeicherten Claim und einen nativen Eingangsflow. Bot-IDs/Contract und APTM-/USD-Werte im geprüften Bestand übereinstimmend; exakt 139481360663201621661 Wei, 37/37 exakte Rohbeträge. 34 vom 02.12., 3 vom 06.12. Wallet-ID `4c16c7a8-d22a-46c8-ba09-adb9a91b9542`; Name «zuza dao» noch nicht bestätigt. 19 `no_payout_evidence` systemweit separat, nicht als offene Auszahlung gewertet.
+- [x] Live-SQL: alter exakter Betragsvergleich 1/37, alte Wei-Toleranz 34/37, beide 1/37; neuer Rohbetrag-/Dezimalvergleich 37/37. Kein finanzieller Datenfehler im abgeglichenen Bestand. Der bestehende Markierungs-RPC wurde nur manuell aufgerufen; Kandidatenauswahl schliesst vorhandene Claims aus. Browser-Claim-Upsert und serverseitiges Enqueue sind getrennte Pfade. Keine Trigger auf den vier geprüften Tabellen.
+- [x] Lokale Programmkorrektur: allgemeines gemeinsames SQL-Prädikat, abgesicherter Markierungs-RPC und Browser-RPC, reguläre Edge- und Browser-Pfade angeschlossen. Keine fest hinterlegte Wallet-ID/Bestandszahl in Produktionslogik. Nur die zwei kanonischen Markierungsfelder; keine Finanzdatenänderungen. Lokale gezielte Tests vorhanden.
+- [ ] 10.62 SQL-Migration installieren und danach **separat** den Preview für die 37 Kandidaten ausführen; zusätzliche Kriterien der Produktionsfunktion (Call-Argument, TX-Bot-ID, alle Block-/Preismetadaten etc.) müssen live geprüft werden. Kein Markieren bei Widerspruch. Edge und GitHub erst nach akzeptiertem Preview deployen. Live-Installation/Build bestätigen.
+- [ ] 37 Kandidaten durch dieselbe korrigierte Programmlogik automatisch synchronisieren; Wiederholungs-Refresh mit 0 neuen Markierungen/Claims und unveränderten Finanzwerten; anschliessend systemweites Abschlussaudit. Keine unabhängige neue Besitzprüfung durch den Abgleich.
+- [ ] Neue Claims, serverseitigen Einzelwallet-Lauf und DAO-Erstimport einer neuen Wallet live abnehmen. Automatische Tagesqueue für mehrere Wallets separat testen; keine Cron-Aktivierung in diesem Release.
+
+## Weitere Live-Abnahmen / Pendenzen
+
+- [x] Systemweite Apertum-Kurskorrektur: im geprüften Bestand 0 fehlende Kurs-, Gas- und Transferwerte. Neuer normaler Transfer beim Refresh korrekt bewertet. Neuer Miner-Claim mit richtiger Bot-ID und ohne Duplikat beim Wiederholungs-Refresh (Benutzerbestätigung).
+- [x] Pre-Launch Excel/PDF: Live-Export einer Wallet mit 6 Transaktionen (5 Pre-Launch, 1 Post-Launch) geprüft; Hinweis und fehlende historische Werte im Testumfang korrekt. Optionale Darstellung/Datum separat. Keine Vollbestandsabnahme.
+- [x] 16 fehlgeschlagene Transaktionen: gespeicherter Status `error`, `failed_transaction`, keine Claims/Eingangsflows. Live-Funktionsdefinitionen bestätigen Ausschluss und zulässige Ausnahme mit drei `pending`-Feldern. Bewusst unverändert. Keine neue fehlgeschlagene TX live erzeugt.
+- [x] Manuelle Partnerkauf-Aktualisierung: DAO-Käufe und Partnernamen erscheinen (Benutzerbestätigung).
+- [ ] 10.61/10.62: leeren Partnerkauf-Cache beim Laden der Übersicht automatisch wieder aufbauen; möglichst bereits leeren Cache nutzen.
+- [ ] DAO1/APTMDAO-Partnerkaufprüfung serverseitig bei geschlossenem Browser. Noch nicht implementiert.
+- [ ] DAO-Erstimport neuer Wallet, automatische Tagesqueue mehrerer Wallets sowie Abnahme der 37 Kandidaten wie oben.
+- [ ] Alchemy separat fortsetzen; keine Änderung von Job- oder Schutzstatus durch 10.62. Historische Messungen/Arbeitsstand unten. Vor weiteren Alchemy-Tests aktuelle Schutzwerte lesend prüfen.
+
+**Arbeitsweise:** Ein SQL-Skript pro Schritt. Keine unnötige Cache-Löschung. Delta-ZIP unter `wallet-tracking/` mit CH-Zeit; alle ersetzten Edge-Dateien explizit angeben.
+
+---
+
+## Historischer Status (03.12.2026 und früher – obiger Abschnitt hat Vorrang)
+
 # Aktueller Betriebsstand und offene Punkte – 03.12.2026
 
 App-Version 10.49, Build 20261203-082717. Installation bestätigt. Ältere Statusangaben weiter unten dienen als historischer Stand.

@@ -1,3 +1,13 @@
+# WalletTracking – aktueller Stand 10.62
+
+Vorbereiteter Build `20261206-195917` (06.12.2026 19:59:17 CET), Installation und Live-Abnahme offen. Kandidatenabgleich für bereits gespeicherte native DAO1/APTMDAO-Claims in gemeinsamer SQL-Prüf-/Markierungslogik und regulärem Edge-/Browser-Refresh. Nur die Kandidatenmarkierung wird synchronisiert; keine neuen Claim-Buchungen, keine Preisänderungen, kein Cron/Alchemy-Eingriff.
+
+[Installation](INSTALL.md) · [Pendenzen](docs/PROJECT_STATUS_OPEN_ITEMS.md) · [Kurzübergabe](docs/NEW_CHAT_HANDOVER.md). Zuerst SQL-Migration, dann separates Live-Preview. Lokale Syntax-/Regressionstests; PostgreSQL-Live-Ausführung und vollständige Deno-Typprüfung offen.
+
+---
+
+## Historischer Stand (nachstehend, nicht aktuelle Anleitung)
+
 # WalletTracking – aktueller Stand 10.40
 
 Dokumentationsbuild: 20261130-203935 (30.11.2026 20:39:35 CET), Release 10.40. GitHub-Installation dieses Pakets noch offen. Letzter bestätigter Funktionsbuild: 20261130-172502. Keine funktionale Änderung; index.html nur Build-/Versionsanzeige und Cache-Parameter. Kein SQL, kein Edge-Deployment.

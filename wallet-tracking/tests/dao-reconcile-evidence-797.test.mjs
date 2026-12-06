@@ -8,7 +8,8 @@ test('read only mode is explicitly admin gated',()=>{
  assert.match(src,/body\?\.mode==='reconcile-test-wallet'/);
  assert.match(src,/DAO_REWARD_ENABLE_TEST_INSPECT/);
  const section=src.split('async function reconcileTestClaims(){')[1].split('// The manual inspector uses')[0];
- assert.doesNotMatch(section,/\.update\(|\.upsert\(|\.insert\(|sb\.rpc\(/);
+ assert.doesNotMatch(section,/\.update\(|\.upsert\(|\.insert\(/);
+ assert.deepEqual([...section.matchAll(/sb\.rpc\('([^']+)'/g)].map(m=>m[1]),['wallettracking_dao_preview_existing_paid_1062']);
 });
 test('differentiate token payouts and strict native evidence',()=>{
  assert.match(src,/strictNativeMatches/);assert.match(src,/strictTokenPayoutEvidence/);

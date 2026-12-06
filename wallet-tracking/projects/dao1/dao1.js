@@ -4713,6 +4713,7 @@ window.DAO1Project = (() => {
             p_user:getContext?.().currentUser.id,p_wallet:walletIdForAddress(address),p_limit:200
           });
           if(nftReconcileError)throw new Error('Historische NFT-Zuordnung: '+nftReconcileError.message);
+          await synchronizeExistingNativeClaimCandidates(address);
           if(Number(nftReconciled?.transactionsAssigned||0)>0){
             daoHistoryTxCache.delete(`wallet:${walletIdForAddress(address)}`);
             daoHistoryTxCache.delete('all');
@@ -4761,6 +4762,15 @@ window.DAO1Project = (() => {
     }finally{
       if(scan && btn && job===transactionJobToken){btn.disabled=false;btn.textContent="Daten aktualisieren";}
     }
+  }
+
+  async function synchronizeExistingNativeClaimCandidates(address){
+    const {data,error}=await sb.rpc('wallettracking_dao_sync_existing_paid_1062',{
+      p_user:getContext?.().currentUser.id,p_wallet:walletIdForAddress(address),p_limit:500
+    });
+    if(error)throw new Error('DAO Claim-Kandidatenabgleich: '+error.message);
+    console.info('DAO Claim-Kandidatenabgleich',{marked:Number(data||0)});
+    return Number(data||0);
   }
 
   async function enrichTransactionsWithClaims(address,status=null,jobToken=transactionJobToken,options={}){
@@ -8902,6 +8912,7 @@ window.DAO1Project = (() => {
 
     if(projectRelevant){
       await dao1RunLifecyclePart(parts,"claimPrices",()=>refreshMissingNativeClaimPrices({force:true,reason:"wallet-refresh"}),{required:false});
+      await dao1RunLifecyclePart(parts,"claimCandidateSync",()=>synchronizeExistingNativeClaimCandidates(address));
     }else{
       parts.claimPrices=dao1LifecyclePart("deferred","Keine DAO1/APTMDAO-Claim-Quelle belegt.",{required:false});
     }
