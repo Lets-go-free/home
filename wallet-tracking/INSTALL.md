@@ -1,6 +1,6 @@
 # WalletTracking – Installation und Betriebsfreigabe
 
-## Update 10.60 · Build 20261206-182634
+## Update 10.60 · Build 20261206-183306
 
 Delta ab 10.59. `index.html`, `projects/dao1/dao1.js` und `projects/tln-vow/tln-vow-discovery.js` veröffentlichen. Keine SQL-Migration und kein Edge-Deployment.
 
@@ -11,6 +11,8 @@ In «Letzte Partneraktivitäten» erscheinen beim Dashboard-Start die im Team-Ba
 Die DAO-Aktivitätenliste schliesst eigene Wallets aus. Im Login nur verwaltete fremde Wallets bleiben für belegte Partnerkäufe sichtbar. Live-Abnahme mit MineBot #37170 und Legacy-DID #25903.
 
 Im Team-Baum von DAO1 und APTMDAO ergänzt «Partnerkäufe aktualisieren» den Dashboard-Bestand für die ausgewählte Root-DID bzw. alle eigenen Root-DIDs. Der Lauf prüft die aufgelösten fremden Partner-Wallets in Dreiergruppen und lädt danach die Dashboard-Liste neu.
+
+DAO1 (alt) übernimmt bei `eth_getLogs` das vom RPC gemeldete Blocklimit und wiederholt das abgelehnte Fenster ab demselben Startblock.
 
 ## Update 10.59 · Build 20261206-165748
 

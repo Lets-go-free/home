@@ -5916,13 +5916,24 @@ window.DAO1Project = (() => {
       }
       const changed=new Set();
       dao1OldTreeCacheDiag.fromBlock=fromStart;dao1OldTreeCacheDiag.toBlock=latest;dao1OldTreeCacheDiag.scannedBlocks=Math.max(0,latest-fromStart+1);
-      for(let from=fromStart;from<=latest;from+=DAO1_TEAM_RPC_CHUNK){
-        const to=Math.min(latest,from+DAO1_TEAM_RPC_CHUNK-1);
+      let chunk=DAO1_TEAM_RPC_CHUNK;
+      for(let from=fromStart;from<=latest;){
+        const to=Math.min(latest,from+chunk-1);
         st.status=`DAO1 alt · ${cached?"inkrementell":"Vollscan"} · Block ${from.toLocaleString("de-DE")}–${to.toLocaleString("de-DE")} / ${latest.toLocaleString("de-DE")}`;renderDAO1TeamTreePanel();
         const tr0=performance.now();
-        const logs=await dao1ApertumRpc("eth_getLogs",[{address:DAO1_OLD_DID_CONTRACT,fromBlock:"0x"+from.toString(16),toBlock:"0x"+to.toString(16),topics:[DAO1_OLD_MINT_TOPIC]}]);
+        let logs;
+        try{
+          logs=await dao1ApertumRpc("eth_getLogs",[{address:DAO1_OLD_DID_CONTRACT,fromBlock:"0x"+from.toString(16),toBlock:"0x"+to.toString(16),topics:[DAO1_OLD_MINT_TOPIC]}]);
+        }catch(e){
+          const limit=Number(/requested too many blocks[\s\S]*maximum is set to (\d+)/i.exec(String(e?.message||e))?.[1]);
+          if(!(limit>0&&limit<to-from+1))throw e;
+          chunk=limit;
+          continue;
+        }
+        if(!Array.isArray(logs))throw new Error("DAO1 alt: Ungültige Antwort auf eth_getLogs.");
         dao1OldTreeCacheDiag.overlapRpcMs+=performance.now()-tr0;dao1OldTreeCacheDiag.rpcLogs+=(logs||[]).length;
         for(const log of logs||[]){const e=parseOldDao1MintLog(log);if(e){byChild.set(e.child_id,e);changed.add(e.child_id);}}
+        from=to+1;
       }
       dao1OldTreeCacheDiag.changedEdges=changed.size;
       st.edges=[...byChild.values()].sort((a,b)=>a.child_id-b.child_id);st.lastBlock=latest;
