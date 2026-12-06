@@ -9000,7 +9000,9 @@ window.DAO1Project = (() => {
     const ctx=getContext?.();if(!ctx?.currentUser?.id)return [];
     if(!dao1TeamAliasesLoaded || dao1TeamAliasUserId!==ctx.currentUser.id)await loadDAO1TeamAliases();
     if(ctx.currentUser.id!==getContext?.()?.currentUser?.id)return [];
-    const own=dao1OwnWalletSet();
+    const own=new Set((ctx.wallets||[])
+      .filter(wallet=>wallet.isOwnWallet!==false)
+      .map(wallet=>lower(walletAddress(wallet))).filter(Boolean));
     try{const {data,error}=await sb.from("dao_partner_bot_lifecycle_cache").select("tree_system,partner_did,wallet_address,bot_id,bot_type,bot_name,acquired_at,acquisition_tx_hash,evidence_type").eq("user_id",ctx.currentUser.id).eq("project_key",PROJECT_KEY).not("acquired_at","is",null).order("acquired_at",{ascending:false}).limit(120);if(error)throw error;return (data||[]).filter(r=>r.evidence_type!=="unique_tree_wallet"&&!own.has(lower(r.wallet_address))).slice(0,40).map(r=>({date:r.acquired_at,project:r.tree_system==="aptmdao"?"APTMDAO":"DAO1",partner:dao1TeamAliasFor(r.partner_did,r.tree_system==="aptmdao"?"aptmdao":"legacy")||`${r.tree_system==="aptmdao"?"APTMDAO":"DID"} #${r.partner_did||"?"}`,what:`${r.bot_type||"Bot"} #${r.bot_id}`}));}catch(e){console.warn("DAO Partneraktivitäten Cache",e);return [];}
   }
 
