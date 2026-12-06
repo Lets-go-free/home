@@ -1,3 +1,11 @@
+# 10.64 – Offene Punkte
+
+**Build 20261206-205943 · 06.12.2026 20:59:43 CET**
+
+Pendenzen und Ideen im Admin-Tab zusammengeführt; eindeutige Doppelungen vereinigt; historische Markdown-Datei archiviert. Automatisch erzeugte Markdown-Liste, Filterkorrektur und Admin-Anzeigeprüfung. Keine Änderung an Worker/Cron/SQL.
+
+---
+
 # 10.63 · 06.12.2026 20:35:26 CET · Build 20261206-203526
 
 **10.63 · Build 20261206-203526 (06.12.2026 20:35:26 CET)** — Delta auf dem laut Benutzer installierten 10.62. Installation/Live-Abnahme 10.63 offen.

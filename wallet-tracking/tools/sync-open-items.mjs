@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {fileURLToPath} from 'node:url';
+const root=new URL('../',import.meta.url);
+const source=fs.readFileSync(new URL('admin/ideas.js',root),'utf8');
+const ctx=vm.createContext({window:{}});
+vm.runInContext(source+'\nwindow.openItems=ADMIN_IDEAS.map(r=>({...r,category:adminIdeaCategory(r),priority:adminIdeaPriority(r)})); window.itemsBuild=ADMIN_IDEAS_MODULE_BUILD;',ctx,{timeout:1000});
+const rows=ctx.window.openItems;
+const statuses={open:'Offen',in_progress:'In Umsetzung',clarifying:'In Abklärung',paused:'Pausiert',done:'Umgesetzt',reverted:'Zurückgebaut'};
+if(rows.some(r=>!statuses[r.status]||!r.title||!r.desc))throw Error('Ungültiger Eintrag');
+const active=rows.filter(r=>!['done','reverted'].includes(r.status));
+const completed=rows.filter(r=>['done','reverted'].includes(r.status));
+const render=r=>`### ${r.title}\n\n**${statuses[r.status]}** · ${r.category||'Kategorie automatisch in Admin ermittelt'} · Priorität: ${r.priority||'automatisch'}\n\n${r.desc}\n`;
+const md=`# Offene Punkte – WalletTracking\n\nBuild ${ctx.window.itemsBuild}. Automatisch aus \`admin/ideas.js\` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach \`node tools/sync-open-items.mjs\` ausführen; Prüfung: \`node tools/sync-open-items.mjs --check\`.\n\nAdmin → Offene Punkte zeigt dieselben Einträge. Historische Beschreibungen sind keine aktuellen Arbeitsanweisungen. [Historischer Betriebsstand bis 10.63](releases/PROJECT_STATUS_OPEN_ITEMS-10.63-ARCHIVE.md).\n\n## Aktuell offen (${active.length})\n\n${active.map(render).join('\n')}\n## Erledigt / zurückgebaut (${completed.length})\n\n${completed.map(render).join('\n')}\n`;
+const path=fileURLToPath(new URL('docs/PROJECT_STATUS_OPEN_ITEMS.md',root));
+if(process.argv.includes('--check')){if(fs.readFileSync(path,'utf8')!==md)throw Error('Offene Punkte nicht synchron');}else fs.writeFileSync(path,md);
+console.log(`${rows.length} Einträge, ${active.length} offen, ${completed.length} erledigt/zurückgebaut; Markdown synchron`);

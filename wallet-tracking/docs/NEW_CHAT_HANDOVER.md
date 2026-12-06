@@ -1,3 +1,11 @@
+# WalletTracking – Kurzübergabe 10.64
+
+**Build 20261206-205943 · 06.12.2026 20:59:43 CET**
+
+Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. Nächster SQL-Schritt: Fortschritt von Job 18 / Tagesqueue 06.12.2026 (letzter Stand 3 staged, 1 partial, 13 pending); Reward-Phase, Reto, Abschlussaudit und Duplikate abnehmen. Job 17 aus. Keine manuellen Worker parallel. Offene Punkte ausschliesslich in admin/ideas.js pflegen und Markdown generieren; historische Statusblöcke unten sind keine aktuelle Anweisung.
+
+---
+
 # WalletTracking – Kurzübergabe 06.12.2026 · 10.63
 
 **10.63 · Build 20261206-203526 (06.12.2026 20:35:26 CET)** — Delta auf dem laut Benutzer installierten 10.62. Installation/Live-Abnahme 10.63 offen.

@@ -1,3 +1,11 @@
+# WalletTracking – aktueller Stand 10.64
+
+**Build 20261206-205943 · 06.12.2026 20:59:43 CET**
+
+Admin → Offene Punkte vereint Pendenzen und Ideen. Quelle `admin/ideas.js`; Markdown mit `node tools/sync-open-items.mjs` erzeugen. DAO-Abnahmetest 10.63 läuft unverändert.
+
+---
+
 # WalletTracking – aktueller Stand 10.63
 
 **10.63 · Build 20261206-203526 (06.12.2026 20:35:26 CET)** — Delta auf dem laut Benutzer installierten 10.62. Installation/Live-Abnahme 10.63 offen.

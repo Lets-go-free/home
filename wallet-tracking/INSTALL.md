@@ -1,3 +1,11 @@
+# Update 10.64
+
+**Build 20261206-205943 · 06.12.2026 20:59:43 CET**
+
+Nur Web-/Dokumentationsdateien aus dem Delta veröffentlichen, keine SQL-Migration, kein Edge-Deployment. Job 18 unverändert lassen, Job 17 bis zur Abnahme deaktiviert. Admin → Offene Punkte, Filter und Versionsanzeige prüfen. Synchronisation: `node tools/sync-open-items.mjs --check`.
+
+---
+
 # WalletTracking – Installation und Betriebsfreigabe
 
 ## Update 10.63 · Build 20261206-203526
