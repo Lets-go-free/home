@@ -7331,7 +7331,7 @@ window.DAO1Project = (() => {
   async function dao1SavePartnerBotScanState(hash,status,errorText=""){
     const uid=getContext?.()?.currentUser?.id;if(!uid)return;const now=new Date().toISOString();try{await sb.from("dao_partner_bot_scan_state").upsert({user_id:uid,project_key:PROJECT_KEY,wallet_hash:hash,last_scanned_at:now,status,last_error:errorText||null,updated_at:now},{onConflict:"user_id,project_key,wallet_hash"});dao1PartnerBotScanStateCache.set(hash,{last_scanned_at:now,status});}catch(e){console.warn("DAO Partner-Bot Scan-State speichern",e);}
   }
-  async function dao1RefreshOnePartnerBotsCore(node){
+  async function dao1RefreshOnePartnerBotsCore(node,forceLifecycle){
     const wallet=lower(node.wallet),hadIdentity=dao1PartnerIdentityStats.has(wallet),hadStats=dao1PartnerBotStats.has(wallet);
     try{
       // Die Kachel braucht bei jedem frischen Seitenlauf den aktuellen NFT-Besitz. Das ist
@@ -7355,7 +7355,7 @@ window.DAO1Project = (() => {
       dao1PartnerRerenderIfVisible();
       await identityJob;
       const due=await dao1PartnerBotScanDue(wallet);
-      if(!due.due)return !hadIdentity||!hadStats;
+      if(!due.due&&!forceLifecycle)return !hadIdentity||!hadStats;
       let cursor=0;async function worker(){while(cursor<nfts.length){const n=nfts[cursor++],acq=await dao1TeamAcquisitionForNft(n,wallet);if(acq.at&&!n.owned_from_at)n.owned_from_at=acq.at;if(acq.txHash){n.acquisition_tx_hash=acq.txHash;n.acquisition_verified=true;}if(acq.purchase)n.purchase=acq.purchase;dao1ApplyAcquisitionEvidence(n,acq);if(acq.sourceWallet)n.source_wallet=acq.sourceWallet;if(acq.acquisitionKind)n.acquisition_kind=acq.acquisitionKind;const a=await dao1TeamResolveBotAssignment(n,wallet,acq);n.assigned_system=a.system;n.assigned_did=a.did;n.assignment_type=a.type;n.assigned_parent_did=a.parentDid||0;await dao1TeamApplyCurrentBotDisplayAssignment(n,wallet);}}
       await Promise.all(Array.from({length:Math.min(2,nfts.length)},worker));await Promise.all(nfts.filter(n=>n.assigned_system&&n.assigned_did).map(n=>saveDAO1PartnerBotLifecycle(n,wallet)));await dao1SavePartnerBotScanState(due.hash,"ok");return true;
     }catch(e){
@@ -7364,15 +7364,55 @@ window.DAO1Project = (() => {
     }
   }
 
-  async function dao1RefreshOnePartnerBots(node){
+  async function dao1RefreshOnePartnerBots(node,forceLifecycle=false){
     const wallet=lower(node?.wallet||"");if(!wallet)return false;
     if(dao1PartnerBotRefreshInflight.has(wallet))return dao1PartnerBotRefreshInflight.get(wallet);
-    const job=dao1RefreshOnePartnerBotsCore(node);dao1PartnerBotRefreshInflight.set(wallet,job);
+    const job=dao1RefreshOnePartnerBotsCore(node,forceLifecycle);dao1PartnerBotRefreshInflight.set(wallet,job);
     try{return await job;}finally{dao1PartnerBotRefreshInflight.delete(wallet);}
   }
 
   async function dao1EnsurePartnerBots(graph){
-    if(dao1PartnerBotRefreshRunning)return;dao1PartnerBotRefreshRunning=true;try{await dao1LoadPartnerBotStatsCache();const partners=[...graph.nodes.values()].filter(n=>!n.own&&!n.upstream&&n.primary);await dao1PrefetchPartnerBotScanStates(partners.map(n=>n.wallet));let changed=false;for(let i=0;i<partners.length;i+=3){const batch=partners.slice(i,i+3);const r=await Promise.all(batch.map(dao1RefreshOnePartnerBots));changed=r.some(Boolean)||changed;if(changed&&document.getElementById("dao1TeamTreePanel"))renderDAO1TeamTreePanel();await new Promise(res=>setTimeout(res,0));}}finally{dao1PartnerBotRefreshRunning=false;}
+    if(dao1PartnerBotRefreshRunning)return;dao1PartnerBotRefreshRunning=true;try{await dao1LoadPartnerBotStatsCache();const partners=[...graph.nodes.values()].filter(n=>!n.own&&!n.upstream&&n.primary);await dao1PrefetchPartnerBotScanStates(partners.map(n=>n.wallet));let changed=false;for(let i=0;i<partners.length;i+=3){const batch=partners.slice(i,i+3);const r=await Promise.all(batch.map(node=>dao1RefreshOnePartnerBots(node)));changed=r.some(Boolean)||changed;if(changed&&document.getElementById("dao1TeamTreePanel"))renderDAO1TeamTreePanel();await new Promise(res=>setTimeout(res,0));}}finally{dao1PartnerBotRefreshRunning=false;}
+  }
+
+  let dao1PartnerPurchaseScanRunning=false;
+  async function refreshTeamPartnerPurchases(button){
+    if(dao1PartnerPurchaseScanRunning)return;
+    const ctx=getContext?.();
+    if(!ctx?.currentUser?.id || dao1TeamTreeMode==="wallet")return;
+    const userId=ctx.currentUser.id;
+    const mode=dao1TeamTreeMode;
+    const edges=teamDiscoveryState().edges||[];
+    const status=button.parentElement.querySelector("[data-dao1-partner-purchase-status]");
+    const own=new Set((ctx.wallets||[]).filter(w=>w.isOwnWallet!==false).map(w=>lower(walletAddress(w))));
+    dao1PartnerPurchaseScanRunning=true;
+    button.disabled=true;
+    status.textContent="Partner-Wallets werden ermittelt …";
+    try{
+      await dao1HydrateVisibleDidOwners(mode,edges);
+      if(dao1TeamTreeMode!==mode || getContext?.()?.currentUser?.id!==userId)return;
+      const partners=[...new Set(legacyTreeRows(edges).map(row=>lower(row.wallet))
+        .filter(address=>/^0x[0-9a-f]{40}$/.test(address)&&!own.has(address)))];
+      let failed=0;
+      for(let i=0;i<partners.length;i+=3){
+        if(getContext?.()?.currentUser?.id!==userId)return;
+        const batch=partners.slice(i,i+3);
+        status.textContent=`Partner-Wallets ${i+1}–${i+batch.length} von ${partners.length} werden geprüft …`;
+        const results=await Promise.all(batch.map(wallet=>dao1RefreshOnePartnerBots({wallet},true)));
+        failed+=results.filter(ok=>!ok).length;
+      }
+      if(getContext?.()?.currentUser?.id!==userId)return;
+      await publishDashboardPartnerBotActivities();
+      status.textContent=partners.length
+        ? `${partners.length} Partner-Wallets geprüft · ${failed} Prüfungen offen.`
+        : "Keine Partner-Wallet mit bestätigter DID-Zuordnung gefunden.";
+    }catch(error){
+      status.textContent="Partnerkäufe konnten nicht vollständig geprüft werden.";
+      console.warn("DAO Partnerkäufe aktualisieren",error);
+    }finally{
+      dao1PartnerPurchaseScanRunning=false;
+      button.disabled=false;
+    }
   }
 
   function bindDAO1TeamTreeControls(st){
@@ -7604,7 +7644,7 @@ window.DAO1Project = (() => {
     try{const rows=legacyTreeRows(st.edges||[]),wallets=new Set(rows.map(r=>lower(r.wallet)).filter(Boolean)),patch={updatedAt:new Date().toISOString()};if(isOld){patch.dao1Partners=rows.every(r=>r.wallet)?wallets.size:null;}else patch.aptmdaoPartners=rows.every(r=>r.wallet)?wallets.size:null;window.setDashboardProjectCacheStats?.("dao1",patch);}catch(e){console.warn("DAO Team Dashboard-Summary",e);}
     const d=dao1OldTreeCacheDiag;
     const cacheDiagHtml=isOld?`<div class="custom-token-card debug-frame" style="margin-top:12px"><strong>DEBUG / DEV · DAO1 Tree Browser-Cache</strong><div class="note" style="margin-top:6px"><strong>${escapeHtml(d.source)}</strong> · lokal ${Number(d.localRows||0).toLocaleString("de-DE")} Rows · DB ${Number(d.dbRows||0).toLocaleString("de-DE")} Rows · Delta ${Number(d.deltaRows||0).toLocaleString("de-DE")} Rows</div><div class="note">Cache gesamt ${Number(d.totalCacheMs||0).toFixed(1)} ms · kompletter Lauf ${Number(d.scanMs||0).toFixed(1)} ms · Render ${Number(d.renderMs||0).toFixed(1)} ms</div><div class="note">${escapeHtml(d.note||"")}</div></div>`:`<div class="custom-token-card debug-frame" style="margin-top:12px"><strong>DEBUG / DEV · APTMDAO Tree Cache</strong><div class="note">${escapeHtml(aptmdaoTreeCacheDiag.source)} · lokal ${Number(aptmdaoTreeCacheDiag.localRows||0).toLocaleString("de-DE")} · DB ${Number(aptmdaoTreeCacheDiag.dbRows||0).toLocaleString("de-DE")} · RPC-Logs ${Number(aptmdaoTreeCacheDiag.rpcLogs||0).toLocaleString("de-DE")} · Änderungen ${Number(aptmdaoTreeCacheDiag.changedEdges||0).toLocaleString("de-DE")}</div></div>`;
-    el.innerHTML=`<div class="custom-token-card" style="margin-top:12px"><div class="chain-title">${isOld?"DAO1 (alt)":"APTMDAO (neu)"}</div><div class="status ${st.error?"warn":"info"}" style="margin-top:10px"><strong>${st.status}</strong>${st.error?`<div class="note" style="margin-top:4px">${escapeHtml(st.error)}</div>`:""}</div><div style="margin-top:10px"><div class="custom-token-grid" style="grid-template-columns:minmax(260px,420px) auto;align-items:end">${teamRootSelectorHtml()}${getContext?.()?.isAdmin?`<div><button type="button" class="secondary" title="Admin/Retry: erneuten On-Chain-Refresh für diesen Team-Baum erzwingen." onclick="DAO1Project.discoverTeamTree()" ${st.running?"disabled":""}>${st.running?"Discovery läuft …":(isOld?"DAO1-Refresh erzwingen":"APTMDAO-Refresh erzwingen")}</button></div>`:"<div></div>"}</div></div></div>${cacheDiagHtml}${teamDiscoveryTableHtml(st,isOld)}`;
+    el.innerHTML=`<div class="custom-token-card" style="margin-top:12px"><div class="chain-title">${isOld?"DAO1 (alt)":"APTMDAO (neu)"}</div><div class="status ${st.error?"warn":"info"}" style="margin-top:10px"><strong>${st.status}</strong>${st.error?`<div class="note" style="margin-top:4px">${escapeHtml(st.error)}</div>`:""}</div><div style="margin-top:10px"><div class="custom-token-grid" style="grid-template-columns:minmax(260px,420px) auto;align-items:end">${teamRootSelectorHtml()}${getContext?.()?.isAdmin?`<div><button type="button" class="secondary" title="Admin/Retry: erneuten On-Chain-Refresh für diesen Team-Baum erzwingen." onclick="DAO1Project.discoverTeamTree()" ${st.running?"disabled":""}>${st.running?"Discovery läuft …":(isOld?"DAO1-Refresh erzwingen":"APTMDAO-Refresh erzwingen")}</button></div>`:"<div></div>"}</div></div><div class="action-row" style="margin-top:10px"><button type="button" class="secondary" onclick="DAO1Project.refreshTeamPartnerPurchases(this)" ${st.running||!st.edges.length?"disabled":""}>Partnerkäufe aktualisieren</button><span class="note" data-dao1-partner-purchase-status role="status"></span></div></div>${cacheDiagHtml}${teamDiscoveryTableHtml(st,isOld)}`;
     dao1OldTreeCacheDiag.renderMs=performance.now()-renderT0;if(st.edges.length)bindDAO1TeamTreeControls(st);window.applyDebugModeVisibility?.();
   }
 
@@ -9047,7 +9087,7 @@ window.DAO1Project = (() => {
   function getTaskDids(address){
     const a=lower(address);return dao1AllOwnedDidRoots().filter(r=>lower(r.wallet_address)===a).map(r=>({id:r.did,system:r.system==="aptmdao"?"aptmdao":"dao1"}));
   }
-  return { nftPurchaseResolverVersion, getTaskDids, refreshCachedViews, switchSubtab, setTeamTreeMode:setDAO1TeamTreeMode, saveTeamAlias:saveDAO1TeamAlias, setTeamRootFilter:setDAO1TeamRootFilter, discoverTeamTree:discoverDAO1TeamTree, configure, ensureMounted, refreshConfig, ensureLoaded, runDailyDeltaRefresh, refreshWalletAfterSave, loadDashboardSummary, resolveNftPurchaseEvidence, updateVisibility, loadMiningRewards, addMiner, deleteMiner, selectWallet, selectNft, selectNftClass, discoverMinerNfts, useManualNft, saveNftClassification, setMiningDateFilter, setMiningClassFilter, setMiningResultNft, clearMiningFilters,
+  return { nftPurchaseResolverVersion, getTaskDids, refreshCachedViews, switchSubtab, setTeamTreeMode:setDAO1TeamTreeMode, saveTeamAlias:saveDAO1TeamAlias, setTeamRootFilter:setDAO1TeamRootFilter, discoverTeamTree:discoverDAO1TeamTree, refreshTeamPartnerPurchases, configure, ensureMounted, refreshConfig, ensureLoaded, runDailyDeltaRefresh, refreshWalletAfterSave, loadDashboardSummary, resolveNftPurchaseEvidence, updateVisibility, loadMiningRewards, addMiner, deleteMiner, selectWallet, selectNft, selectNftClass, discoverMinerNfts, useManualNft, saveNftClassification, setMiningDateFilter, setMiningClassFilter, setMiningResultNft, clearMiningFilters,
     decideBotClaimReview, openBotClaimReview, refreshTransactionHistory, repriceCachedTransactionHistory, copyPriceJobLog, exportPriceJobLog, setTransactionFilter,setResultWalletFilter,setClaimNftFilter, enforceDao1DateInput, setDao1DateFromPicker, openDao1DatePicker, exportTransactionsExcel, exportTransactionsPdf, openNftTabForSelectedWallet, showMissingHistoricalPrices, saveManualHistoricalPrice,
     getAptmUsdtPairAddress: () => PAIR_ADDRESS,
     getAptmMarketStartBlock: () => APTM_MARKET_START_BLOCK,
