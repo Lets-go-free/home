@@ -1,6 +1,6 @@
 # Offene Punkte – WalletTracking
 
-Build 20261206-213941. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
+Build 20261206-215058. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
 
 Admin → Offene Punkte zeigt dieselben Einträge. Historische Beschreibungen sind keine aktuellen Arbeitsanweisungen. [Historischer Betriebsstand bis 10.63](releases/PROJECT_STATUS_OPEN_ITEMS-10.63-ARCHIVE.md).
 
@@ -40,7 +40,7 @@ Historischer Stand dieses Teilthemas; heutige DAO-Betriebsfreigabe ausschliessli
 
 **In Umsetzung** · DAO1 / APTMDAO · Priorität: high
 
-Browser-Refresh mit neuem Miner-Claim und korrekter Bot-ID im bisherigen Test bestätigt; serverseitige neue Claim-Neuanlage, Erstimport, historische Ownership-Abdeckung, Pipeline-Abschluss und Wiederholungsprüfung offen. 10.62 markierte 37 vorhandene Kandidaten automatisch; Systemaudit 0 tatsächlich offene Kandidaten im geprüften Bestand.
+Browser-Refresh mit neuem Miner-Claim und korrekter Bot-ID im bisherigen Test bestätigt; serverseitige neue Claim-Neuanlage mit Preisanker und Auszahlungsnachweis am 06.12.2026 (Reto, Request 20435) bestätigt. Erstimport, vollständige historische Ownership-Abdeckung, Pipeline-Abschluss und Wiederholungsprüfung offen. 10.62 markierte 37 vorhandene Kandidaten automatisch; Systemaudit 0 tatsächlich offene Kandidaten im geprüften Bestand.
 
 Historischer Kontext (keine aktuelle Arbeitsanweisung):
 8.05: geschützter manueller Durchlauf mit höchstens einer Rohimport-Seite je Strom und einem neuen Kandidaten. Historische 388/4/3-Referenzen ausgeschlossen; Owner/Payout getrennt, vorhandener zentraler exact-v13-Zielanker nur für diese TX, atomare kanonische Neuanlage. Neue Miner ohne ID bleiben Nicht zugeordnet; fehlende Preise/Zuordnung dauerhaft blocked mit Grund, neue Kandidaten zuerst, Retry nach 24h oder explizit manuell. 173 lokale Tests inkl. PostgreSQL bestanden; Leerlauf live no_eligible_claim, Referenzbestand 395/388/4/3/0/0 per SQL unverändert. Tatsächliche neue Claim-Neuanlage noch nicht live geprüft. Nächste Analyse: ERC20-Auszahlungen im selben Einzelpfad. Tagesqueue/Token/Referral/Gesamtpipeline weiterhin offen, Cron aus.
@@ -57,7 +57,7 @@ Historischer Stand dieses Teilthemas; heutige DAO-Betriebsfreigabe ausschliessli
 
 **In Umsetzung** · DAO1 / APTMDAO · Priorität: high
 
-06.12.2026: SQL, Edge und GitHub laut Betreiber installiert. Job 17 inaktiv; Testjob 18 befristet auf 90 Minuten. Auth 401/403/200 geprüft; 17 Wallets automatisch eingeplant, Reto wieder aufgenommen; Stand 21:09 CH: 14 staged, 3 partial (inkl. Reto), 22 Schritte, 0 Fehler, 0 aktive Leases; Reward-Phase noch offen. Nächster Schritt: Queue-Fortschritt prüfen, Reward-Phase, Reto und alle Wallets, Finanz-/Duplikataudit; Testjob entfernen, Job 17 erst nach Abnahme aktivieren und Nachtbetrieb prüfen. Keine parallelen manuellen Aufrufe. Referral-Verbuchung separat.
+06.12.2026: 10.63 live: Auth, automatische Queue, Staging, Reward und neuer Claim bestätigt. Stand 21:48 CH: 14/16 completed; Zuza gelöscht, Reto 89 und ecbc2543… 161 offene Kandidaten, je 5 Schritte, keine registrierten Fehler. 10.69 bündelt bis zu 10 einzeln abgesicherte Reward-Schritte, 40 s Startbudget, Tageslimit 256; Live-Abnahme offen. Job 18 vor Installation stoppen und Leases prüfen, Job 17 aus. Kontrollierter Wiederanlauf, Tageswechsel und Duplikataudit offen. Ungeprüfte WUSDT separat (Reto zuletzt 197); keine eigenständige Referral-Buchung.
 
 Historischer Kontext (keine aktuelle Arbeitsanweisung):
 8.03: Explorer-Format success=true ohne status bei internen Aufrufen korrigiert; Widersprüche/fehlende Erfolgsbelege bleiben offen. 137 lokale Tests inkl. echter 17-Aufrufe-Fixture bestanden. Drei Null-Reward-TXs live als no_payout_evidence klassifiziert; SQL-Persistenz und erneute manuelle Prüfung bestätigt. Vier frühe positive Payouts seit 8.04 verified; Preis-Ausnahme und USD NULL erhalten. Neuer Claim im serverseitigen inkrementellen Gesamtprozess als Nächstes. Phase 8.02: DAO1/APTMDAO-Auszahlungsprüfung unterstützt no_payout_evidence nach vollständiger transaktionsbezogener Explorer-Prüfung. Das bedeutet kein endgültiges On-Chain-Negativurteil. Unvollständige oder widersprüchliche Belege bleiben needs_review. Auszahlungsstatus, kanonische Buchung und historische USD-Bewertbarkeit bleiben getrennt. Keine Änderung bestehender Rewards, Preise, NFTs oder Snapshots. DAO-Cron und Live-Worker bleiben deaktiviert; TLN/VOW-Reward-Job offen. Persistente Prüfprotokolle, 24h-Neuprüfung, maximal 20 neue/erneute Prüfungen je Aufruf; Queue-Fortsetzung für pending-Payout-Rest. Kontrollierter Drei-TX-Test samt dauerhafter Speicherung und erneuter Prüfung live bestätigt. Siehe docs/PROJECT_STATUS_OPEN_ITEMS.md.

@@ -1435,7 +1435,7 @@ const metadataCors={'access-control-allow-origin':'*','access-control-allow-head
 // 8.98: One shared, unchanged guarded reward-stage step for manual single and batch.
 // Each call reserves and finalizes its own SQL lease. Never let a batch reuse a
 // lease or infer completion without the canonical and referral readiness checks.
-async function runOneStagedReward(){
+async function runOneStagedReward(maxQueueSteps=32){
  const day=localDay();let job:any=null;
  try{
   const claim=await sb.rpc('wallettracking_dao_reward_claim_staged_v3',{p_day:day});
@@ -1466,7 +1466,7 @@ async function runOneStagedReward(){
    &&exceptionCount===0&&referralCoverage;
   let blockReason:string|null=null;
   if(!complete){
-   if(job.step_count>=32)blockReason='daily-step-budget-exhausted';
+   if(job.step_count>=maxQueueSteps)blockReason='daily-step-budget-exhausted';
    else if(one.status==='no_eligible_claim'&&one.existingClaimsSynchronized===500&&unresolved>0&&exceptionCount===0){/* bounded reconciliation made progress; continue under the existing step budget */}
    else if(one.status==='no_eligible_claim')blockReason='no-eligible-claim-with-open-readiness';
    else if(!['completed','blocked','skipped'].includes(one.status)||!one.candidateTxHash)
@@ -2964,9 +2964,36 @@ Deno.serve(async request=>{
    return Response.json({ok:false,mode,day,phase:'raw-staging',walletId:job?.wallet_id??null,error},{status:500});
   }
   if(localDay()!==day)return Response.json({ok:false,mode,day,error:'Swiss day changed before reward phase; retry on new day'},{status:409});
-  const reward=await runOneStagedReward();
+  // 10.69: bounded sequential reward steps, each using its own existing SQL lease.
+  // Budget prevents starting another step, not aborting a running evidence check.
+  const batchStarted=Date.now(),batchMaxSteps=production?10:1,batchBudgetMs=40000;
+  const batchSteps:any[]=[];
+  let batchStop='step_limit';
+  let reward=await runOneStagedReward(production?256:32);
+  for(let i=0;i<batchMaxSteps;i++){
+   const row=reward.body;
+   if(row.status==='no_staged_wallet'){batchStop='no_staged_wallet';break;}
+   batchSteps.push({walletId:reward.walletId,status:row.status??'failed',queueStep:row.queueStep??null,
+    claimsCreated:row.claimsCreated??0,existingClaimsSynchronized:row.existingClaimsSynchronized??0,
+    claimTxHash:row.claimTxHash??null,claimReason:row.claimReason??null,readiness:row.readiness??null,
+    referralCoverage:row.referralCoverage??null,blockReason:row.blockReason??null});
+   if(!row.ok||reward.statusCode!==200){batchStop='step_failed';break;}
+   if(row.status!=='staged'){batchStop='wallet_'+row.status;break;}
+   if(!(Number(row.claimsCreated)>0||Number(row.existingClaimsSynchronized)>0)){
+    batchStop='no_confirmed_progress';break;
+   }
+   if(i+1>=batchMaxSteps)break;
+   if(localDay()!==day){batchStop='day_changed';break;}
+   if(Date.now()-batchStarted>=batchBudgetMs){batchStop='time_budget';break;}
+   const next=await runOneStagedReward(production?256:32);
+   if(next.body.status==='no_staged_wallet'){batchStop='no_staged_wallet';break;}
+   reward=next;
+  }
+  const batch={steps:batchSteps,stepsExecuted:batchSteps.length,claimsCreated:batchSteps.reduce((n,r)=>n+Number(r.claimsCreated||0),0),
+   existingClaimsSynchronized:batchSteps.reduce((n,r)=>n+Number(r.existingClaimsSynchronized||0),0),
+   stopped:batchStop,maxSteps:batchMaxSteps,budgetMs:batchBudgetMs,elapsedMs:Date.now()-batchStarted};
   if(!reward.body.ok||reward.statusCode!==200)return Response.json({ok:false,mode,day,
-   phase:'reward',walletId:reward.walletId,error:reward.body.error||'Reward processing failed',leaseError:reward.body.leaseError??null},{status:reward.statusCode});
+   phase:'reward',walletId:reward.walletId,error:reward.body.error||'Reward processing failed',leaseError:reward.body.leaseError??null,batch},{status:reward.statusCode});
   if(reward.body.status==='no_staged_wallet'){
    const {data:rows,error}=await sb.from('wallet_reward_refresh_attempts').select('state')
     .eq('project_key',PROJECT).eq('scan_day',day).neq('state','completed').limit(1000);
@@ -2983,8 +3010,8 @@ Deno.serve(async request=>{
    ownershipProofReason:reward.body.ownershipProofReason,payoutReason:reward.body.payoutReason,
    blockReason:reward.body.blockReason,claimsCreated:reward.body.claimsCreated,readiness:reward.body.readiness,
    referralCoverage:reward.body.referralCoverage,referralFlowsVerified:reward.body.referralFlowsVerified,
-   unreviewedWusdt:reward.body.unreviewedWusdt,
-   notice:'One guarded reward step. No independent referral posting. Further steps and bounded retries use separate invocations.'});
+   unreviewedWusdt:reward.body.unreviewedWusdt,batch,
+   notice:'Top-level fields describe the last guarded step; batch reports all steps. No independent referral posting.'});
  }
  // 8.19: manual bounded batch of the SAME staging-only v2 queue used by
  // cron-multi-wallet-one. No body-supplied wallet, count, cursor or time limit.

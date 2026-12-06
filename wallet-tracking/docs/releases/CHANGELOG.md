@@ -1,3 +1,9 @@
+# 10.69 – DAO-Reward-Kapazität · 20261206-215058
+
+Bis zu zehn sequenzielle abgesicherte Reward-Schritte pro Aufruf, 40 s Startbudget, 256 Schritte je Wallet/Tag; unveränderte Nachweislogik. SQL-Migration, Edge-Deployment, Live-Abnahme erforderlich. Job 17 nicht aktivieren.
+
+---
+
 # 10.68 – Stichtags-Wallet-Filter · 20261206-213941
 
 Globaler Personenfilter für Stichtagsbestände, exakte Wallet-IDs, Scope-gebundene Coverage, Schutz vor verspäteten Antworten und vor fremden Positionsänderungen. Kursrefresh ohne Bestandslöschung. Hilfe/Doku synchronisiert, lokale Tests bestanden, Live-Abnahme offen.

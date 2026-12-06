@@ -1,3 +1,9 @@
+# Update 10.69 · 20261206-215058
+
+Delta auf 10.68. Zuerst Job 18 deaktivieren und keine aktiven DAO-Leases oder laufenden HTTP-Aufrufe bestätigen; Job 17 bleibt aus. Dann `supabase/migrations/20261206215058_dao_daily_capacity_1069.sql` ausführen, Edge `supabase/functions/dao-reward-refresh/index.ts` ersetzen/deployen, ZIP-Dateien veröffentlichen. Secrets unverändert. Kontrollierter manueller Aufruf des bestehenden Modus `cron-daily-step-1063`, Batch-Telemetrie und Queue prüfen, danach separater befristeter Abnahmetest mit neuer Schrittgrenze 256. Kein alter Testjob mit 32er Filter reaktivieren. Job 17 erst nach Abschlussaudit freigeben.
+
+---
+
 # Update 10.68 · 20261206-213941
 
 Delta auf 10.67. Alle Dateien veröffentlichen. Keine SQL-/Edge-/Cron-Änderung. Job 18 unverändert, Job 17 bis zur Abnahme aus. Im Browser gespeicherte Stichtage mit eigenen, allen und fremden Wallets prüfen; Auswahlwechsel, leere Ergebnisse, Excel/PDF, Kursrefresh und erst danach gezielte Neuberechnung prüfen. Alte Coverage ohne passenden Scope wird nicht übernommen.

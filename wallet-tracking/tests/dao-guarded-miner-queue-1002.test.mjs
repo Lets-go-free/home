@@ -7,7 +7,7 @@ const root=new URL('../',import.meta.url);
 const src=readFileSync(new URL('supabase/functions/dao-reward-refresh/index.ts',root),'utf8');
 const dir=new URL('supabase/migrations/',root);
 const sql=readFileSync(new URL(readdirSync(dir).find(x=>x.endsWith('_dao_guarded_miner_rewards_and_queue_1002.sql')),dir),'utf8');
-const code=stripTypeScriptTypes(src.slice(src.indexOf('async function runOneStagedReward(){'),src.indexOf('Deno.serve(async request=>{')));
+const code=stripTypeScriptTypes(src.slice(src.indexOf('async function runOneStagedReward(maxQueueSteps=32){'),src.indexOf('Deno.serve(async request=>{')));
 async function run({one,unresolved=0,exceptions=0,step=3,referralCoverage=true,current=null}={}){
  const calls=[]; const job={user_id:'user',wallet_id:'wallet',lease_token:'lease',step_count:step};
  const sb={rpc:async(name,params)=>{calls.push([name,params]);

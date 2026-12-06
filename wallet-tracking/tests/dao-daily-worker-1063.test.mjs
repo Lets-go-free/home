@@ -58,7 +58,7 @@ test('SQL static: new schedule disabled transactionally, local window, existing 
  assert.match(migration,/dao_reward_refresh_auth/);assert.match(migration,/wallet_daily_refresh_url/);assert.match(migration,/"mode":"cron-daily-step-1063"/);
  assert.doesNotMatch(migration,/cron\.unschedule|cron\.alter_job\(13|cron\.alter_job\(6/);
 });
-const stagedWorker=stripTypeScriptTypes(src.slice(src.indexOf('async function runOneStagedReward(){'),src.indexOf('Deno.serve(async request=>{')));
+const stagedWorker=stripTypeScriptTypes(src.slice(src.indexOf('async function runOneStagedReward(maxQueueSteps=32){'),src.indexOf('Deno.serve(async request=>{')));
 test('Reto-shaped readiness now completes, old unresolved case remains blocked; missing referral proof blocks',async()=>{
  const run=async({unresolved=0,exceptions=0,referralResult='complete'}={})=>{
   const transitions=[];const rpcs=[];

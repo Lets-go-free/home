@@ -1,3 +1,11 @@
+# WalletTracking – 10.69
+
+**Build 20261206-215058 · 06.12.2026 21:50:58 CET**
+
+DAO-Reward-Kapazität: bis zu zehn einzeln reservierte Schritte, 40 s Startbudget, 256 Schritte pro Wallet/Tag. Live-Abnahme offen.
+
+---
+
 # WalletTracking – 10.68
 
 **Build 20261206-213941 · 06.12.2026 21:39:41 CET**

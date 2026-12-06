@@ -1,3 +1,9 @@
+# Kurzübergabe 10.69 · 20261206-215058
+
+Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. 10.63 live: 14/16 completed, Reto 89 und ecbc2543… 161 offene Kandidaten um 21:48 CH. Job 18 vor Migration deaktivieren und Leases/HTTP prüfen; Job 17 bleibt aus. 10.69 bündelt Reward-Schritte und erhöht Tageslimit. Installation, kontrollierter Wiederanlauf, Abschlussaudit, Tageswechsel, Referral/WUSDT offen; Alchemy separat. Systemübersicht offen. Ein SQL-Skript pro Schritt.
+
+---
+
 # Kurzübergabe 10.68 · 20261206-213941
 
 Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. Stichtagsansicht nutzt globalen Wallet-Filter durchgängig; acht lokale Scope-Tests bestanden, Live-Abnahme offen. Systemübersicht weiterhin offen. DAO-Testjob 18 zuletzt 21:09 CH: 14 staged, 3 partial inkl. Reto, 22 Schritte, 0 Fehler/Leases; aktuellen Stand separat prüfen, Job 17 aus.
