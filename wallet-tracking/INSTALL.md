@@ -1,3 +1,9 @@
+# Update 10.68 · 20261206-213941
+
+Delta auf 10.67. Alle Dateien veröffentlichen. Keine SQL-/Edge-/Cron-Änderung. Job 18 unverändert, Job 17 bis zur Abnahme aus. Im Browser gespeicherte Stichtage mit eigenen, allen und fremden Wallets prüfen; Auswahlwechsel, leere Ergebnisse, Excel/PDF, Kursrefresh und erst danach gezielte Neuberechnung prüfen. Alte Coverage ohne passenden Scope wird nicht übernommen.
+
+---
+
 # Update 10.67 · 20261206-212640
 
 Delta auf 10.66. Alle mitgelieferten Dateien veröffentlichen. Support & Hilfe, acht Kapitel, Artikelsuche, Entdecken & prüfen und Fragezeichen per Hover, Fokus und Antippen prüfen; dynamisch geladene DAO1/TLN-Titel und mobile Darstellung prüfen. Keine SQL-/Edge-/Secret-/Cron-Änderungen. Job 18 unverändert; Job 17 bis zur Abnahme deaktiviert.

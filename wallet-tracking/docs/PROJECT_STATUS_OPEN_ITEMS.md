@@ -1,10 +1,16 @@
 # Offene Punkte – WalletTracking
 
-Build 20261206-212640. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
+Build 20261206-213941. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
 
 Admin → Offene Punkte zeigt dieselben Einträge. Historische Beschreibungen sind keine aktuellen Arbeitsanweisungen. [Historischer Betriebsstand bis 10.63](releases/PROJECT_STATUS_OPEN_ITEMS-10.63-ARCHIVE.md).
 
-## Aktuell offen (78)
+## Aktuell offen (79)
+
+### Wallet-Ansicht bei Bestand per 31.12. durchgängig berücksichtigen
+
+**In Umsetzung** · Dashboard · Priorität: high
+
+10.68: Wallet-Auswahl, Snapshot-Laden, Neuberechnung, Kursaktualisierung, Summen und Exporte verwenden die globale Ansicht und persistierte Wallet-IDs. Alte Ergebnisse beim Filterwechsel löschen; verspätete Antworten ignorieren. Coverage nach exakter Wallet-Menge und Zeitzone; überlappende veraltete Coverage beim Recompute verwerfen, fremde Positionen nicht verändern. Kursrefresh aktualisiert nur Preisfelder. Acht lokale Scope-Tests bestanden; produktive Browser-/DB-Abnahme inklusive eigener Wallets, fremder Person, leerem Stichtag, Export und Neuberechnung ausstehend. Bestehender nicht-atomarer Delete/Upsert und zeitzonenunabhängiger Unique-Key bleiben separate technische Grenzen.
 
 ### Technische Einheiten auf allen Chains und eigene Anzeige-Dezimalstellen
 

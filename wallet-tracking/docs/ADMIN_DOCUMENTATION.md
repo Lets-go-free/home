@@ -60,6 +60,8 @@ Bestände eigener Wallets nicht mit verwalteten fremden Wallets vermischen. LP-/
 
 Die tägliche Historie behält aktuelle Tageswerte, für 7–365 Tage alte Werte den neuesten verfügbaren Wert je ISO-Woche und darüber hinaus den neuesten je Monat. Historische Stichtagsberechnung und heutiger Bestand sind getrennte Verfahren.
 
+Seit 10.68 begrenzt die globale Wallet-Ansicht auch die Stichtagsansicht: Auswahl, Lesen, Berechnung, Speichern, Kursaktualisierung und Export verwenden dieselben persistierten Wallet-IDs. Coverage ist nach exakter Wallet-Menge und Zeitzone getrennt; alte globale Coverage wird nicht als Nachweis für Teilmengen verwendet. Beim Wechsel werden alte Resultate verworfen. Die vorhandene Snapshot-Unique-Constraint unterscheidet keine Zeitzonen; eine Neuberechnung ersetzt daher weiterhin die Positionen dieser ausgewählten Wallets am Stichtag.
+
 Quellreferenzen: `supabase/migrations/20261113095958_balance_history_retention_827.sql` · `supabase/functions/wallet-daily-refresh/` · `js/app.js`
 
 ## DAO1 / APTMDAO

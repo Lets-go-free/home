@@ -1,3 +1,9 @@
+# 10.68 – Stichtags-Wallet-Filter · 20261206-213941
+
+Globaler Personenfilter für Stichtagsbestände, exakte Wallet-IDs, Scope-gebundene Coverage, Schutz vor verspäteten Antworten und vor fremden Positionsänderungen. Kursrefresh ohne Bestandslöschung. Hilfe/Doku synchronisiert, lokale Tests bestanden, Live-Abnahme offen.
+
+---
+
 # 10.67 – Kontextbezogene Hilfe · 20261206-212640
 
 Support & Hilfe, ausführlichere Einleitungen für 29 Artikel und acht Themen, Entdecken-Nutzen, Fragezeichen an zugeordneten statischen und dynamischen Titeln (Hover, Tastatur, Touch). Keine fachliche Datenlogik geändert.

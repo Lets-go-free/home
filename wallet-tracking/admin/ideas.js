@@ -154,8 +154,8 @@
 // Künftig sollen Inhalts-/Status-/Prioritätsänderungen nach Möglichkeit nur in dieser Datei erfolgen.
 // Die Hauptseite lädt diese Datei bei jedem Seitenaufruf mit Cache-Buster neu.
 
-const ADMIN_IDEAS_MODULE_BUILD = "20261206-212640";
-const ADMIN_IDEAS_MODULE_TIMESTAMP = "06.12.2026 20:59:43 CET";
+const ADMIN_IDEAS_MODULE_BUILD = "20261206-213941";
+const ADMIN_IDEAS_MODULE_TIMESTAMP = "06.12.2026 21:39:41 CET";
 // Phase 5.33: Dashboard-Summary validiert und Start weiter entkoppelt. Apertum-native-Fehler behoben: interner Asset-Key "native" wird nie mehr als EVM-Adresse ABI-encodiert. TLN/BSC lp_position_cache wird beim Dashboard-Start walletübergreifend in einem Batch gelesen statt mit Einzelrequest pro Wallet. TLN "davon aktiv" zeigt bei unvollständig verifizierten Lifecycles keine scheinbar endgültige Zahl mehr, sondern bestätigte Aktive plus offene Partner; erst bei vollständiger Lifecycle-Abdeckung wird die Endzahl gesetzt. DAO1 Dashboard-Rewards werden gezielt aus vorhandenen project_transactions + project_transaction_asset_flows gelesen, ohne ensureLoaded()/vollständige DAO1-Tab-Initialisierung. Phase 5.35 ersetzt die frühere USD-Summary: Gesamt/Vorjahr/Jahr/Monat zeigen Originaltoken/-mengen; historische USD-Bewertungen sind dafür nicht erforderlich. DAO1 "aktiv" bleibt bewusst offen: aktueller Code enthält keinen belastbaren Bot-Target-/Completed-Contract-Proof. Reward-Zeilen der Projektkarten wieder als konsistente Kacheln gestaltet. Systemübersicht, Admin-Doku und Hilfe synchronisiert. Build 20260919-140811.
 // Phase 5.30: TLN/VOW-Contracts werden aus der allgemeinen CoinGecko-/GeckoTerminal-Preisermittlung ausgeschlossen und ausschließlich über die bestehende zentrale Projekt-PriceEngine bewertet (BSC PancakeSwap / ETH Uniswap). Dashboard zeigt Contract-Adressen einheitlich nur verkürzt mit Copy-Funktion; vollständige Adressen werden nicht zusätzlich als Symbolzeile ausgegeben. Preisrouten/-berechnungen selbst unverändert.
 // Phase 5.29: Dashboard-Gerüst wird unmittelbar nach Login sichtbar, bevor Chain-/DB-Konfiguration fertig geladen ist. TLN/VOW-Dashboardpreise zeigen tatsächliche DEX-Quelle (BSC PancakeSwap / ETH Uniswap) plus vorhandene Preisroute. DAO1 hat neu „Kurse und Pools“ als reine Sicht auf die bereits bestehende Apertum-Preislogik; keine neue Preisermittlung.
@@ -191,6 +191,13 @@ const ADMIN_IDEAS_MODULE_TIMESTAMP = "06.12.2026 20:59:43 CET";
 // Aenderung vom 30.10.2026 umgebaut. DB-Reset/Preview-Branch-Faehigkeit ist bei Migrationen mitzupruefen.
 
 const ADMIN_IDEAS = [
+  {
+    "status": "in_progress",
+    "category": "Dashboard",
+    "priority": "high",
+    "title": "Wallet-Ansicht bei Bestand per 31.12. durchgängig berücksichtigen",
+    "desc": "10.68: Wallet-Auswahl, Snapshot-Laden, Neuberechnung, Kursaktualisierung, Summen und Exporte verwenden die globale Ansicht und persistierte Wallet-IDs. Alte Ergebnisse beim Filterwechsel löschen; verspätete Antworten ignorieren. Coverage nach exakter Wallet-Menge und Zeitzone; überlappende veraltete Coverage beim Recompute verwerfen, fremde Positionen nicht verändern. Kursrefresh aktualisiert nur Preisfelder. Acht lokale Scope-Tests bestanden; produktive Browser-/DB-Abnahme inklusive eigener Wallets, fremder Person, leerem Stichtag, Export und Neuberechnung ausstehend. Bestehender nicht-atomarer Delete/Upsert und zeitzonenunabhängiger Unique-Key bleiben separate technische Grenzen."
+  },
   {
     "status": "in_progress",
     "category": "Token / Metadaten",

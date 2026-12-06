@@ -1,3 +1,9 @@
+# Kurzübergabe 10.68 · 20261206-213941
+
+Zuerst INSTALL.md und PROJECT_STATUS_OPEN_ITEMS.md lesen. Stichtagsansicht nutzt globalen Wallet-Filter durchgängig; acht lokale Scope-Tests bestanden, Live-Abnahme offen. Systemübersicht weiterhin offen. DAO-Testjob 18 zuletzt 21:09 CH: 14 staged, 3 partial inkl. Reto, 22 Schritte, 0 Fehler/Leases; aktuellen Stand separat prüfen, Job 17 aus.
+
+---
+
 # Kurzübergabe 10.67 · 20261206-212640
 
 Zuerst INSTALL.md, PROJECT_STATUS_OPEN_ITEMS.md und ADMIN_DOCUMENTATION.md lesen. Benutzerhilfe ergänzt: Support & Hilfe, Nutzen-Erklärungen und kontextbezogene Hilfe. Browser-Abnahme der vollständigen App und Systemübersicht offen. DAO-Testjob 18 zuletzt 21:09 CH: 14 staged, 3 partial inkl. Reto, 22 Schritte, 0 Fehler/Leases; aktuellen Stand separat prüfen. Job 17 bleibt aus.

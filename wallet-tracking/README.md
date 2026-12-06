@@ -1,3 +1,11 @@
+# WalletTracking – 10.68
+
+**Build 20261206-213941 · 06.12.2026 21:39:41 CET**
+
+Wallet-Ansicht gilt auch für Bestand per 31.12.; Hilfe und technische Dokumentation nachgeführt. Live-Abnahme offen.
+
+---
+
 # WalletTracking – 10.67
 
 **Build 20261206-212640 · 06.12.2026 21:26:40 CET**

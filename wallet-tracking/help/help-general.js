@@ -121,11 +121,11 @@ const articles = [
   {
     "group": "Analyse & Berichte",
     "title": "Bestand per 31.12.",
-    "answer": "Die Stichtagsübersicht zeigt Bestände zu einem bestimmten Jahresende und dient als Grundlage für deine persönlichen Unterlagen, etwa für die Steuererklärung. Kontrolliere dabei die gewählte Währung und allfällige fehlende Bewertungen.",
+    "answer": "Die Stichtagsübersicht zeigt Bestände zu einem bestimmten Jahresende und dient als Grundlage für deine persönlichen Unterlagen, etwa für die Steuererklärung. Mit der Wallet-Ansicht bestimmst du, wessen Vermögen angezeigt, berechnet und exportiert wird. So kannst du eigene Bestände für deine Steuerunterlagen getrennt von verwalteten Wallets auswerten. Kontrolliere dabei die gewählte Währung und allfällige fehlende Bewertungen.",
     "steps": [
       "Öffne Dashboard → Bestand per 31.12.",
-      "Wähle Stichtag, Zeitzone, Wallet und Preisgrundlage USD oder CHF (ESTV).",
-      "Prüfe fehlende Mengen und Preise vor der Verwendung der Auswertung."
+      "Wähle zuerst oben bei Wallet-Ansicht «Eigene Wallets», alle Personen oder eine bestimmte Person. Wähle danach im Tab Stichtag, Zeitzone, alle Wallets dieser Ansicht oder eine einzelne Wallet und die Preisgrundlage USD oder CHF (ESTV).",
+      "Gespeicherte Bestände werden automatisch für deine Auswahl geladen. Mit Neu berechnen ermittelst du die Bestände erneut; Nur Kurse aktualisieren ändert lediglich die Bewertung. Prüfe fehlende Mengen, Preise und die Abdeckung vor dem Excel- oder PDF-Export."
     ],
     "note": "Eine fehlende Bewertung ist nicht automatisch null.",
     "keywords": "steuer tax export",

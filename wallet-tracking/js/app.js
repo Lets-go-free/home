@@ -1414,6 +1414,7 @@ async function loadTaxEstvContext(dateStr,force=false){
     sb.from("tax_fx_rates").select("*").eq("tax_year",year).eq("from_currency","USD").eq("to_currency","CHF").maybeSingle(),
     sb.from("tax_asset_prices").select("*").eq("tax_year",year)
   ]);
+  if(taxEstvLoadedYear!==year)return;
   if(fx.error && fx.error.code!=="PGRST205")console.warn("ESTV USD/CHF",fx.error);
   if(assets.error && assets.error.code!=="PGRST205")console.warn("ESTV Assetpreise",assets.error);
   if(fx.data?.rate!=null)taxEstvFxRate=Number(fx.data.rate);
@@ -1480,59 +1481,109 @@ window.onTaxPriceBasisChange=onTaxPriceBasisChange;
 
 let taxSnapshotLoaded = false;
 
-function taxSnapshotWalletId(row){
-  const w=wallets.find(x=>String(x.dbId||x.id)===String(row.wallet_id));
-  return w?.dbId||w?.id||row.wallet_id||null;
+// 10.68: one exact wallet scope for reads, computation, writes and exports.
+let taxLoadVersion=0, taxLoadedKey=null, taxBusy=false;
+function taxSelectedWallets(walletSel="__all"){
+  return walletsForCurrentView().filter(w=>walletSel==="__all"||String(w.id)===String(walletSel));
 }
-async function loadTaxSnapshot(date,walletSel="__all"){
-  if(!currentUser||!date)return false;
-  await ensureDiscoveryCacheLoaded().catch(e=>console.warn("31.12. Spam-Klassifikation laden",e));
-  let q=sb.from("year_end_positions").select("*").eq("snapshot_date",date).order("wallet_id").order("chain_key").order("symbol");
-  if(walletSel!=="__all")q=q.eq("wallet_id",walletSel);
-  const {data,error}=await q;
-  if(error){if(error.code!=="PGRST205")console.warn("Gespeicherte Bestandesaufnahme:",error);return false;}
-  if(!data?.length)return false;
-  taxRows=data.map(r=>{
-    const w=wallets.find(x=>String(x.dbId||x.id)===String(r.wallet_id));
-    if(!w)return null;
-    return {wallet:w.label,wallet_address:walletAddressForChain(w,r.chain_key),chain:r.chain_key,asset:r.asset_key,symbol:r.symbol,amount:r.amount==null?null:Number(r.amount),decimals:r.decimals,block:r.block_ref,price_usd:r.price_usd==null?null:Number(r.price_usd),value_usd:r.value_usd==null?null:Number(r.value_usd),price_source:r.price_source,status:r.status,balance_source:r.balance_source,error:r.error_message||null,wallet_id:r.wallet_id};
-  }).filter(Boolean);
-  taxRemoveUserMarkedSpamRows();
-  let cq=sb.from("year_end_coverage").select("*").eq("snapshot_date",date);
-  if(walletSel!=="__all")cq=cq.eq("wallet_scope",walletSel);
-  else cq=cq.eq("wallet_scope","__all");
-  const cr=await cq; taxCoverage=(cr.data||[]).map(c=>({chain:c.chain_key,status:c.status,scope:c.scope,detail:c.detail}));
-  taxSnapshotLoaded=true;if(taxIsEstvMode())await loadTaxEstvContext(date);updateTaxPriceBasisNote();renderTaxResults(date,document.getElementById("taxTimezone")?.value||"Europe/Zurich");
-  document.getElementById("taxExcelBtn").disabled=false;document.getElementById("taxPdfBtn").disabled=false;
-  taxSetStatus("ready",`Gespeicherte Bestandesaufnahme vom ${date} geladen.`,`Keine Blockchain-Abfragen erforderlich. Mit „Neu berechnen“ kann der Stichtag vollständig aktualisiert werden.`);
-  return true;
+function taxContext(date,walletSel="__all",tz=document.getElementById("taxTimezone")?.value||"Europe/Zurich"){
+  const selected=taxSelectedWallets(walletSel);
+  const ids=[...new Set(selected.map(w=>persistedWalletDbId(w)).filter(Boolean))].sort();
+  const user=currentUser?.id||"";
+  // Exact wallet set, not an owner label or the legacy global __all bucket.
+  const scope=`v1068:${tz}:${ids.join(",")}`;
+  return {date,tz,selected,ids,user,scope,key:JSON.stringify([user,date,scope]),persistable:selected.length>0&&selected.every(w=>persistedWalletDbId(w))};
 }
-async function saveTaxSnapshot(date,tz,walletSel){
-  if(!currentUser||!date)return;
-  const selected=walletSel==="__all"?wallets:wallets.filter(w=>String(w.id)===String(walletSel));
-  const ids=new Set(selected.map(w=>persistedWalletDbId(w)).filter(Boolean));
-  if(ids.size)await sb.from("year_end_positions").delete().eq("snapshot_date",date).in("wallet_id",[...ids]);
-  const payload=taxRows.filter(r=>{const w=selected.find(x=>x.label===r.wallet&&walletAddressForChain(x,r.chain)===r.wallet_address);return !!w?.dbId;}).map(r=>{
-    const w=selected.find(x=>x.label===r.wallet&&walletAddressForChain(x,r.chain)===r.wallet_address);
-    return {user_id:currentUser.id,snapshot_date:date,timezone:tz,wallet_id:w.dbId,chain_key:r.chain,asset_key:r.asset||"native",symbol:r.symbol||null,decimals:r.decimals??null,amount:r.amount??null,block_ref:r.block??null,price_usd:r.price_usd??null,value_usd:r.value_usd??null,balance_source:r.balance_source||null,price_source:r.price_source||null,status:r.status||"verifiziert",error_message:r.error||null,calculated_at:new Date().toISOString()};
-  });
+function taxCurrentContext(){return taxContext(document.getElementById("taxDate")?.value||"",document.getElementById("taxWalletSelect")?.value||"__all");}
+function taxContextCurrent(ctx){return ctx.key===taxCurrentContext().key;}
+function taxExportReady(){return !taxBusy&&taxLoadedKey===taxCurrentContext().key&&taxRows.length>0;}
+function taxUpdateButtons(){
+  for(const id of ["taxExcelBtn","taxPdfBtn"]){const el=document.getElementById(id);if(el)el.disabled=!taxExportReady();}
+  for(const id of ["taxRunBtn","taxPriceRefreshBtn"]){const el=document.getElementById(id);if(el)el.disabled=taxBusy||!taxCurrentContext().persistable;}
+}
+function taxClearDisplay(){
+  taxRows=[];taxCoverage=[];taxSnapshotLoaded=false;taxLoadedKey=null;
+  for(const id of ["taxSummary","taxResults"]){const el=document.getElementById(id);if(el)el.innerHTML="";}
+  taxUpdateButtons();
+}
+function taxLockControls(locked){
+  taxBusy=locked;
+  for(const id of ["globalWalletPersonFilter","taxWalletSelect","taxDate","taxTimezone","taxPriceBasis"]){const el=document.getElementById(id);if(el)el.disabled=locked;}
+  if(!locked)taxUpdatePriceBasisAvailability();
+  taxUpdateButtons();
+}
+async function loadTaxSnapshot(date,walletSel="__all",internal=false){
+  if(taxBusy&&!internal)return false;
+  const ctx=taxContext(date,walletSel),version=++taxLoadVersion;
+  taxClearDisplay();
+  const valid=()=>version===taxLoadVersion&&taxContextCurrent(ctx);
+  if(!ctx.user||!date||!ctx.persistable){taxSetStatus("ready","Keine gespeicherten Wallets in dieser Auswahl.");return false;}
+  taxSetStatus("loading","Gespeicherte Bestandesaufnahme wird geladen…");
+  try{
+    await ensureDiscoveryCacheLoaded().catch(e=>console.warn("31.12. Spam-Klassifikation laden",e));
+    const data=[];
+    for(let offset=0;;offset+=500){
+      const page=await sb.from("year_end_positions").select("*").eq("user_id",ctx.user).eq("snapshot_date",date).eq("timezone",ctx.tz).in("wallet_id",ctx.ids).order("wallet_id").order("chain_key").order("asset_key").range(offset,offset+499);
+      if(page.error)throw page.error;
+      if(!valid())return false;
+      data.push(...(page.data||[]));if((page.data||[]).length<500)break;
+    }
+    if(!valid())return false;
+    const cr=await sb.from("year_end_coverage").select("*").eq("user_id",ctx.user).eq("snapshot_date",date).eq("wallet_scope",ctx.scope);
+    if(cr.error)throw cr.error;
+    if(taxIsEstvMode()){await loadTaxEstvContext(date,true);if(!valid())return false;if(!Number.isFinite(taxEstvFxRate)){const sel=document.getElementById("taxPriceBasis");if(sel)sel.value="usd";}}
+    if(!valid())return false;
+    const byId=new Map(ctx.selected.map(w=>[String(persistedWalletDbId(w)),w]));
+    taxRows=(data||[]).map(r=>{
+      const w=byId.get(String(r.wallet_id));if(!w)return null;
+      return {wallet:w.label,wallet_address:walletAddressForChain(w,r.chain_key),chain:r.chain_key,asset:r.asset_key,symbol:r.symbol,amount:r.amount==null?null:Number(r.amount),decimals:r.decimals,block:r.block_ref,price_usd:r.price_usd==null?null:Number(r.price_usd),value_usd:r.value_usd==null?null:Number(r.value_usd),price_source:r.price_source,status:r.status,balance_source:r.balance_source,error:r.error_message||null,wallet_id:r.wallet_id};
+    }).filter(Boolean);
+    taxRemoveUserMarkedSpamRows();
+    taxCoverage=(cr.data||[]).map(c=>({chain:c.chain_key,status:c.status,scope:c.scope,detail:c.detail}));
+    taxSnapshotLoaded=true;taxLoadedKey=ctx.key;
+    updateTaxPriceBasisNote();renderTaxResults(date,ctx.tz);taxUpdateButtons();
+    taxSetStatus("ready",taxRows.length?`Gespeicherte Bestandesaufnahme vom ${date} geladen.`:"Keine gespeicherten Positionen für diese Auswahl.",taxCoverage.length?"Keine Blockchain-Abfragen erforderlich.":"Keine passende Abdeckungsprüfung gespeichert. Bei Bedarf neu berechnen; fehlende Positionen sind kein Nachweis eines Nullbestands.");
+    return taxRows.length>0;
+  }catch(e){if(valid()){taxClearDisplay();taxSetStatus("error",e.message||String(e));}return false;}
+}
+async function saveTaxSnapshot(ctx,{pricesOnly=false}={}){
+  if(!ctx.persistable||!taxContextCurrent(ctx))throw Error("Wallet-Auswahl geändert oder nicht gespeichert; Speichern abgebrochen.");
+  const ids=new Set(ctx.ids);
+  if(taxRows.some(r=>!ids.has(String(r.wallet_id))))throw Error("Stichtagsposition ausserhalb der gewählten Wallets.");
+  const payload=taxRows.map(r=>({user_id:ctx.user,snapshot_date:ctx.date,timezone:ctx.tz,wallet_id:r.wallet_id,chain_key:r.chain,asset_key:r.asset||"native",symbol:r.symbol||null,decimals:r.decimals??null,amount:r.amount??null,block_ref:r.block??null,price_usd:r.price_usd??null,value_usd:r.value_usd??null,balance_source:r.balance_source||null,price_source:r.price_source||null,status:r.status||"verifiziert",error_message:r.error||null,calculated_at:new Date().toISOString()}));
+  if(pricesOnly){
+    // Never delete or recreate balances in a price-only refresh.
+    for(const r of payload){
+      const {error}=await sb.from("year_end_positions").update({price_usd:r.price_usd,value_usd:r.value_usd,price_source:r.price_source}).eq("user_id",ctx.user).eq("snapshot_date",ctx.date).eq("timezone",ctx.tz).eq("wallet_id",r.wallet_id).eq("chain_key",r.chain_key).eq("asset_key",r.asset_key);
+      if(error)throw error;
+    }
+    return;
+  }
+  // Existing schema has one snapshot per wallet/date/asset, irrespective of timezone.
+  // Recomputing part of a combined scope invalidates its old coverage, not its positions.
+  const prior=await sb.from("year_end_coverage").select("wallet_scope").eq("user_id",ctx.user).eq("snapshot_date",ctx.date);
+  if(prior.error)throw prior.error;
+  const overlapping=[...new Set((prior.data||[]).map(r=>r.wallet_scope).filter(k=>k==="__all"||ids.has(k)||(String(k).startsWith("v1068:")&&String(k).split(":").slice(2).join(":").split(",").some(id=>ids.has(id)))))];
+  if(overlapping.length){const d=await sb.from("year_end_coverage").delete().eq("user_id",ctx.user).eq("snapshot_date",ctx.date).in("wallet_scope",overlapping);if(d.error)throw d.error;}
+  const del=await sb.from("year_end_positions").delete().eq("user_id",ctx.user).eq("snapshot_date",ctx.date).in("wallet_id",ctx.ids);if(del.error)throw del.error;
   if(payload.length){const {error}=await sb.from("year_end_positions").upsert(payload,{onConflict:"user_id,snapshot_date,wallet_id,chain_key,asset_key"});if(error)throw error;}
-  const scope=walletSel==="__all"?"__all":String(walletSel);
-  await sb.from("year_end_coverage").delete().eq("snapshot_date",date).eq("wallet_scope",scope);
-  const cp=taxCoverage.map(c=>({user_id:currentUser.id,snapshot_date:date,wallet_scope:scope,chain_key:c.chain,status:c.status,scope:c.scope||null,detail:c.detail||null,calculated_at:new Date().toISOString()}));
+  const cd=await sb.from("year_end_coverage").delete().eq("user_id",ctx.user).eq("snapshot_date",ctx.date).eq("wallet_scope",ctx.scope);if(cd.error)throw cd.error;
+  const cp=taxCoverage.map(c=>({user_id:ctx.user,snapshot_date:ctx.date,wallet_scope:ctx.scope,chain_key:c.chain,status:c.status,scope:c.scope||null,detail:c.detail||null,calculated_at:new Date().toISOString()}));
   if(cp.length){const {error}=await sb.from("year_end_coverage").upsert(cp,{onConflict:"user_id,snapshot_date,wallet_scope,chain_key"});if(error)throw error;}
   taxSnapshotLoaded=true;
 }
 async function refreshTaxPricesOnly(){
-  const date=document.getElementById("taxDate")?.value,walletSel=document.getElementById("taxWalletSelect")?.value||"__all";if(!date)return;
-  if(taxIsEstvMode()&&!(await taxEnsureEstvAvailable(date,{alertUser:true})))return;
-  await ensureDiscoveryCacheLoaded().catch(e=>console.warn("31.12. Spam-Klassifikation laden",e));
-  taxRemoveUserMarkedSpamRows();
-  if(!taxRows.length && !(await loadTaxSnapshot(date,walletSel)))return alert("Für diesen Stichtag ist noch keine gespeicherte Bestandesaufnahme vorhanden.");
-  const btn=document.getElementById("taxPriceRefreshBtn");btn.disabled=true;btn.textContent="Kurse werden aktualisiert…";taxPriceCache.clear();
-  try{for(let i=0;i<taxRows.length;i++){const r=taxRows[i];if(r.status!=="verifiziert"||!(Number(r.amount)>0))continue;const asset=r.asset==="native"?"native":{address:r.asset,symbol:r.symbol,decimals:r.decimals,coingeckoId:predefinedTokenCoinGeckoIds[r.chain+"|"+normalizeAddress(r.asset,r.chain)]||null};const hp=await taxHistoricalPrice(r.chain,asset,date,r.block);if(hp){r.price_usd=hp.price;r.value_usd=Number(r.amount)*hp.price;r.price_source=hp.source;}}
-    await saveTaxSnapshot(date,document.getElementById("taxTimezone")?.value||"Europe/Zurich",walletSel);renderTaxResults(date,document.getElementById("taxTimezone")?.value||"");taxSetStatus("ready","Historische Kurse aktualisiert.","Gespeicherte Bestände wurden nicht erneut von der Blockchain geladen.");
-  }catch(e){taxSetStatus("error",e.message||String(e));}finally{btn.disabled=false;btn.textContent="Nur Kurse aktualisieren";}
+  if(taxBusy)return;
+  const ctx=taxCurrentContext();if(!ctx.date||!ctx.persistable)return;
+  taxLockControls(true);
+  const btn=document.getElementById("taxPriceRefreshBtn");btn.textContent="Kurse werden aktualisiert…";
+  try{
+    if(taxIsEstvMode()&&!(await taxEnsureEstvAvailable(ctx.date,{alertUser:true})))return;
+    if(!(await loadTaxSnapshot(ctx.date,document.getElementById("taxWalletSelect")?.value||"__all",true)))return;
+    taxPriceCache.clear();
+    for(const r of taxRows){if(r.status!=="verifiziert"||!(Number(r.amount)>0))continue;const asset=r.asset==="native"?"native":{address:r.asset,symbol:r.symbol,decimals:r.decimals,coingeckoId:predefinedTokenCoinGeckoIds[r.chain+"|"+normalizeAddress(r.asset,r.chain)]||null};const hp=await taxHistoricalPrice(r.chain,asset,ctx.date,r.block);if(hp){r.price_usd=hp.price;r.value_usd=Number(r.amount)*hp.price;r.price_source=hp.source;}}
+    await saveTaxSnapshot(ctx,{pricesOnly:true});renderTaxResults(ctx.date,ctx.tz);taxSetStatus("ready","Historische Kurse aktualisiert.","Gespeicherte Bestände wurden nicht erneut von der Blockchain geladen.");
+  }catch(e){taxClearDisplay();taxSetStatus("error",e.message||String(e));}finally{btn.textContent="Nur Kurse aktualisieren";taxLockControls(false);if(!taxContextCurrent(ctx))renderTaxWalletSelect();}
 }
 
 function taxEligibleChains(){
@@ -1543,19 +1594,20 @@ function taxEligibleChains(){
 }
 
 function renderTaxWalletSelect(){
-  const el=document.getElementById("taxWalletSelect");
-  if(!el)return;
-  const current=el.value;
-  el.innerHTML='<option value="__all">Alle Wallets</option>'+wallets.map(w=>`<option value="${w.id}">${escapeAttr(w.label)}</option>`).join("");
-  if(current==="__all" || wallets.some(w=>String(w.id)===String(current)))el.value=current;
-  else el.value="__all";
-  const date=document.getElementById("taxDate");
-  if(date && !date.value){const y=new Date().getFullYear()-1;date.value=`${y}-12-31`;}
-  if(date&&!date.dataset.snapshotBound){date.dataset.snapshotBound="1";date.addEventListener("change",async()=>{
-    taxEstvLoadedYear=null;taxUpdatePriceBasisAvailability();updateTaxPriceBasisNote();
-    if(taxIsEstvMode()&&!(await taxEnsureEstvAvailable(date.value,{alertUser:false}))){const sel=document.getElementById("taxPriceBasis");if(sel)sel.value="usd";updateTaxPriceBasisNote();}
-    await loadTaxSnapshot(date.value,el.value);
-  });el.addEventListener("change",()=>loadTaxSnapshot(date.value,el.value));taxUpdatePriceBasisAvailability();updateTaxPriceBasisNote();setTimeout(()=>loadTaxSnapshot(date.value,el.value),0);}
+  const el=document.getElementById("taxWalletSelect");if(!el||taxBusy)return;
+  const current=el.value,visible=walletsForCurrentView();
+  el.innerHTML='<option value="__all">Alle Wallets dieser Ansicht</option>'+visible.map(w=>`<option value="${escapeAttr(w.id)}">${escapeAttr(w.label)}</option>`).join("");
+  el.value=visible.some(w=>String(w.id)===String(current))?current:"__all";
+  const date=document.getElementById("taxDate");if(!date)return;
+  if(!date.value){const y=new Date().getFullYear()-1;date.value=`${y}-12-31`;}
+  if(!date.dataset.snapshotBound){
+    date.dataset.snapshotBound="1";
+    date.addEventListener("change",()=>{taxEstvLoadedYear=null;taxUpdatePriceBasisAvailability();updateTaxPriceBasisNote();void loadTaxSnapshot(date.value,el.value);});
+    el.addEventListener("change",()=>loadTaxSnapshot(date.value,el.value));
+    document.getElementById("taxTimezone")?.addEventListener("change",()=>loadTaxSnapshot(date.value,el.value));
+  }
+  taxUpdatePriceBasisAvailability();updateTaxPriceBasisNote();
+  void loadTaxSnapshot(date.value,el.value);
 }
 
 function taxSetStatus(kind,text,detail=""){
@@ -2714,12 +2766,12 @@ async function taxEvmChain(chain,selectedWallets,targetEpoch,dateStr){
       if(amount>0){
         const hp=await taxHistoricalPrice(chain,"native",dateStr,bi.block);
         if(!hp)priceMissing++;
-        taxRows.push({wallet:w.label,wallet_address:address,chain,block:bi.block,block_timestamp:targetEpoch,asset:"native",
+        taxRows.push({wallet_id:persistedWalletDbId(w),wallet:w.label,wallet_address:address,chain,block:bi.block,block_timestamp:targetEpoch,asset:"native",
           symbol:NATIVE_SYMBOL[chain]||chain.toUpperCase(),amount,price_usd:hp?.price??null,value_usd:hp?amount*hp.price:null,
           price_source:hp?.source||null,status:"verifiziert",balance_source:nativeBalance.source});
         verified++;
       }
-    }catch(e){errors++;taxRows.push({wallet:w.label,wallet_address:address,chain,block:bi.block,asset:"native",symbol:NATIVE_SYMBOL[chain]||chain.toUpperCase(),status:"nicht verifizierbar",error:e.message,balance_source:"Routescan balancehistory"});}
+    }catch(e){errors++;taxRows.push({wallet_id:persistedWalletDbId(w),wallet:w.label,wallet_address:address,chain,block:bi.block,asset:"native",symbol:NATIVE_SYMBOL[chain]||chain.toUpperCase(),status:"nicht verifizierbar",error:e.message,balance_source:"Routescan balancehistory"});}
     for(const token of tokens){
       try{
         const b=await taxEvmTokenBalance(chain,address,token,bi.block,persistCtx,w.dbId||w.id);
@@ -2733,7 +2785,7 @@ async function taxEvmChain(chain,selectedWallets,targetEpoch,dateStr){
           const hp=await taxHistoricalPrice(chain,token,dateStr,bi.block);
           if(!hp)priceMissing++;
           const projectLabel=stakingProject==="tln_vow"?"TLN/VOW":stakingProject==="dao1"?"DAO1":stakingProject===GENERIC_LP_PROJECT_KEY?"LP-Staking":stakingProject;
-          taxRows.push({wallet:w.label,wallet_address:address,chain,block:bi.block,block_timestamp:targetEpoch,asset:token.address,
+          taxRows.push({wallet_id:persistedWalletDbId(w),wallet:w.label,wallet_address:address,chain,block:bi.block,block_timestamp:targetEpoch,asset:token.address,
             symbol:token.symbol,amount:economicAmount,decimals:b.decimals,price_usd:hp?.price??null,value_usd:hp?economicAmount*hp.price:null,
             price_source:hp?.source||null,status:"verifiziert",balance_source:stakingProject&&stakedLp>0?`${b.source} + ${projectLabel} Staking-Cache (${stakedLp} LP gestakt)`:b.source,
             _tlnGenericStakedAmount:stakingProject==="tln_vow"?Number(stakedLp||0):0,_genericStakedProject:stakingProject||null,_trustedStakingAsset:stakedLp>0});
@@ -2790,12 +2842,12 @@ async function taxBitcoinChain(chain,selectedWallets,targetEpoch,dateStr){
       const r=await taxBitcoinWallet(chain,w,targetEpoch,dateStr);
       if(r?.amount>0){
         if(!r.hp)priceMissing++;
-        taxRows.push({wallet:w.label,wallet_address:address,chain,asset:"native",symbol:NATIVE_SYMBOL[chain]||"BTC",
+        taxRows.push({wallet_id:persistedWalletDbId(w),wallet:w.label,wallet_address:address,chain,asset:"native",symbol:NATIVE_SYMBOL[chain]||"BTC",
           amount:r.amount,price_usd:r.hp?.price??null,value_usd:r.hp?r.amount*r.hp.price:null,price_source:r.hp?.source||null,
           status:"verifiziert",balance_source:r.source});
         verified++;
       }
-    }catch(e){errors++;taxRows.push({wallet:w.label,wallet_address:address,chain,asset:"native",symbol:NATIVE_SYMBOL[chain]||"BTC",status:"nicht verifizierbar",error:e.message,balance_source:"Blockstream Tx-Rekonstruktion"});}
+    }catch(e){errors++;taxRows.push({wallet_id:persistedWalletDbId(w),wallet:w.label,wallet_address:address,chain,asset:"native",symbol:NATIVE_SYMBOL[chain]||"BTC",status:"nicht verifizierbar",error:e.message,balance_source:"Blockstream Tx-Rekonstruktion"});}
   }
   taxCoverageSet(chain,errors?"teilweise":"berücksichtigt",`${ws.length} Wallet(s) geprüft · ${verified} positive BTC-Bestände${priceMissing?` · ${priceMissing} ohne Kurs`:""}${errors?` · ${errors} Fehler`:""}`,"BTC exakt · bestätigte Blockstream-Transaktionshistorie");
 }
@@ -2838,14 +2890,14 @@ async function taxXrpChain(chain,selectedWallets,targetEpoch,dateStr){
       if(amount>0){
         const hp=await taxHistoricalPrice(chain,"native",dateStr);
         if(!hp)priceMissing++;
-        taxRows.push({wallet:w.label,wallet_address:address,chain,asset:"native",symbol:NATIVE_SYMBOL[chain]||"XRP",amount,
+        taxRows.push({wallet_id:persistedWalletDbId(w),wallet:w.label,wallet_address:address,chain,asset:"native",symbol:NATIVE_SYMBOL[chain]||"XRP",amount,
           block:ledger,price_usd:hp?.price??null,value_usd:hp?amount*hp.price:null,price_source:hp?.source||null,status:"verifiziert",
           balance_source:`XRPL account_info @ Ledger ${ledger}`});
         verified++;
       }
     }catch(e){
       if(/actNotFound|Account not found/i.test(e.message||""))continue;
-      errors++;taxRows.push({wallet:w.label,wallet_address:address,chain,asset:"native",symbol:NATIVE_SYMBOL[chain]||"XRP",block:ledger,status:"nicht verifizierbar",error:e.message,balance_source:`XRPL account_info @ Ledger ${ledger}`});
+      errors++;taxRows.push({wallet_id:persistedWalletDbId(w),wallet:w.label,wallet_address:address,chain,asset:"native",symbol:NATIVE_SYMBOL[chain]||"XRP",block:ledger,status:"nicht verifizierbar",error:e.message,balance_source:`XRPL account_info @ Ledger ${ledger}`});
     }
   }
   taxCoverageSet(chain,errors?"teilweise":"berücksichtigt",`${ws.length} Wallet(s) geprüft · ${verified} positive XRP-Bestände${priceMissing?` · ${priceMissing} ohne Kurs`:""}${errors?` · ${errors} Fehler`:""}`,"XRP nativ exakt · Full-History Ledger");
@@ -2871,10 +2923,10 @@ async function taxSolanaChains(selectedWallets,targetEpoch,dateStr){
   const chains=Object.keys(CHAIN_CONFIG).filter(c=>CHAIN_CONFIG[c]?.walletType==="sol");
   for(const chain of chains){const ws=taxChainWallets(selectedWallets,chain);if(!ws.length)continue;let verified=0,errors=0,priceMissing=0;
     for(const w of ws){const address=walletAddressForChain(w,chain);try{taxSetStatus("loading",`Solana: ${w.label} · historischer Slot und Bestände…`);const r=await taxSolNativeWallet(chain,w,targetEpoch,dateStr);
-      if(r?.amount>0){if(!r.hp)priceMissing++;taxRows.push({wallet:w.label,wallet_address:r.address,chain,asset:"native",symbol:NATIVE_SYMBOL[chain]||"SOL",amount:r.amount,block:r.slot,price_usd:r.hp?.price??null,value_usd:r.hp?r.amount*r.hp.price:null,price_source:r.hp?.source||null,status:"verifiziert",balance_source:r.source});verified++;}
+      if(r?.amount>0){if(!r.hp)priceMissing++;taxRows.push({wallet_id:persistedWalletDbId(w),wallet:w.label,wallet_address:r.address,chain,asset:"native",symbol:NATIVE_SYMBOL[chain]||"SOL",amount:r.amount,block:r.slot,price_usd:r.hp?.price??null,value_usd:r.hp?r.amount*r.hp.price:null,price_source:r.hp?.source||null,status:"verifiziert",balance_source:r.source});verified++;}
       if(r?.slot!=null){let pageKey=null;do{const cfg={slot:r.slot,pageLimit:1000};if(pageKey)cfg.pageKey=pageKey;const tr=await solRpcTax(chain,"getTokenAccountsByOwnerAtSlot",[address,{},cfg]),vals=tr?.value||tr?.accounts||[];
-        for(const x of vals){const info=x?.account?.data?.parsed?.info||x?.data?.parsed?.info||{},mint=info.mint||x?.mint,ta=info.tokenAmount||x?.tokenAmount||{},amount=Number(ta.uiAmountString??ta.uiAmount??0);if(!mint||!(amount>0))continue;const k=chain+"|"+normalizeAddress(mint,chain),tok={address:mint,symbol:predefinedTokenSymbols[k]||x?.symbol||String(mint).slice(0,6)+"…",decimals:Number(ta.decimals??predefinedTokenDecimals[k]??0),coingeckoId:predefinedTokenCoinGeckoIds[k]||null},hp=await taxHistoricalPrice(chain,tok,dateStr,r.slot);if(!hp)priceMissing++;taxRows.push({wallet:w.label,wallet_address:address,chain,asset:mint,symbol:tok.symbol,amount,decimals:tok.decimals,block:r.slot,price_usd:hp?.price??null,value_usd:hp?amount*hp.price:null,price_source:hp?.source||null,status:"verifiziert",balance_source:`Alchemy getTokenAccountsByOwnerAtSlot @ Slot ${r.slot}`});verified++;}pageKey=tr?.pageKey||null;}while(pageKey);}
-    }catch(e){errors++;taxRows.push({wallet:w.label,wallet_address:address,chain,asset:"native",symbol:NATIVE_SYMBOL[chain]||"SOL",status:"nicht verifizierbar",error:e.message,balance_source:"Alchemy Solana Account Archive"});}}
+        for(const x of vals){const info=x?.account?.data?.parsed?.info||x?.data?.parsed?.info||{},mint=info.mint||x?.mint,ta=info.tokenAmount||x?.tokenAmount||{},amount=Number(ta.uiAmountString??ta.uiAmount??0);if(!mint||!(amount>0))continue;const k=chain+"|"+normalizeAddress(mint,chain),tok={address:mint,symbol:predefinedTokenSymbols[k]||x?.symbol||String(mint).slice(0,6)+"…",decimals:Number(ta.decimals??predefinedTokenDecimals[k]??0),coingeckoId:predefinedTokenCoinGeckoIds[k]||null},hp=await taxHistoricalPrice(chain,tok,dateStr,r.slot);if(!hp)priceMissing++;taxRows.push({wallet_id:persistedWalletDbId(w),wallet:w.label,wallet_address:address,chain,asset:mint,symbol:tok.symbol,amount,decimals:tok.decimals,block:r.slot,price_usd:hp?.price??null,value_usd:hp?amount*hp.price:null,price_source:hp?.source||null,status:"verifiziert",balance_source:`Alchemy getTokenAccountsByOwnerAtSlot @ Slot ${r.slot}`});verified++;}pageKey=tr?.pageKey||null;}while(pageKey);}
+    }catch(e){errors++;taxRows.push({wallet_id:persistedWalletDbId(w),wallet:w.label,wallet_address:address,chain,asset:"native",symbol:NATIVE_SYMBOL[chain]||"SOL",status:"nicht verifizierbar",error:e.message,balance_source:"Alchemy Solana Account Archive"});}}
     taxCoverageSet(chain,errors?"teilweise":"berücksichtigt",`${ws.length} Wallet(s) geprüft · ${verified} positive SOL/SPL-Position(en)${priceMissing?` · ${priceMissing} ohne Kurs`:""}${errors?` · ${errors} Fehler`:""}`,"SOL + SPL/Token-2022 · Alchemy historischer Slot");
   }
 }
@@ -2920,7 +2972,7 @@ async function appendTlnStakingToTaxSnapshot(selectedWallets,targetEpoch,dateStr
     }
     if(hp?.price!=null)valued++;
     const walletAddress=walletAddressForChain(w,'bsc');
-    const existing=taxRows.find(r=>r.status==='verifiziert'&&r.chain==='bsc'&&normalizeAddress(r.wallet_address,'bsc')===normalizeAddress(walletAddress,'bsc')&&normalizeAddress(r.asset,'bsc')===asset);
+    const existing=taxRows.find(r=>r.status==='verifiziert'&&r.chain==='bsc'&&String(r.wallet_id)===String(persistedWalletDbId(w))&&normalizeAddress(r.wallet_address,'bsc')===normalizeAddress(walletAddress,'bsc')&&normalizeAddress(r.asset,'bsc')===asset);
     if(existing){
       // taxEvmChain kann denselben LP-Principal bereits über den generischen LP-History-Cache
       // ergänzt haben. Der verifizierte TLN/VOW-Lifecycle ist die fachliche Quelle: wir
@@ -2934,7 +2986,7 @@ async function appendTlnStakingToTaxSnapshot(selectedWallets,targetEpoch,dateStr
       existing.balance_source=[String(existing.balance_source||'').replace(/\s*\+\s*TLN\/VOW Staking-Cache \([^)]*\)/g,''),'TLN/VOW Staking-Principal · bis tatsächlicher Unstake Eigentum'].filter(Boolean).join(' + ');
       existing._trustedStakingAsset=true;
     }else{
-      taxRows.push({wallet:w.label,wallet_address:walletAddress,chain:'bsc',asset,symbol:token.symbol,amount:Number(pos.amount),decimals:token.decimals,block,
+      taxRows.push({wallet_id:persistedWalletDbId(w),wallet:w.label,wallet_address:walletAddress,chain:'bsc',asset,symbol:token.symbol,amount:Number(pos.amount),decimals:token.decimals,block,
         price_usd:hp?.price??null,value_usd:hp?.price!=null?Number(pos.amount)*hp.price:null,price_source:hp?.source||null,status:'verifiziert',
         balance_source:'TLN/VOW Staking-Principal · aktiv oder freigegeben, aber am Stichtag noch nicht unstaked',_trustedStakingAsset:true});
     }
@@ -2945,26 +2997,21 @@ async function appendTlnStakingToTaxSnapshot(selectedWallets,targetEpoch,dateStr
 }
 
 async function runTaxSnapshot(){
-  const btn=document.getElementById("taxRunBtn");
-  await ensureDiscoveryCacheLoaded().catch(e=>console.warn("31.12. Spam-Klassifikation laden",e));
-  const date=document.getElementById("taxDate")?.value;
-  const tz=document.getElementById("taxTimezone")?.value||"Europe/Zurich";
-  const walletSel=document.getElementById("taxWalletSelect")?.value||"__all";
+  if(taxBusy)return;
+  const ctx=taxCurrentContext(),{date,tz,selected:selectedWallets}=ctx;
   if(!date)return alert("Bitte Stichtag wählen.");
-  if(taxIsEstvMode()&&!(await taxEnsureEstvAvailable(date,{alertUser:true})))return;
-  const targetEpoch=zonedEndOfDayEpoch(date,tz);
-  const selectedWallets=walletSel==="__all"?wallets:wallets.filter(w=>String(w.id)===String(walletSel));
-  taxRows=[];taxCoverage=[];taxPriceCache.clear();
-  Object.assign(taxApertumPairPerf,{cacheHits:0,intervalBuilds:0,fullBuilds:0,rpcRanges:0});
-  Object.assign(taxBscPricePerf,{deterministicHits:0,engineFallbacks:0});
-  // Phase 6.85: alle bekannten Stichtagsbloecke fuer den Lauf mit genau EINER Supabase-Abfrage vorladen.
-  // Das spart nach Reload die Archive-RPC-Binaersuche je EVM-Chain.
-  const evmChainsForRun=Object.keys(CHAIN_CONFIG).filter(c=>CHAIN_CONFIG[c]?.walletType==="evm"&&taxChainWallets(selectedWallets,c).length);
-  await taxLoadPersistentBlockContexts(targetEpoch,evmChainsForRun);
-  btn.disabled=true;btn.textContent="Stichtagsbestand wird ermittelt…";
-  document.getElementById("taxExcelBtn").disabled=true;
-  document.getElementById("taxPdfBtn").disabled=true;
+  if(!ctx.persistable)return alert("Keine gespeicherten Wallets in dieser Auswahl.");
+  const btn=document.getElementById("taxRunBtn");
+  ++taxLoadVersion;taxLockControls(true);taxClearDisplay();btn.textContent="Stichtagsbestand wird ermittelt…";
   try{
+    await ensureDiscoveryCacheLoaded().catch(e=>console.warn("31.12. Spam-Klassifikation laden",e));
+    if(taxIsEstvMode()&&!(await taxEnsureEstvAvailable(date,{alertUser:true})))return;
+    const targetEpoch=zonedEndOfDayEpoch(date,tz);
+    taxPriceCache.clear();
+    Object.assign(taxApertumPairPerf,{cacheHits:0,intervalBuilds:0,fullBuilds:0,rpcRanges:0});
+    Object.assign(taxBscPricePerf,{deterministicHits:0,engineFallbacks:0});
+    const evmChainsForRun=Object.keys(CHAIN_CONFIG).filter(c=>CHAIN_CONFIG[c]?.walletType==="evm"&&taxChainWallets(selectedWallets,c).length);
+    await taxLoadPersistentBlockContexts(targetEpoch,evmChainsForRun);
     const configured=Object.keys(CHAIN_CONFIG);
     // Declare every chain that is relevant to the selected wallet(s).
     for(const chain of configured){
@@ -2993,10 +3040,8 @@ async function runTaxSnapshot(){
     taxRemoveUserMarkedSpamRows();
     if(taxIsEstvMode())await loadTaxEstvContext(date);
     updateTaxPriceBasisNote();
-    renderTaxResults(date,tz);
-    await saveTaxSnapshot(date,tz,walletSel);
-    document.getElementById("taxExcelBtn").disabled=taxRows.length===0;
-    document.getElementById("taxPdfBtn").disabled=taxRows.length===0;
+    await saveTaxSnapshot(ctx);
+    taxLoadedKey=ctx.key;renderTaxResults(date,tz);
     const ok=taxRows.filter(r=>r.status==="verifiziert").length,bad=taxRows.filter(r=>r.status!=="verifiziert").length;
     const covered=taxCoverage.filter(r=>r.status==="berücksichtigt").length,partial=taxCoverage.filter(r=>r.status==="teilweise").length;
     const omitted=taxCoverage.length-covered-partial;
@@ -3019,8 +3064,8 @@ async function runTaxSnapshot(){
     taxSetStatus("ready",`Bereit – ${ok} verifizierte Position(en)${bad?`, ${bad} nicht verifizierbar`:""}.`,
       `${covered}/${taxCoverage.length} relevante Chain(s) vollständig berücksichtigt · ${partial} teilweise · ${omitted} nicht berücksichtigt. Keine Bestände wurden geschätzt.${balanceFilterNote}${persistentCacheNote}`);
   }catch(e){
-    console.error("Bestandesaufnahme per 31.12:",e);taxSetStatus("error",e.message||String(e));
-  }finally{btn.disabled=false;btn.textContent="Exakten Stichtagsbestand ermitteln";}
+    console.error("Bestandesaufnahme per 31.12:",e);taxClearDisplay();taxSetStatus("error",e.message||String(e));
+  }finally{btn.textContent="Neu berechnen";taxLockControls(false);if(!taxContextCurrent(ctx))renderTaxWalletSelect();}
 }
 
 function taxMissingPriceReviewTargets(rows){
@@ -3071,6 +3116,7 @@ function openTaxTokenReview(chain,asset,walletAddress="",symbol=""){
 window.openTaxTokenReview=openTaxTokenReview;
 
 function renderTaxResults(date="",tz=""){
+  if(taxLoadedKey!==taxCurrentContext().key)return;
   taxRemoveUserMarkedSpamRows();
   const summary=document.getElementById("taxSummary"),out=document.getElementById("taxResults");
   if(!summary||!out)return;
@@ -3107,6 +3153,7 @@ function taxXmlCell(v){
 }
 
 function exportTaxExcel(){
+  if(!taxExportReady())return;
   const date=document.getElementById("taxDate")?.value||"";
   const tz=document.getElementById("taxTimezone")?.value||"";
   const currency=taxIsEstvMode()?"CHF":"USD",basis=taxIsEstvMode()?"CHF · Schweiz/ESTV":"USD-Marktpreise";
@@ -3131,6 +3178,7 @@ function taxPdfPriceSourceLabel(source,showAuditDetails=false){
 }
 
 function exportTaxPdf(){
+  if(!taxExportReady())return;
   const date=document.getElementById("taxDate")?.value||"",tz=document.getElementById("taxTimezone")?.value||"",w=window.open("","_blank");if(!w)return alert("Popup wurde blockiert.");
   const currency=taxIsEstvMode()?"CHF":"USD",fmtMoney=v=>currency==="CHF"?fmtChf(v):fmtUsd(v),basis=taxIsEstvMode()?"CHF · Schweiz/ESTV":"USD-Marktpreise";
   const ok=taxRows.filter(r=>r.status==="verifiziert"),priced=ok.filter(r=>taxDisplayValuation(r).value!=null),total=priced.reduce((sum,r)=>sum+Number(taxDisplayValuation(r).value||0),0);
@@ -3186,7 +3234,7 @@ function showTab(name) {
     loadDailyBalanceHistory().catch(e=>console.warn("Automatische Snapshots:",e));
     ensureSnapshotsLoaded().then(()=>{renderSnapshotManager();renderResults();renderChartWalletSelect();}).catch(e=>console.warn("Manuelle Snapshots:",e));
   }
-  if (name === "tax") ensureSnapshotsLoaded().then(()=>renderTaxWalletSelect()).catch(e=>console.warn("Steuer-Snapshots:",e));
+  if (name === "tax") renderTaxWalletSelect();
   if (name === "help") {
     if (typeof window.renderGeneralHelp === "function") window.renderGeneralHelp();
     renderHelpChainCoverage();
@@ -5949,6 +5997,7 @@ function renderGlobalWalletPersonFilter(){
   el.value=globalWalletPersonFilter;
 }
 function setGlobalWalletPersonFilter(value){
+  if(taxBusy){const el=document.getElementById("globalWalletPersonFilter");if(el)el.value=globalWalletPersonFilter;return;}
   globalWalletPersonFilter=String(value||"__own");
   renderDashboard();renderResults();renderWalletNav();renderChartWalletSelect();renderAllocWalletSelect();renderAllocationChart();
   if(document.getElementById("tab-tax")?.classList.contains("active"))renderTaxWalletSelect();
