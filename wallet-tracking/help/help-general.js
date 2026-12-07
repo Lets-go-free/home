@@ -1,6 +1,7 @@
 // Zentrale Benutzerhilfe: allgemeine und projektspezifische Ansichten nutzen dieselben Artikel.
 (() => {
 const articles = [
+  {"group": "Konto & Support", "title": "Solana – tägliche Bestandsaktualisierung", "answer": "Der serverseitige Tagesjob verwendet ab 10.76 den unabhängigen Solana-RPC und bei temporären Fehlern einmalig Alchemy, sofern der Alchemy-Guard dies erlaubt.", "steps": ["Bestände im Zeitverlauf prüfen.", "Admin: Systemübersicht auf Fehler oder unvollständige Tagesläufe prüfen."], "note": "Keine Teilbestände bei Fehler. Der Browser-Refresh und historische Stichtagsabfragen sind davon nicht umgestellt. Die produktive Nachtlaufabnahme steht noch aus.", "keywords": "solana spl token 2022 tagesbestand fallback", "scope": "general"},
   {"group": "Konto & Support", "title": "Alchemy – fehlende Verbrauchsdaten", "answer": "Fehlende oder veraltete CU-Verbrauchsdaten allein blockieren ab 10.75 keine Blockchain-Abfragen. Bestehende manuelle Sperren, Quota-Sperren und RPC-Cooldowns gelten weiter.", "steps": ["Admin: Alchemy · Guthaben oder Systemübersicht öffnen.", "Bei manueller Guthabenkontrolle den aktuellen Monatsverbrauch im Alchemy-Dashboard prüfen."], "note": "Angezeigte alte CU-Werte sind kein aktueller Guthabennachweis. Die Tagesbudgetbegrenzung ab 80 % ist noch nicht umgesetzt.", "keywords": "alchemy cu provider manuelle guthabenkontrolle", "scope": "general"},
   {
     "group": "Erste Schritte",

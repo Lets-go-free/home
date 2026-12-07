@@ -1,7 +1,9 @@
-// WalletTracking daily refresh v7.68 – service-only bounded background worker.
+// WalletTracking daily refresh v10.76 – service-only bounded background worker.
 // 30.10.2026: EVM RPC 429/5xx/timeout fallback to configured Alchemy archive endpoint.
 // No private wallet address or private label is ever written to the public portfolio cache.
 import { createClient } from 'npm:@supabase/supabase-js@^2'
+import { readDiagnostic, compareDiagnostic, fixedPublicReference, diagnosticError } from './solana-diagnostic-1076.mjs'
+import { independentSolanaUrl, readSolanaWithFallback, readSolanaPositions } from './solana-provider-1076.mjs'
 // BEGIN WT 10.28 Alchemy guard (identical inline module in affected workers).
 const wtNativeFetch = globalThis.fetch.bind(globalThis);
 function wtAlchemyHost(input: RequestInfo | URL): boolean {
@@ -244,21 +246,18 @@ async function readAkash(chain:Chain,address:string,prices:any,out:Entry[]){
  if(!Array.isArray(x?.balances))throw Error('Akash balances missing');
  const raw=x.balances.find((r:any)=>r.denom==='uakt')?.amount||'0';emit(out,prices,chain,chain.native_symbol,null,bigAmount(raw,6))
 }
-const SOL_PROGRAMS=['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']
+// 10.76: use the validated full reader and one guarded provider fallback.
 async function readSol(chain:Chain,address:string,tokens:Token[],prices:any,out:Entry[]){
- if(!ALCHEMY||!chain.archive_rpc_url||chain.archive_rpc_provider!=='alchemy')throw Error('Solana Alchemy RPC unavailable');
- const url=chain.archive_rpc_url.replace(/\/$/,'')+'/'+encodeURIComponent(ALCHEMY);
- const native=await rpc(url,'getBalance',[address]);if(native?.value==null)throw Error('Sol balance missing');emit(out,prices,chain,chain.native_symbol,null,Number(native.value)/1e9);
- const allow=new Map(tokens.map(t=>[t.address,t]));const sums=new Map<string,number>();const scales=new Map<string,number>();
- for(const program of SOL_PROGRAMS){
-  const result=await rpc(url,'getTokenAccountsByOwner',[address,{programId:program},{encoding:'jsonParsed',commitment:'confirmed'}]);
-  if(!Array.isArray(result?.value))throw Error('Solana token result incomplete');
-  for(const r of result.value){const info=r?.account?.data?.parsed?.info;const mint=info?.mint;if(!allow.has(mint))continue;
-   const raw=info?.tokenAmount;if(!raw||raw.amount==null||raw.decimals==null)throw Error('Invalid Solana token amount');
-   const decimals=Number(raw.decimals);if(scales.has(mint)&&scales.get(mint)!==decimals)throw Error('Conflicting Solana account units');scales.set(mint,decimals);
-   const amount=bigAmount(raw.amount,decimals);sums.set(mint,(sums.get(mint)||0)+amount)}
- }
- for(const [mint,amount] of sums){const t=allow.get(mint)!;if(await tokenUnits(chain.chain_key,t)!==scales.get(mint))throw Error('Solana mint/account metadata mismatch');emit(out,prices,chain,t.symbol||t.label||mint.slice(0,8),mint,amount)}
+ const primary=independentSolanaUrl(chain.rpc_url);
+ const archive=chain.archive_rpc_provider==='alchemy'&&ALCHEMY&&chain.archive_rpc_url ? chain.archive_rpc_url.replace(/\/+$/,'') : '';
+ const backup=/^https:\/\/solana-mainnet\.g\.alchemy\.com\/v2$/i.test(archive)?`${archive}/${encodeURIComponent(ALCHEMY)}`:null;
+ let provider='none';
+ await readSolanaWithFallback({primary,backup,out,read:async(url:string,temp:Entry[])=>{
+  await readSolanaPositions({rpc,url,owner:address,tokens,units:(t:Token)=>tokenUnits(chain.chain_key,t),emit:(symbol:string,mint:string|null,amount:number)=>emit(temp,prices,chain,symbol,mint,amount),nativeSymbol:chain.native_symbol});
+  provider=url===primary?'independent':'alchemy';
+ }});
+ console.info(`Daily refresh: Solana provider ${provider}`);
+ return provider;
 }
 async function readTron(chain:Chain,address:string,tokens:Token[],prices:any,out:Entry[]){
  if(!chain.balance_api_base)throw Error('Tron API missing');const x=await fetchJson(`${chain.balance_api_base}/v1/accounts/${encodeURIComponent(address)}`);
@@ -308,7 +307,7 @@ async function allRows(table:string,select:string,filters:{column:string,value:a
  }
  throw Error(`Table ${table} exceeds safe pagination limit`)
 }
-async function scanWallet(job:any){
+async function scanWallet(job:any,onlyChain?:string,onProvider?:(provider:string)=>void){
  const [addresses,prices]=await Promise.all([loadWallet(job),getPriceCache()]);
  const [{data:chains,error:ce},known,safe]=await Promise.all([
   sb.from('chains').select('chain_key,wallet_type,balance_provider,rpc_url,balance_api_base,archive_rpc_url,archive_rpc_provider,native_symbol').eq('enabled',true).order('sort_order'),
@@ -317,6 +316,7 @@ async function scanWallet(job:any){
  ]);
  if(ce||!chains?.length)throw Error(`Chain config failed: ${ce?.message||'no chains'}`);
  const listed:Token[]=[];for(const row of [...(known||[]),...(safe||[])]){
+  if(onlyChain&&row.chain!==onlyChain)continue;
   if(row.is_native||String(row.address).toLowerCase()==='native'||!row.address)continue;
   listed.push({chain:row.chain,address:norm(row.chain,row.address),label:row.label||'',symbol:row.symbol||row.label||'',decimals:Number.isInteger(row.decimals)?row.decimals:null,metadata_status:row.decimals_status})
  }
@@ -330,7 +330,8 @@ async function scanWallet(job:any){
  }
  const entries:Entry[]=[];const failures:string[]=[];const fieldByType:Record<string,string>={evm:'evm',btc:'btc',xrp:'xrp',sol:'sol',tron:'tron',akash:'akash'};
  // At most three chains at a time to bound wall time and provider pressure.
- const active=chains as Chain[];
+ const active=(chains as Chain[]).filter(c=>!onlyChain||c.chain_key===onlyChain);
+ if(!active.length)throw Error('Requested chain unavailable');
  for(let idx=0;idx<active.length;idx+=3){
   await Promise.all(active.slice(idx,idx+3).map(async chain=>{
    const field=fieldByType[chain.wallet_type];if(!field){failures.push(`${chain.chain_key}: unsupported wallet type`);return}
@@ -342,7 +343,7 @@ async function scanWallet(job:any){
     case 'blockscout':await readApertum(chain,address,chainTokens,prices,chainEntries);break;
     case 'blockstream':await readBitcoin(chain,address,prices,chainEntries);break;
     case 'xrpscan':await readXrp(chain,address,prices,chainEntries);break;
-    case 'solana_rpc':await readSol(chain,address,chainTokens,prices,chainEntries);break;
+    case 'solana_rpc':{const provider=await readSol(chain,address,chainTokens,prices,chainEntries);onProvider?.(provider);break;}
     case 'trongrid':await readTron(chain,address,chainTokens,prices,chainEntries);break;
     case 'akash_rest':await readAkash(chain,address,prices,chainEntries);break;
     default:throw Error('Unsupported balance provider '+chain.balance_provider)
@@ -377,6 +378,60 @@ Deno.serve(async req=>{
  if(!SECRET||req.headers.get('x-wallet-refresh-secret')!==SECRET)return Response.json({ok:false,error:'Unauthorized'},{status:401});
  if(!DB_URL||!SERVICE_KEY||!MASTER)return Response.json({ok:false,error:'Server secrets missing'},{status:500});
  let body:any={};try{body=await req.json()}catch{}
+ if(body?.mode==='solana-production-preview-1076'){
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if(!uuid.test(String(body.user_id||''))||!uuid.test(String(body.wallet_id||'')))return Response.json({ok:false,error:'Invalid preview scope'},{status:400});
+  try{
+   let provider='none';
+   const entries=await scanWallet({user_id:body.user_id,wallet_id:body.wallet_id},'sol',p=>{provider=p;});
+   const native=entries.find(e=>e.is_native);
+   if(!native||provider==='none')throw Error('No Solana result');
+   return Response.json({ok:true,mode:body.mode,provider,nativeAmount:native.amount,tokenPositions:entries.filter(e=>!e.is_native).length,positions:entries.length,snapshotWritten:false});
+  }catch{return Response.json({ok:false,mode:body.mode,error:'Solana production preview failed'},{status:502});}
+ }
+ if(body?.mode==='solana-provider-diagnostic-1076'||body?.mode==='solana-public-spl-diagnostic-1076'||body?.mode==='solana-fallback-diagnostic-1076'){
+  const publicReference=body.mode==='solana-public-spl-diagnostic-1076';
+  // Same existing secret boundary as the scheduled worker; no arbitrary URL or address input.
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if(!publicReference&&(!uuid.test(String(body.user_id||''))||!uuid.test(String(body.wallet_id||''))))return Response.json({ok:false,error:'Invalid diagnostic scope'},{status:400});
+  let stage='wallet';
+  try{
+   let owner:string;
+   if(!publicReference){
+   const {data,error}=await sb.from('wallets').select('sol_address_ciphertext,encryption_version,key_version').eq('id',body.wallet_id).eq('user_id',body.user_id).single();
+   if(error||!data||data.encryption_version!==1||data.key_version!==1)throw Error('Wallet unavailable');
+   owner=await decryptWalletField(await userKey(body.user_id),body.user_id,body.wallet_id,data.sol_address_ciphertext,'sol_address');
+   if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(owner))throw Error('Invalid address');
+   }else{stage='public-reference';owner=fixedPublicReference();}
+   stage='configuration';
+   const {data:chain,error:ce}=await sb.from('chains').select('archive_rpc_url,archive_rpc_provider').eq('chain_key','sol').eq('enabled',true).single();
+   const archive=String(chain?.archive_rpc_url||'').replace(/\/+$/,'');
+   if(ce||chain?.archive_rpc_provider!=='alchemy'||!ALCHEMY||!/^https:\/\/solana-mainnet\.g\.alchemy\.com\/v2$/i.test(archive))throw Error('Archive not configured');
+   const backup=archive+'/'+encodeURIComponent(ALCHEMY);
+   if(body.mode==='solana-fallback-diagnostic-1076'){
+    stage='fallback';
+    const primary='https://api.mainnet.solana.com';
+    const cases=[];
+    for(const scenario of ['primary-failure','alchemy-blocked','both-unavailable']){
+     const calls:string[]=[],out:any[]=[];let failure=false;
+     try{await readSolanaWithFallback({primary,backup,out,read:async(url:string,temp:any[])=>{
+      const isPrimary=url===primary;calls.push(isPrimary?'independent':'alchemy');
+      if(isPrimary&&scenario!=='alchemy-blocked'){temp.push({simulatedPartial:true});throw Error('HTTP 503: simulated');}
+      if(!isPrimary&&scenario!=='primary-failure')throw Error('Alchemy guard: blocked');
+      const result=await readDiagnostic(rpc,url,owner);temp.push({lamports:result.lamports,accounts:result.accounts});
+     }});}catch{failure=true;}
+     const expected=scenario==='alchemy-blocked'?['independent']:['independent','alchemy'];
+     const passed=JSON.stringify(calls)===JSON.stringify(expected)&&(scenario==='both-unavailable'?failure&&out.length===0:!failure&&out.length===1&&!out[0].simulatedPartial);
+     cases.push({scenario,calls,passed,failure,published:out.length,lamports:out[0]?.lamports??null});
+    }
+    return Response.json({ok:cases.every(c=>c.passed),mode:body.mode,simulatedFailures:true,cases});
+   }
+   stage='independent'; const diagnosticRpc=async(url:string,method:string,params:any[])=>{try{return await rpc(url,method,params)}catch(e){throw diagnosticError(method,e)}}; const a=await readDiagnostic(diagnosticRpc,'https://api.mainnet.solana.com',owner);
+   stage='alchemy'; const b=await readDiagnostic(diagnosticRpc,backup,owner);
+   const comparison=compareDiagnostic(a,b);
+   return Response.json({ok:true,mode:body.mode,comparison, ...(publicReference?{positiveReferenceConfirmed:comparison.positiveUsdcMatch&&comparison.tokenAmountsMatch}: {})});
+  }catch(e){ return Response.json({ok:false,mode:body.mode,stage,error:'Diagnostic failed',detail: e instanceof Error && /^RPC (getBalance|getTokenAccountsByOwner): (HTTP [1-5][0-9]{2}|RPC failure)$/.test(e.message)?e.message:'Validation or configuration failure'},{status:502}); }
+ }
  if((hourCH()<1||hourCH()>=4)&&body?.run_now!==true)return Response.json({ok:true,skipped:'outside 01:00–04:00 Europe/Zurich'});
  const day=todayCH();let job:any=null;
  try{

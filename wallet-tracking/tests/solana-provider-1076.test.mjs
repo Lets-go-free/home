@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {independentSolanaUrl as u,readSolanaWithFallback as run} from '../supabase/functions/wallet-daily-refresh/solana-provider-1076.mjs';
+const primary='https://api.mainnet-beta.solana.com/',backup='https://solana-mainnet.g.alchemy.com/v2/test';
+test('independent configured HTTPS endpoint only',()=>{assert.equal(u(primary),primary);for(const x of [null,'http://example.com','https://user:pw@example.com','https://solana-mainnet.g.alchemy.com/v2/test','https://alchemyapi.io/'])assert.equal(u(x),null)});
+test('primary succeeds, no Alchemy calls',async()=>{const calls=[],out=[];await run({primary,backup,out,read:async(url,tmp)=>{calls.push(url);tmp.push(1)}});assert.deepEqual(calls,[primary]);assert.deepEqual(out,[1])});
+test('transient failure discards partial data and reads whole chain again',async()=>{const out=[0],calls=[];await run({primary,backup,out,read:async(url,tmp)=>{calls.push(url);tmp.push(url===primary?1:2);if(url===primary)throw Error('HTTP 429')}});assert.deepEqual(out,[0,2]);assert.deepEqual(calls,[primary,backup])});
+test('both unavailable: no partial results',async()=>{const out=[];await assert.rejects(run({primary,backup,out,read:async(url,tmp)=>{tmp.push(1);throw Error('HTTP 503')}}));assert.deepEqual(out,[])});
+test('metadata mismatch is not hidden by fallback',async()=>{const calls=[],out=[];await assert.rejects(run({primary,backup,out,read:async(url,tmp)=>{calls.push(url);tmp.push(1);throw Error('Solana mint/account metadata mismatch')}}),/metadata mismatch/);assert.deepEqual(calls,[primary]);assert.deepEqual(out,[])});
+test('no configured independent endpoint preserves Alchemy path',async()=>{const out=[];await run({primary:null,backup,out,read:async(url,tmp)=>{assert.equal(url,backup);tmp.push(1)}});assert.deepEqual(out,[1])});
+test('no provider fails explicitly',async()=>{await assert.rejects(run({primary:null,backup:null,out:[],read:async()=>{throw Error('unexpected')}}),/not configured/)});

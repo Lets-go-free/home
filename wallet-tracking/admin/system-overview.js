@@ -14,7 +14,7 @@
   const progress=(done,total)=>total>0?`<progress max="${Number(total)}" value="${Math.min(Number(done),Number(total))}" aria-label="Abgeschlossene Wallets"></progress>`:'';
   const numHead=label=>({label,numeric:true});
   const jobCatalog = {
-    'wallet-daily-refresh-5m':['Dashboard','Wallet-Bestände und Tageshistorie','Ermittelt aktuelle Bestände und speichert den Tagesbestand je Benutzer.'],
+    'wallet-daily-refresh-5m':['Dashboard','Wallet-Bestände und Tageshistorie','Ermittelt aktuelle Bestände und speichert den Tagesbestand je Benutzer. Solana ab 10.76: unabhängiger RPC, einmaliger Alchemy-Fallback mit Guard, keine Teilbestände. Nachtlaufabnahme offen.'],
     'dao-reward-daily-1m':['DAO1 / APTMDAO','DAO-Transaktionen und Bot-Claims','Erfasst neue Transaktionen und Auszahlungsnachweise, ergänzt belegte fehlende Bot-Besitzzeiträume, bewertet Claims historisch und synchronisiert vorhandene Claims. Keine eigenständige Referral-Verbuchung.'],
     'dao-reward-1063-acceptance-test':['DAO1 / APTMDAO','Befristeter DAO-Abnahmetest','Verarbeitet die Tagesqueue mit demselben Worker wie der produktive Job. Endet durch Zeit-/Tagesgrenze oder fehlende verarbeitbare Wallets.'],
     'dao-reward-test-1m':['DAO1 / APTMDAO','Alter DAO-Testjob','Historischer, auf eine Wallet begrenzter Test. Nicht für Dauerbetrieb vorgesehen.'],

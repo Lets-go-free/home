@@ -8,7 +8,7 @@ function worker({decimals=6,ok=true}={}){
   if(String(url).includes('/v1/accounts/'))return Response.json({success:true,data:[{balance:0,trc20:[{TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t:'1000000000000000000'}]}]});
   const req=JSON.parse(options.body);const handle=r=>{rpcCalls.push(r);return {jsonrpc:'2.0',id:r.id,result:r.method==='eth_getBalance'?word(0):word(1234567)}};
   return Response.json(Array.isArray(req)?req.map(handle):handle(req));
- },console};vm.createContext(ctx);vm.runInContext(source,ctx);return {ctx,invokes,rpcCalls};
+ },console};vm.createContext(ctx);vm.runInContext('(function(){\n'+source+'\nObject.assign(globalThis,{readEvmAtUrl,readTron,norm});\n})()',ctx);return {ctx,invokes,rpcCalls};
 }
 test('daily EVM amounts use central metadata for missing custom units; no independent decimals RPC fallback',async()=>{
  const x=worker(),out=[];await x.ctx.readEvmAtUrl({chain_key:'eth',native_symbol:'ETH'},'https://example.test',owner,[{address:token,chain:'eth',label:'Private',symbol:'TEST',decimals:null}],{},out);
