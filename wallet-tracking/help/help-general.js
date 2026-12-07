@@ -216,7 +216,7 @@ const articles = [
       "Wähle Alle Wallets oder eine einzelne Wallet und bei Bedarf einen Bot.",
       "Prüfe Datum, Originalbetrag, Gebühren und historische Bewertung."
     ],
-    "note": "Nicht zugeordnet bedeutet, dass keine eindeutige Bot-ID belegt ist. Ein fehlender Preis in der Prelaunch-Phase wird nicht erfunden. Bei fehlendem historischen Besitznachweis bleibt ein Claim offen. Der DAO-Worker kann ab 10.73 fehlende nachgewiesene Besitzzeiträume automatisch ergänzen, sobald er freigegeben ist. Bei einer gleichzeitigen Besitzaktualisierung erneut laden; unklare Nachweise bleiben offen.",
+    "note": "Nicht zugeordnet bedeutet, dass keine eindeutige Bot-ID belegt ist. Ein fehlender Preis in der Prelaunch-Phase wird nicht erfunden. Bei fehlendem historischen Besitznachweis bleibt ein Claim offen. Der DAO-Worker kann ab 10.73 fehlende nachgewiesene Besitzzeiträume automatisch ergänzen, sobald er freigegeben ist. Bei einer gleichzeitigen Besitzaktualisierung erneut laden; unklare Nachweise bleiben offen. Ab 10.74 werden doppelte oder widersprüchliche Besitzzeiträume vor Speicherung abgewiesen. Bei einem Konflikt bleiben die bisherigen Daten erhalten; aktualisiere erneut oder melde den Prüffall.",
     "keywords": "miner reward claim",
     "scope": "dao1"
   },

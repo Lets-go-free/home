@@ -1968,6 +1968,38 @@ window.DAO1Project = (() => {
     });
   }
 
+  // 10.74: remove only identical, non-zero-width reconstructions before sorting.
+  // Same-block cycles may be real; do not silently collapse ambiguous evidence.
+  function dedupeOwnershipPeriods1074(rows){
+    const seen=new Set();
+    return rows.filter(r=>{
+      if(r.owned_from_block!=null && r.owned_from_block===r.owned_to_block)return true;
+      const key=JSON.stringify(Object.keys(r).sort().map(k=>[k,r[k]]));
+      if(seen.has(key))return false;
+      seen.add(key);return true;
+    });
+  }
+  function validateOwnershipPeriods1074(rows){
+    const seen=new Set();let current=0;const ranges=[];
+    for(const r of rows){
+      const from=r.owned_from_block??null,to=r.owned_to_block??null;
+      if(!r.wallet_id || typeof r.is_current!=="boolean" ||
+        [from,to].some(x=>x!==null&&(!Number.isSafeInteger(x)||x<=0)) ||
+        (from!==null&&to!==null&&from>to) || (r.is_current&&to!==null))
+        throw new Error("Ungültiger NFT-Besitzzeitraum; bisherige Daten bleiben erhalten.");
+      const key=JSON.stringify([r.wallet_id,from,to,r.is_current,from!==null&&from===to?String(r.entry_tx_hash||"").toLowerCase():null]);
+      if(seen.has(key))throw new Error("Mehrdeutiger doppelter NFT-Besitzzeitraum; bisherige Daten bleiben erhalten.");
+      seen.add(key);
+      if(r.is_current&&++current>1)throw new Error("Mehrere aktuelle NFT-Besitzzeiträume; bisherige Daten bleiben erhalten.");
+      if(from!==null&&(to!==null||r.is_current)&&from!==to)ranges.push([from,to??Infinity]);
+    }
+    ranges.sort((a,b)=>a[0]-b[0]);let end=-Infinity;
+    for(const [from,to] of ranges){
+      if(from<end)throw new Error("Überschneidende NFT-Besitzzeiträume; bisherige Daten bleiben erhalten.");
+      end=Math.max(end,to);
+    }
+  }
+
   async function discoverOwnershipForNft(nftId, nftContract=DEFAULT_MINER_NFT_CONTRACT, knownName="", options={}) {
     const ctx=getContext?.();
     nftContract=lower(nftContract || DEFAULT_MINER_NFT_CONTRACT);
@@ -2278,7 +2310,7 @@ window.DAO1Project = (() => {
       const to=Number(row?.owned_to_block||0); if(to>0)return to;
       return Number.MAX_SAFE_INTEGER-1;
     };
-    const rebuilt=ownPeriods.sort((a,b)=>ownershipPeriodSortBlock(a)-ownershipPeriodSortBlock(b));
+    const rebuilt=dedupeOwnershipPeriods1074(ownPeriods).sort((a,b)=>ownershipPeriodSortBlock(a)-ownershipPeriodSortBlock(b));
 
     // "Erstmals von dir erworben" darf nur als verifiziert gelten, wenn wir den
     // wirtschaftlichen Erwerb on-chain belegen können.
@@ -2335,6 +2367,9 @@ window.DAO1Project = (() => {
       }
     }
 
+    // 10.74: contradictory reconstruction must not be hidden by the legacy closure step.
+    validateOwnershipPeriods1074(rebuilt);
+
     // Bei internen Transfers darf der vorherige eigene Besitzabschnitt nicht als
     // endgültiger Verlust der User-Eigentümersphäre interpretiert werden. Für die Anzeige
     // bleibt jedoch jede Wallet-Periode einzeln erhalten.
@@ -2348,6 +2383,7 @@ window.DAO1Project = (() => {
       }
     }
 
+    validateOwnershipPeriods1074(rebuilt);
     const {data:written,error}=await sb.rpc("wallettracking_dao_replace_ownership_1073",{
       p_contract:nftContract,p_nft:String(nftId),p_expected:ownershipSnapshot,p_periods:rebuilt
     });
