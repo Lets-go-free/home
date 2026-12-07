@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 2
 
     steps:
-      - name: Ping Supabase REST API
+      - name: WalletTracking Heartbeat
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -20,6 +20,8 @@ jobs:
             --connect-timeout 10 \
             --max-time 30 \
             --write-out "\nHTTP Status: %{http_code}\n" \
-            "${SUPABASE_URL}/rest/v1/predefined_tokens?select=chain&limit=1" \
+            -X POST \
+            "${SUPABASE_URL}/rest/v1/rpc/wallettracking_heartbeat" \
             -H "apikey: ${SUPABASE_ANON_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}"
+            -H "Content-Type: application/json" \
+            -d '{}'
