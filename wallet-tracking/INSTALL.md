@@ -1,3 +1,20 @@
+# Update 10.73 · 20261207-080932
+
+Delta auf 10.72. Stand 06.12.2026 22:48 CH: 15/16 Wallets abgeschlossen, 0 registrierte Ausführungsfehler, keine Leases; Reto 21 offen (6 Bots, kein Besitzzeitraum trotz übereinstimmendem letztem Transfer-Empfänger). Systemweite Abfrage 07.12. ergab nur dieses Wallet für das konkrete Fehlerbild. Job 17 bleibt aus, Job 18 zeitlich abgelaufen, active-Flag vor Migration prüfen. Alchemy 10.72 installiert, Request 20489: Provider 429, Fehler 1, 30 Min. Backoff und erneute Abfrage verhindert; Job 16 wieder aktiv. Weitere Backoff-Stufen, Retry-After, Wiederherstellung, Admin-Anzeige, Guard-Callsite-Audit und nächtlicher Tagesjob offen.
+
+1. Job 17 deaktiviert lassen; Job 18 deaktivieren (ggf. Job 13/alter DAO-Testjob prüfen). Keine aktiven DAO-Leases/HTTP-Aufrufe bestätigen; übrige Jobs unverändert.
+2. Migration `supabase/migrations/20261207080932_dao_ownership_recovery_1073.sql` installieren, SQL-Funktionen/Rollen und Kandidaten-Spalte prüfen. Migration führt keine Besitz-/Claim-Reparatur aus.
+3. Edge Function `dao-reward-refresh` deployen, beide Dateien ersetzen: `supabase/functions/dao-reward-refresh/index.ts` und `supabase/functions/dao-reward-refresh/ownership-history-1073.js`. Keine Secrets ändern.
+4. GitHub-Dateien aus Delta übernehmen. Browser neu laden.
+5. Kontrolliert aktuelle Tagesqueue aufbauen und einen guarded Worker-Schritt ausführen (ein SQL pro Test). Vor-/Nachwerte der Besitzperioden, Claim-Zahl, Original-Wei, Preis, Duplikate und historischen Bezug prüfen. Danach begrenzte Abnahme der aktuellen Tagesqueue; historischen 06.12.-Eintrag nicht blind umschreiben.
+6. Browser-Ownership-Neuaufbau (inkl. Konflikt/Rollback), neue Wallet, neuer Bot, negative Historienfälle und Wiederholung prüfen; Job 17 erst nach Abschlussaudit aktivieren, Testjob deaktivieren.
+
+Lokale Abnahme: 80 gezielte Node-Tests bestanden (44 DAO-/Worker-Tests inkl. 12 neue Tests für Historienlogik und statische SQL/Worker/Browser-Verträge, 10 Hilfe-/Dokumentationstests und 26 Systemübersichtstests); JS- und TS-Syntaxprüfung. Keine lokale PostgreSQL-Ausführung und keine vollständige Deno-Typprüfung. SQL, Rollen, Browser-CAS/Rollback und echte Explorer-Antworten müssen vor produktiver Freigabe in Supabase bzw. Browser geprüft werden.
+
+Verbindliche Fehlerbehebungsregel: Jede Datenkorrektur erfordert Ursachenanalyse und Prüfung der verantwortlichen Programmlogik (SQL/RPC, Worker, Cron, Frontend). Programmfehler nachhaltig korrigieren, systemweite Bestandsdaten prüfen und über geprüfte Logik reparieren, Wiederholung/Regression und Live-Abnahme dokumentieren. Ist keine Programmänderung erforderlich, dies ausdrücklich begründen. Keine reine Datenkorrektur als abgeschlossene Fehlerbehebung. Bei jedem Release Hilfe inkl. Kontext-Hilfe, technische Dokumentation, Systemübersicht, offene Punkte, INSTALL, README, Changelog und Übergabe prüfen und betroffene Inhalte synchron nachführen.
+
+---
+
 # Update 10.72 · 20261206-224134
 
 Delta auf 10.71. Job 16 zunächst deaktivieren und laufende Verbrauchsabfrage auslaufen lassen. Migration `supabase/migrations/20261206224134_alchemy_usage_backoff_1072.sql` installieren und prüfen; nur `supabase/functions/alchemy-usage-refresh/index.ts` ersetzen/deployen. GitHub-Dateien aktualisieren. Autorisierten Verbrauchstest auslösen, gespeicherten separaten Fehlerstatus und Backoff prüfen; Job 16 erst nach Prüfung aktivieren. Keine Secrets ändern, Guard nicht lockern. Job 17 aus, DAO-Abnahme separat. Verbindliche Release-Regel: Bei jedem Release Hilfe inklusive Kontext-Hilfe, technische Dokumentation, Systemübersicht, offene Punkte, INSTALL, README, Changelog und Chat-Übergabe prüfen und betroffene Inhalte synchron aktualisieren.

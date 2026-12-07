@@ -15,7 +15,7 @@
   const numHead=label=>({label,numeric:true});
   const jobCatalog = {
     'wallet-daily-refresh-5m':['Dashboard','Wallet-Bestände und Tageshistorie','Ermittelt aktuelle Bestände und speichert den Tagesbestand je Benutzer.'],
-    'dao-reward-daily-1m':['DAO1 / APTMDAO','DAO-Transaktionen und Bot-Claims','Erfasst neue Transaktionen und Auszahlungsnachweise, bewertet Claims historisch und synchronisiert vorhandene Claims. Keine eigenständige Referral-Verbuchung.'],
+    'dao-reward-daily-1m':['DAO1 / APTMDAO','DAO-Transaktionen und Bot-Claims','Erfasst neue Transaktionen und Auszahlungsnachweise, ergänzt belegte fehlende Bot-Besitzzeiträume, bewertet Claims historisch und synchronisiert vorhandene Claims. Keine eigenständige Referral-Verbuchung.'],
     'dao-reward-1063-acceptance-test':['DAO1 / APTMDAO','Befristeter DAO-Abnahmetest','Verarbeitet die Tagesqueue mit demselben Worker wie der produktive Job. Endet durch Zeit-/Tagesgrenze oder fehlende verarbeitbare Wallets.'],
     'dao-reward-test-1m':['DAO1 / APTMDAO','Alter DAO-Testjob','Historischer, auf eine Wallet begrenzter Test. Nicht für Dauerbetrieb vorgesehen.'],
     'tln-vow-trade-sync-5m':['TLN / VOW','VOW/v$ Handel','Erfasst neue Handelsereignisse auf den unterstützten Chains.'],
@@ -115,7 +115,7 @@
       ['Vordefinierte / eigene sichere Token','Kein Zeitjob','Gespeicherte Tokenliste','Token-Einstellungen speichern oder Liste neu laden; keine pauschale Blockchain-Abfrage'],
       ['Entdecken & prüfen','Kein Zeitjob','Gespeicherte Discovery-Ergebnisse','Ausgewählte Wallets/Chains nach unbekannten Token durchsuchen; Sperrfristen beachten']]],
     ['DAO1 / APTMDAO',[
-      ['Übersicht / Transaktionen / Bot-Claims','Job 17 (Freigabe separat); Client-Delta bei Fälligkeit; Job 18 nur Test','Gespeicherte Claims und Projektcaches','Projekt aktualisieren; neue Transaktionen, Claims und Nachweise ermitteln'],
+      ['Übersicht / Transaktionen / Bot-Claims','Job 17 (Freigabe separat); Client-Delta bei Fälligkeit; Job 18 nur Test','Gespeicherte Claims und Projektcaches','Projekt aktualisieren; neue Transaktionen, Claims und Nachweise ermitteln; Besitzzeiträume atomar speichern'],
       ['Referral Rewards','Keine eigenständige serverseitige Verbuchung im DAO-Worker','Gespeicherte Referral-Daten','Projekt-/Referral-Daten gezielt aktualisieren'],
       ['Team / Partnerkäufe','Client-Tagesprüfung; serverseitige Kaufprüfung offen','Gespeicherte Team- und Partnerkaufdaten; Besitzerprüfung bei Bedarf','Team aktualisieren / Partnerkäufe aktualisieren'],
       ['Kurse / Pools','Zentrale Kurse bei aktivem Client','Gespeicherter Preis-/Poolstand','Kurse bzw. LP-Daten gezielt abrufen'],

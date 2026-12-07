@@ -8,6 +8,7 @@ import { inspectClaimPayoutCoverage, noPayoutEvidenceAllowed } from './payout-co
 import { processExactPriceTargets, previewExactPriceAtBlock873, processClaimExactPrice1003 } from './price-target-worker.ts'
 import './asset-policy.js'
 import './miner-claim-evidence.js'
+import { normalizeOwnershipTransfer1073, assessOwnershipHistory1073 } from './ownership-history-1073.js'
 const minerClaimEvidence=(globalThis as any).WTDaoMinerClaimEvidence
 import { rewardFlowCounterparty } from './counterparty-policy.js'
 import { uniqueMinerRewardEvent853 } from './miner-event-853.js'
@@ -1043,6 +1044,45 @@ async function fillFinalizedMinerTransactionPrice(job:any, tx:any){
  }
 }
 
+// 10.73: only the exact miner whose payout logs were verified can receive
+// a missing interval. Fetch the complete instance history, bounded per attempt.
+// Partial history never changes coverage or ownership; the old finalizer stays authoritative.
+async function recoverMinerOwnership1073(job:any,tx:any,address:string,id:string){
+ const started=new Date().toISOString(),deadline=Date.now()+30000;
+ const root=`${EXPLORER}/tokens/${minerClaimEvidence.contract}/instances/${id}/transfers`;
+ let next=root;const visited=new Set<string>(),rows:any[]=[];let lastBlock=Infinity;
+ while(next){
+  if(Date.now()>=deadline||visited.size>=20||visited.has(next))return {ready:false,reason:'ownership-history-budget'};
+  visited.add(next);
+  const response=await json(next);
+  if(!Array.isArray(response?.items)||(!response.items.length&&response.next_page_params))return {ready:false,reason:'incomplete-history'};
+  for(const item of response.items){
+   if(Date.now()>=deadline||rows.length>=1000)return {ready:false,reason:'ownership-history-budget'};
+   const block=await itemBlock(item);
+   if(block>lastBlock)return {ready:false,reason:'history-out-of-order'};
+   lastBlock=block;
+   const row=normalizeOwnershipTransfer1073(item,minerClaimEvidence.contract,id,block);
+   if(!row)return {ready:false,reason:'invalid-transfer'};
+   rows.push(row);
+  }
+  next='';
+  if(response.next_page_params){
+   if(typeof response.next_page_params!=='object'||Array.isArray(response.next_page_params))return {ready:false,reason:'invalid-history-pagination'};
+   const url=new URL(root);
+   for(const [k,v] of Object.entries(response.next_page_params))if(v!=null)url.searchParams.set(k,String(v));
+   next=url.toString();
+  }
+ }
+ const proof=assessOwnershipHistory1073(rows,Number(tx.block_number),address);
+ if(!proof.ready)return {ready:false,reason:proof.reason};
+ const {data,error}=await sb.rpc('wallettracking_dao_recover_miner_ownership_1073',{
+  p_user:job.user_id,p_wallet:job.wallet_id,p_tx:tx.tx_hash,p_address:address,p_nft:id,
+  p_started:started,p_transfers:proof.ordered
+ });
+ if(error)throw error;
+ return data||{ready:false,reason:'missing-recovery-response'};
+}
+
 async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=false,{skipImport=false,resolveMissingPrice=false}={}){
  // Staged phase reuses the existing canonical single-claim implementation
  // without rescanning or moving any raw cursor a second time.
@@ -1093,6 +1133,7 @@ async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=
  if(txError)throw txError;
  const isMiner=tx?.selector===NEW_MINER_CLAIM_SELECTOR && lower(tx.to_address)===minerClaimEvidence.contract;
  const useMetadata=includeErc20 || isMiner;
+ let verifiedMinerId:string|null=null;
  if(isMiner){
   const blockMinerClaim=async(reason:string)=>{
    const {error}=await sb.from('dao_reward_claim_candidates').update({
@@ -1138,7 +1179,9 @@ async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=
     }).match(scope).eq('canonical_existing_verified',false).is('audit_classification',null)
      .neq('claim_pipeline_status','completed').eq('status',paid.status);
     if(error)throw error;
+    ownershipProofReason=proof.reason;
    }
+   verifiedMinerId=id;
   }
  }
  const rpcName=useMetadata?'wallettracking_dao_finalize_single_claim_with_metadata':'wallettracking_dao_finalize_single_native_claim';
@@ -1147,6 +1190,20 @@ async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=
   p_verified_decimals:assetEvidence?.decimals??null,p_metadata_source:assetEvidence?.source??null,p_fixed_price:fixedQuote?.price??null,p_include_erc20:includeErc20});
  let {data:finalized,error:finalizeError}=await sb.rpc(rpcName,params);
  if(finalizeError)throw finalizeError;
+ let ownershipRecovery:any=null;
+ if(verifiedMinerId&&ownershipProofReason==='prior-transfer-recipient'&&finalized?.status==='blocked'&&finalized?.reason==='assigned-miner-history-proof-open'){
+  ownershipRecovery=await recoverMinerOwnership1073(job,tx,address,verifiedMinerId);
+  if(ownershipRecovery.ready===true){
+   const retry=await sb.rpc(rpcName,params);
+   if(retry.error)throw retry.error;
+   finalized=retry.data;
+  }
+  // A definitive failed attempt is cooled down by the existing 24h rule.
+  // Transient exceptions above do not consume this opportunity.
+  const {error}=await sb.from('dao_reward_claim_candidates').update({ownership_auto_attempted_at:new Date().toISOString()})
+   .match(scope).is('audit_classification',null).eq('canonical_existing_verified',false);
+  if(error)throw error;
+ }
  let priceProof:any=null;
  if(resolveMissingPrice && finalized?.status==='blocked' && finalized?.reason==='canonical-price-missing'){
   priceProof=await processClaimExactPrice1003(sb,job,candidate.tx_hash);
@@ -1157,7 +1214,7 @@ async function processSingleNativeClaim(job:any,retryBlocked=false,includeErc20=
   }
  }
  const transactionPrice=finalized?.status==='completed' ? await fillFinalizedMinerTransactionPrice(job,tx) : null;
- return {...(finalized||{}),existingClaimsSynchronized,priceProof,transactionPrice,imported,payout,candidateTxHash:candidate.tx_hash,ownershipProofReason,
+ return {...(finalized||{}),existingClaimsSynchronized,priceProof,transactionPrice,imported,payout,candidateTxHash:candidate.tx_hash,ownershipProofReason,ownershipRecovery,
   payoutReason:payout?.results?.[0]?.reason??(candidate.payout_status==='verified'?'already-verified':null),
   ...(includeErc20?{assetEvidence}:{})};
 }
@@ -1490,7 +1547,7 @@ async function runOneStagedReward(maxQueueSteps=32){
    p_day:day,p_user:job.user_id,p_wallet:job.wallet_id,p_lease:job.lease_token,p_state:state,p_error:queueError});
   if(transition.error)throw transition.error;
   return {statusCode:200,walletId:job.wallet_id,body:{ok:true,mode:'cron-staged-one',status:state,queueStep:job.step_count,
-   priceProof:one.priceProof??null,transactionPrice:one.transactionPrice??null,claimStatus:one.status||'unknown',claimTxHash:one.candidateTxHash??null,claimReason:one.reason??null,
+   priceProof:one.priceProof??null,transactionPrice:one.transactionPrice??null,ownershipRecovery:one.ownershipRecovery??null,claimStatus:one.status||'unknown',claimTxHash:one.candidateTxHash??null,claimReason:one.reason??null,
    ownershipProofReason:one.ownershipProofReason??null,payoutReason:one.payoutReason??null,
    blockReason,claimsCreated:created,existingClaimsSynchronized:one.existingClaimsSynchronized??0,readiness,
    referralFlowsVerified:referral?.verifiedFlows??null,unreviewedWusdt:referral?referral.unverifiedIncomingWusdt:null,
@@ -2975,7 +3032,7 @@ Deno.serve(async request=>{
    if(row.status==='no_staged_wallet'){batchStop='no_staged_wallet';break;}
    batchSteps.push({walletId:reward.walletId,status:row.status??'failed',queueStep:row.queueStep??null,
     claimsCreated:row.claimsCreated??0,existingClaimsSynchronized:row.existingClaimsSynchronized??0,
-    claimTxHash:row.claimTxHash??null,claimReason:row.claimReason??null,readiness:row.readiness??null,
+    claimTxHash:row.claimTxHash??null,claimReason:row.claimReason??null,ownershipRecovery:row.ownershipRecovery??null,readiness:row.readiness??null,
     referralCoverage:row.referralCoverage??null,blockReason:row.blockReason??null});
    if(!row.ok||reward.statusCode!==200){batchStop='step_failed';break;}
    if(row.status!=='staged'){batchStop='wallet_'+row.status;break;}

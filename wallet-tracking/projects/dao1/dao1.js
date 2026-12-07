@@ -1971,6 +1971,9 @@ window.DAO1Project = (() => {
   async function discoverOwnershipForNft(nftId, nftContract=DEFAULT_MINER_NFT_CONTRACT, knownName="", options={}) {
     const ctx=getContext?.();
     nftContract=lower(nftContract || DEFAULT_MINER_NFT_CONTRACT);
+    const {data:ownershipSnapshot,error:ownershipSnapshotError}=await sb.rpc("wallettracking_dao_ownership_snapshot_1073",{p_contract:nftContract,p_nft:String(nftId)});
+    if(ownershipSnapshotError)throw ownershipSnapshotError;
+    if(typeof ownershipSnapshot!=="string")throw new Error("NFT-Besitzdaten konnten nicht gesichert werden.");
 
     let nftName=knownName || nftMetaById.get(`${nftContract}|${String(nftId)}`)?.name || `NFT #${nftId}`;
     try{
@@ -2345,16 +2348,11 @@ window.DAO1Project = (() => {
       }
     }
 
-    await sb.from("project_nft_ownership")
-      .delete()
-      .eq("user_id",ctx.currentUser.id)
-      .eq("project_key",PROJECT_KEY)
-      .eq("chain_key",CHAIN_KEY)
-      .eq("nft_contract",nftContract)
-      .eq("nft_id",Number(nftId));
-
-    const {error}=await sb.from("project_nft_ownership").insert(rebuilt);
+    const {data:written,error}=await sb.rpc("wallettracking_dao_replace_ownership_1073",{
+      p_contract:nftContract,p_nft:String(nftId),p_expected:ownershipSnapshot,p_periods:rebuilt
+    });
     if(error) throw error;
+    if(Number(written)!==rebuilt.length)throw new Error("NFT-Besitzdaten nicht vollständig gespeichert.");
     if(String(nftId)==="7993" || String(nftId)==="7994"){
       const compact=rebuilt.map(r=>({
         wallet_id:r.wallet_id,
