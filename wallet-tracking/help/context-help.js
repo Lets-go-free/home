@@ -32,7 +32,8 @@
     'Token-Übersicht':'Hier findest du die erfassten Token und die verfügbaren Kursinformationen. Fehlende Kurse bedeuten nicht automatisch, dass ein Token wertlos ist.',
     'Offene Punkte':'Diese Admin-Liste enthält bekannte Fehler, geplante Erweiterungen, offene Abnahmen und erledigte Arbeiten.',
     'Dokumentation':'Das technische Admin-Handbuch erklärt Architektur, Datenquellen, Berechnungsregeln, Sicherheit, Betrieb und Installation.',
-    'Systemübersicht · Daten & Ladezeitpunkte':'Diese Admin-Ansicht erklärt Zeitpläne und Datenquellen und zeigt gespeicherte Betriebsdaten. Status aktualisieren liest nur die Datenbank. Bei Alchemy sind effektiver Sperrgrund, Provider-Fehler und Wartezeit getrennt sichtbar. Ein erfolgreicher Cron-Takt beweist keine erfolgreiche Datenaktualisierung.'
+    'Alchemy · Monatsguthaben':'Bei fehlenden oder veralteten CU-Daten bleibt der Zugriff ohne zusätzliche Budgetbegrenzung möglich, sofern keine andere Sperre aktiv ist. Verbrauch manuell im Alchemy-Dashboard prüfen.',
+    'Systemübersicht · Daten & Ladezeitpunkte':'Diese Admin-Ansicht erklärt Zeitpläne und Datenquellen und zeigt gespeicherte Betriebsdaten. Status aktualisieren liest nur die Datenbank. Bei Alchemy sind effektiver Sperrgrund, Provider-Fehler und Wartezeit getrennt sichtbar. Bei manueller Guthabenkontrolle sind die angezeigten CU-Werte nur der letzte gemeldete Stand. Ein erfolgreicher Cron-Takt beweist keine erfolgreiche Datenaktualisierung.'
   };
   const normalize = text => text.trim().replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s+/g,' ').trim();
   function description(title, scope='') {

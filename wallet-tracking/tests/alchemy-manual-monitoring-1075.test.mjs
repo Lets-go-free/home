@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const ctx={window:{}};vm.runInNewContext(read('admin/system-overview.js'),ctx);
+const base={day:'2026-12-07',today:'2026-12-07',capturedAt:'2026-12-07T19:17:00Z'};
+const stale={usageThrough:'2026-12-06T04:45:00Z',periodEnd:'2027-01-01T00:00:00Z',cuUsed:64604,cuRemaining:29935396,usageProviderStatus:429};
+for(const reason of ['operator-hold','quota-hold','cooldown'])test('Existing hold remains visible: '+reason,()=>{const html=ctx.window.WTSystemOverview.render({...base,alchemy:{...stale,gate:{allowed:false,reason,manualMonitoring:true}}});assert.doesNotMatch(html,/Effektiver Schutzstatus: Verfügbar/)});
+test('Manual mode is visible and stale values explicitly labelled',()=>{const html=ctx.window.WTSystemOverview.render({...base,alchemy:{...stale,gate:{allowed:true,reason:'usage-manual-monitoring',manualMonitoring:true}}});assert.match(html,/Verfügbar – manuelle Guthabenkontrolle/);assert.match(html,/Zuletzt gemeldet: Verbrauch/);assert.match(html,/HTTP 429/)});
+test('Current data normal mode',()=>{const html=ctx.window.WTSystemOverview.render({...base,alchemy:{...stale,usageThrough:base.capturedAt,gate:{allowed:true,reason:'available',manualMonitoring:false}}});assert.match(html,/Effektiver Schutzstatus: Verfügbar<\/strong>/);assert.doesNotMatch(html,/Zuletzt gemeldet: Verbrauch/)});
+test('Migration static contract: only existing holds gate access; stale is a status',()=>{const sql=read('supabase/migrations/20261207201952_alchemy_manual_monitoring_1075.sql');assert.match(sql,/'allowed', NOT manual_hold AND NOT quota_hold AND \(blocked_until IS NULL OR blocked_until <= now\(\)\),/);assert.match(sql,/THEN 'usage-manual-monitoring'/);assert.match(sql,/REVOKE ALL.*FROM PUBLIC, anon/);assert.match(sql,/GRANT EXECUTE.*TO authenticated, service_role/);assert.doesNotMatch(sql,/cron\.|net\.http_|UPDATE |DELETE FROM|INSERT INTO/i)});
