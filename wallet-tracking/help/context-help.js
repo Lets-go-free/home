@@ -1,7 +1,7 @@
 /* Contextual help: reuse the central help descriptions, no network or data refresh. */
 (() => {
   const links = {
-    'Dashboard':'Dashboard','Persönliches Dashboard':'Dashboard','Vermögen':'Vermögen und Rewards verstehen','Projekte':'Projekte', 'Meine Wallets':'Wallet erfassen', 'Wallet-Bestände':'Wallet-Bestände im Zeitverlauf',
+    'Dashboard':'Dashboard','Persönliches Dashboard':'Dashboard','Vermögen':'Vermögen und Rewards verstehen','Projekte':'Projekte', 'Meine Wallets':'Wallet erfassen', 'Wallet-Bestände':'Wallet-Bestände im Zeitverlauf','Datenstand pro Wallet':'Daten aktualisieren',
     'Entdecken & prüfen':'Unbekannte Token prüfen','Eigene sichere Token':'Eigene sichere Token',
     'Bestandesaufnahme per 31.12':'Bestand per 31.12.','Bestand per 31.12.':'Bestand per 31.12.',
     'Login & Sicherheit':'Anmelden oder Passwort vergessen','Daten & Konto':'Daten oder Konto löschen',

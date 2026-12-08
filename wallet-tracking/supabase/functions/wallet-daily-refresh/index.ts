@@ -1,4 +1,4 @@
-// WalletTracking daily refresh v10.76 – service-only bounded background worker.
+// WalletTracking daily refresh v10.77 – shared bounded background and authenticated balance worker.
 // 30.10.2026: EVM RPC 429/5xx/timeout fallback to configured Alchemy archive endpoint.
 // No private wallet address or private label is ever written to the public portfolio cache.
 import { createClient } from 'npm:@supabase/supabase-js@^2'
@@ -86,7 +86,7 @@ async function rpc(url:string,method:string,params:any[]){
  const x=await fetchJson(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
  if(x?.error||!Object.prototype.hasOwnProperty.call(x||{},'result'))throw Error(`${method}: ${x?.error?.message||'invalid response'}`);return x.result
 }
-function bigAmount(raw:unknown,decimals:number){if(!Number.isInteger(decimals)||decimals<0||decimals>36)throw Error('Invalid token decimals');const s=String(raw||'0');if(!/^\d+$/.test(s))throw Error('Invalid token balance');const v=Number(BigInt(s))/10**decimals;if(!Number.isFinite(v))throw Error('Token amount overflow');return v}
+function bigAmount(raw:unknown,decimals:number){if(!Number.isInteger(decimals)||decimals<0||decimals>36)throw Error('Invalid token decimals');if(typeof raw!=='string'&&!(typeof raw==='number'&&Number.isSafeInteger(raw)))throw Error('Missing or invalid token balance');const s=String(raw);if(!/^\d+$/.test(s))throw Error('Invalid token balance');const v=Number(BigInt(s))/10**decimals;if(!Number.isFinite(v))throw Error('Token amount overflow');return v}
 function evmHexAmount(raw:string,decimals=18){if(!/^0x[0-9a-f]+$/i.test(raw))throw Error('Invalid RPC quantity');return bigAmount(BigInt(raw).toString(),decimals)}
 function cleanAddr(a:any){return String(a||'').trim()}
 function norm(chain:string,a:string){const value=a.trim();return /^0x[0-9a-f]{40}$/i.test(value)?value.toLowerCase():value}
@@ -105,6 +105,7 @@ async function evmBatch(url:string,calls:{to:string,data:string}[],allowRevert=f
   const raw=await fetchJson(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(part.map((c,i)=>({jsonrpc:'2.0',id:i+1,method:'eth_call',params:[c,'latest']})))});
   if(!Array.isArray(raw))throw Error('RPC batch was not an array');
   const byId=new Map(raw.map((r:any)=>[Number(r.id),r]));
+  if(raw.length!==part.length||byId.size!==part.length)throw Error('RPC batch incomplete or duplicate IDs');
   for(let i=0;i<part.length;i++){
    const row:any=byId.get(i+1);
    if(row?.error){
@@ -239,21 +240,26 @@ async function readBitcoin(chain:Chain,address:string,prices:any,out:Entry[]){
 }
 async function readXrp(chain:Chain,address:string,prices:any,out:Entry[]){
  if(!chain.balance_api_base)throw Error('XRP API missing');const x=await fetchJson(`${chain.balance_api_base}/account/${encodeURIComponent(address)}`);
- if(x?.xrpBalance==null)throw Error('XRP balance missing');emit(out,prices,chain,chain.native_symbol,null,Number(x.xrpBalance))
+ if(!['string','number'].includes(typeof x?.xrpBalance)||!/^\d+(?:\.\d+)?$/.test(String(x.xrpBalance)))throw Error('XRP balance missing or invalid');emit(out,prices,chain,chain.native_symbol,null,Number(x.xrpBalance))
 }
 async function readAkash(chain:Chain,address:string,prices:any,out:Entry[]){
- if(!chain.balance_api_base)throw Error('Akash API missing');const x=await fetchJson(`${chain.balance_api_base}/cosmos/bank/v1beta1/balances/${encodeURIComponent(address)}`);
- if(!Array.isArray(x?.balances))throw Error('Akash balances missing');
- const raw=x.balances.find((r:any)=>r.denom==='uakt')?.amount||'0';emit(out,prices,chain,chain.native_symbol,null,bigAmount(raw,6))
+ if(!chain.balance_api_base)throw Error('Akash API missing');let next:string|null=null,raw='0',found=false;const seen=new Set<string>();
+ for(let page=0;page<50;page++){
+  const q=new URL(`${chain.balance_api_base}/cosmos/bank/v1beta1/balances/${encodeURIComponent(address)}`);if(next)q.searchParams.set('pagination.key',next);
+  const x=await fetchJson(q.toString());if(!Array.isArray(x?.balances)||!x.pagination||!Object.prototype.hasOwnProperty.call(x.pagination,'next_key'))throw Error('Akash balances incomplete');
+  for(const r of x.balances){if(typeof r?.denom!=='string'||typeof r.amount!=='string'||!/^\d+$/.test(r.amount)||seen.has(r.denom))throw Error('Invalid Akash balance');seen.add(r.denom);if(r.denom==='uakt'){raw=r.amount;found=true;}}
+  next=x.pagination.next_key;if(next===null||next===''){emit(out,prices,chain,chain.native_symbol,null,bigAmount(found?raw:'0',6));return;}
+  if(typeof next!=='string')throw Error('Invalid Akash pagination');
+ }throw Error('Akash pagination incomplete');
 }
 // 10.76: use the validated full reader and one guarded provider fallback.
-async function readSol(chain:Chain,address:string,tokens:Token[],prices:any,out:Entry[]){
+async function readSol(chain:Chain,address:string,tokens:Token[],prices:any,out:Entry[],onAllTokens?:(tokens:any[])=>void){
  const primary=independentSolanaUrl(chain.rpc_url);
  const archive=chain.archive_rpc_provider==='alchemy'&&ALCHEMY&&chain.archive_rpc_url ? chain.archive_rpc_url.replace(/\/+$/,'') : '';
  const backup=/^https:\/\/solana-mainnet\.g\.alchemy\.com\/v2$/i.test(archive)?`${archive}/${encodeURIComponent(ALCHEMY)}`:null;
  let provider='none';
  await readSolanaWithFallback({primary,backup,out,read:async(url:string,temp:Entry[])=>{
-  await readSolanaPositions({rpc,url,owner:address,tokens,units:(t:Token)=>tokenUnits(chain.chain_key,t),emit:(symbol:string,mint:string|null,amount:number)=>emit(temp,prices,chain,symbol,mint,amount),nativeSymbol:chain.native_symbol});
+  await readSolanaPositions({rpc,url,owner:address,tokens,units:(t:Token)=>tokenUnits(chain.chain_key,t),emit:(symbol:string,mint:string|null,amount:number)=>emit(temp,prices,chain,symbol,mint,amount),nativeSymbol:chain.native_symbol,onAllTokens});
   provider=url===primary?'independent':'alchemy';
  }});
  console.info(`Daily refresh: Solana provider ${provider}`);
@@ -261,25 +267,28 @@ async function readSol(chain:Chain,address:string,tokens:Token[],prices:any,out:
 }
 async function readTron(chain:Chain,address:string,tokens:Token[],prices:any,out:Entry[]){
  if(!chain.balance_api_base)throw Error('Tron API missing');const x=await fetchJson(`${chain.balance_api_base}/v1/accounts/${encodeURIComponent(address)}`);
- if(x?.success!==true||!Array.isArray(x?.data))throw Error('TronGrid incomplete result');
- const account=x.data[0];emit(out,prices,chain,chain.native_symbol,null,Number(account?.balance||0)/1e6);
- const allow=new Map(tokens.map(t=>[t.address,t]));
- for(const entry of account?.trc20||[]){const [addr,raw]=Object.entries(entry)[0]||[];const t=allow.get(addr||'');if(!t)continue;
-  const decimals=await tokenUnits(chain.chain_key,t);
-  emit(out,prices,chain,t.symbol||t.label||addr!,addr!,bigAmount(raw,decimals))}
+ if(x?.success!==true||!Array.isArray(x?.data)||x.data.length>1||x?.meta?.fingerprint)throw Error('TronGrid incomplete result');
+ const account=x.data[0];
+ if(account&&(!Array.isArray(account.trc20)||account.balance==null))throw Error('TronGrid account fields incomplete');
+ emit(out,prices,chain,chain.native_symbol,null,bigAmount(account?account.balance:'0',6));
+ const allow=new Map(tokens.map(t=>[t.address,t]));const seen=new Set<string>();
+ for(const entry of account?.trc20||[]){if(!entry||typeof entry!=='object'||Array.isArray(entry)||Object.keys(entry).length!==1)throw Error('Invalid Tron token row');const [addr,raw]=Object.entries(entry)[0];if(!addr||seen.has(addr)||typeof raw!=='string'||!/^\d+$/.test(raw))throw Error('Invalid Tron token balance');seen.add(addr);const t=allow.get(addr);if(!t)continue;
+  const decimals=await tokenUnits(chain.chain_key,t);emit(out,prices,chain,t.symbol||t.label||addr,addr,bigAmount(raw,decimals));}
 }
 async function readApertum(chain:Chain,address:string,tokens:Token[],prices:any,out:Entry[]){
  const root=chain.balance_api_base;if(!root)throw Error('Blockscout URL missing');
  const x=await fetchJson(`${root}/addresses/${address}`);if(x?.coin_balance==null)throw Error('Apertum coin balance missing');
+ if(x.hash&&String(x.hash).toLowerCase()!==address.toLowerCase())throw Error('Apertum address mismatch');
  emit(out,prices,chain,chain.native_symbol,null,bigAmount(x.coin_balance,18));
- const allow=new Map(tokens.map(t=>[t.address.toLowerCase(),t]));let next:any=null,pages=0;
+ const allow=new Map(tokens.map(t=>[t.address.toLowerCase(),t]));let next:any=null,pages=0;const seen=new Set<string>(),cursors=new Set<string>();
  do{const q=new URL(`${root}/addresses/${address}/tokens`);q.searchParams.set('type','ERC-20');if(next)for(const [k,v] of Object.entries(next))q.searchParams.set(k,String(v));
-  const r=await fetchJson(q.toString());if(!Array.isArray(r?.items))throw Error('Blockscout token list incomplete');
-  for(const row of r.items){const addr=String(row?.token?.address||'').toLowerCase();const t=allow.get(addr);if(!t)continue;
-   const decimals=await tokenUnits(chain.chain_key,t);
-   emit(out,prices,chain,t.symbol||t.label||row.token.symbol||addr,addr,bigAmount(row.value,decimals))}
-  next=r.next_page_params||null;if(++pages>50)throw Error('Apertum pagination exceeds safety limit')
- }while(next)
+  const r=await fetchJson(q.toString());if(!Array.isArray(r?.items)||!Object.prototype.hasOwnProperty.call(r,'next_page_params'))throw Error('Blockscout token list incomplete');
+  for(const row of r.items){const a=row?.token?.address_hash,b=row?.token?.address;const addr=String(a||b||'').toLowerCase();
+   if(!/^0x[0-9a-f]{40}$/.test(addr)||(a&&b&&String(a).toLowerCase()!==String(b).toLowerCase())||seen.has(addr)||typeof row.value!=='string'||!/^\d+$/.test(row.value))throw Error('Invalid Apertum token row');seen.add(addr);const t=allow.get(addr);if(!t)continue;
+   const decimals=await tokenUnits(chain.chain_key,t);emit(out,prices,chain,t.symbol||t.label||row.token.symbol||addr,addr,bigAmount(row.value,decimals));}
+  next=r.next_page_params;if(next!==null){if(typeof next!=='object'||Array.isArray(next)||!Object.keys(next).length||Object.values(next).some(v=>!['string','number'].includes(typeof v)))throw Error('Invalid Apertum pagination');const key=JSON.stringify(Object.entries(next).sort());if(cursors.has(key))throw Error('Repeated Apertum pagination');cursors.add(key);}
+  if(++pages>50)throw Error('Apertum pagination exceeds safety limit');
+ }while(next!==null)
 }
 async function getPriceCache(){
  const {data,error}=await sb.from('wallet_global_current_price_snapshot').select('payload,captured_at').eq('snapshot_key','current').eq('valuation_version','wallettracking-current-prices-v6').maybeSingle();
@@ -307,7 +316,8 @@ async function allRows(table:string,select:string,filters:{column:string,value:a
  }
  throw Error(`Table ${table} exceeds safe pagination limit`)
 }
-async function scanWallet(job:any,onlyChain?:string,onProvider?:(provider:string)=>void){
+type ScanOptions={expectedAddress?:string,onAllTokens?:(tokens:any[])=>void,onChain?:(chain:string,items:Entry[]|null,error?:string)=>Promise<void>};
+async function scanWallet(job:any,onlyChain?:string,onProvider?:(provider:string)=>void,options:ScanOptions={}){
  const [addresses,prices]=await Promise.all([loadWallet(job),getPriceCache()]);
  const [{data:chains,error:ce},known,safe]=await Promise.all([
   sb.from('chains').select('chain_key,wallet_type,balance_provider,rpc_url,balance_api_base,archive_rpc_url,archive_rpc_provider,native_symbol').eq('enabled',true).order('sort_order'),
@@ -332,8 +342,9 @@ async function scanWallet(job:any,onlyChain?:string,onProvider?:(provider:string
  // At most three chains at a time to bound wall time and provider pressure.
  const active=(chains as Chain[]).filter(c=>!onlyChain||c.chain_key===onlyChain);
  if(!active.length)throw Error('Requested chain unavailable');
+ if(onlyChain){const field=fieldByType[active[0].wallet_type];const actual=cleanAddr(addresses[field]);if(!actual||options.expectedAddress!==undefined&&norm(onlyChain,actual)!==norm(onlyChain,options.expectedAddress))throw Error('Wallet address changed or missing');}
  for(let idx=0;idx<active.length;idx+=3){
-  await Promise.all(active.slice(idx,idx+3).map(async chain=>{
+  const settled=await Promise.allSettled(active.slice(idx,idx+3).map(async chain=>{
    const field=fieldByType[chain.wallet_type];if(!field){failures.push(`${chain.chain_key}: unsupported wallet type`);return}
    const address=cleanAddr(addresses[field]);if(!address)return;
    const chainTokens=[...new Map(listed.filter(t=>t.chain===chain.chain_key).map(t=>[t.address,t])).values()];
@@ -343,12 +354,17 @@ async function scanWallet(job:any,onlyChain?:string,onProvider?:(provider:string
     case 'blockscout':await readApertum(chain,address,chainTokens,prices,chainEntries);break;
     case 'blockstream':await readBitcoin(chain,address,prices,chainEntries);break;
     case 'xrpscan':await readXrp(chain,address,prices,chainEntries);break;
-    case 'solana_rpc':{const provider=await readSol(chain,address,chainTokens,prices,chainEntries);onProvider?.(provider);break;}
+    case 'solana_rpc':{const provider=await readSol(chain,address,chainTokens,prices,chainEntries,options.onAllTokens);onProvider?.(provider);break;}
     case 'trongrid':await readTron(chain,address,chainTokens,prices,chainEntries);break;
     case 'akash_rest':await readAkash(chain,address,prices,chainEntries);break;
     default:throw Error('Unsupported balance provider '+chain.balance_provider)
-   }entries.push(...chainEntries)}catch(e){failures.push(`${chain.chain_key}: ${e instanceof Error?e.message:String(e)}`)}
-  }))
+   }
+    if(chainEntries.filter(e=>e.is_native).length!==1)throw Error('Missing native position');
+    await options.onChain?.(chain.chain_key,chainEntries);
+    entries.push(...chainEntries);
+   }catch(e){failures.push(`${chain.chain_key}: ${e instanceof Error?e.message:String(e)}`);await options.onChain?.(chain.chain_key,null,'Bestandsabruf fehlgeschlagen');}
+  }));
+  for(const r of settled)if(r.status==='rejected')failures.push('Chain publication failed');
  }
  if(failures.length)throw Error(failures.join('; ').slice(0,2000));
  return entries
@@ -373,11 +389,38 @@ async function finalize(day:string,userId?:string){
  }
  return {finalized:result.data===true,user};
 }
+const manualOrigins=new Set(['https://www.letsgofree.me','https://letsgofree.me']);
+function manualCors(req:Request){
+ const origin=req.headers.get('origin')||'';
+ return {'Vary':'Origin','Access-Control-Allow-Origin':manualOrigins.has(origin)?origin:'null','Access-Control-Allow-Headers':'authorization, apikey, x-client-info, content-type, x-supabase-api-version','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+}
+async function publishChain(job:any,chain:string,items:Entry[]|null,error?:string){
+ const r=await sb.rpc('wallettracking_balance_publish_1077',{p_user:job.user_id,p_wallet:job.wallet_id,p_token:job.token,p_chain:chain,p_items:items,p_error:error??null});if(r.error)throw r.error;return r.data;
+}
+async function manualBalance(req:Request,body:any){
+ const reply=(payload:any,status=200)=>Response.json(payload,{status,headers:manualCors(req)});
+ const origin=req.headers.get('origin');if(origin&&!manualOrigins.has(origin))return reply({ok:false,error:'Origin not allowed'},403);
+ const auth=/^Bearer ([^\s]+)$/i.exec(req.headers.get('authorization')||'');if(!auth)return reply({ok:false,error:'Unauthorized'},401);
+ let user:string;try{const {data,error}=await sb.auth.getUser(auth[1]);if(error||!data.user?.id)return reply({ok:false,error:'Unauthorized'},401);user=data.user.id;}catch{return reply({ok:false,error:'Unauthorized'},401);}
+ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ if(Object.keys(body).some(k=>!['mode','wallet_id','chain','expected_address'].includes(k))||!uuid.test(String(body.wallet_id||''))||typeof body.chain!=='string'||!/^[-a-z0-9_]{1,32}$/.test(body.chain)||typeof body.expected_address!=='string'||!body.expected_address||body.expected_address.length>512)return reply({ok:false,error:'Invalid wallet scope'},400);
+ const job={user_id:user,wallet_id:body.wallet_id,token:null as string|null};let failureLogged=false;
+ try{
+  const lock=await sb.rpc('wallettracking_balance_acquire_1077',{p_user:user,p_wallet:job.wallet_id,p_chain:body.chain});if(lock.error)throw lock.error;if(!lock.data)return reply({ok:false,error:'Bestandsaktualisierung gesperrt oder Nachtjob aktiv'},409);job.token=lock.data;
+  let provider='configured',allTokens:any[]|null=null,refreshedAt:string|null=null;
+  const entries=await scanWallet(job,body.chain,p=>{provider=p;},{expectedAddress:body.expected_address,onAllTokens:t=>{allTokens=t;},onChain:async(c,items,error)=>{const at=await publishChain(job,c,items,error);if(items)refreshedAt=at;else failureLogged=true;}});
+  if(!refreshedAt||!entries.some(e=>e.is_native))throw Error('Missing published balance');
+  return reply({ok:true,complete:true,wallet_id:job.wallet_id,chain:body.chain,provider,refreshed_at:refreshedAt,items:entries,discovery_tokens:allTokens});
+ }catch{if(job.token&&!failureLogged){try{await publishChain(job,body.chain,null,'Bestandsabruf fehlgeschlagen');}catch{/* lease lost or DB unavailable */}}return reply({ok:false,error:'Bestand nicht vollständig verfügbar'},502);}
+ finally{if(job.token){try{await sb.rpc('wallettracking_balance_release_1077',{p_user:user,p_wallet:job.wallet_id,p_token:job.token});}catch{/* lease expires */}}}
+}
 Deno.serve(async req=>{
+ if(req.method==='OPTIONS')return new Response(null,{status:204,headers:manualCors(req)});
  if(req.method!=='POST')return Response.json({ok:false,error:'Method not allowed'},{status:405});
+ let body:any={};try{body=await req.json()}catch{}
+ if(body?.mode==='wallet-user-balance-1077')return manualBalance(req,body);
  if(!SECRET||req.headers.get('x-wallet-refresh-secret')!==SECRET)return Response.json({ok:false,error:'Unauthorized'},{status:401});
  if(!DB_URL||!SERVICE_KEY||!MASTER)return Response.json({ok:false,error:'Server secrets missing'},{status:500});
- let body:any={};try{body=await req.json()}catch{}
  if(body?.mode==='solana-production-preview-1076'){
   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if(!uuid.test(String(body.user_id||''))||!uuid.test(String(body.wallet_id||'')))return Response.json({ok:false,error:'Invalid preview scope'},{status:400});
@@ -435,16 +478,16 @@ Deno.serve(async req=>{
  if((hourCH()<1||hourCH()>=4)&&body?.run_now!==true)return Response.json({ok:true,skipped:'outside 01:00–04:00 Europe/Zurich'});
  const day=todayCH();let job:any=null;
  try{
-  const claim=await sb.rpc('wallettracking_daily_claim',{p_day:day});if(claim.error)throw claim.error;
+  const claim=await sb.rpc('wallettracking_daily_claim_1077',{p_day:day});if(claim.error)throw claim.error;
   job=claim.data?.[0];if(!job)return Response.json({ok:true,day,skipped:'no pending wallets',snapshot:await finalize(day)});
-  const entries=await scanWallet(job);
-  const finish=await sb.rpc('wallettracking_daily_complete',{p_wallet:job.wallet_id,p_user:job.user_id,p_day:day,p_items:entries});
+  const entries=await scanWallet(job,undefined,undefined,{onChain:async(c,items,error)=>{await publishChain(job,c,items,error);}});
+  const finish=await sb.rpc('wallettracking_daily_finish_1077',{p_wallet:job.wallet_id,p_user:job.user_id,p_token:job.token,p_day:day,p_items:entries,p_error:null});
   if(finish.error)throw finish.error;
   const snapshot=finish.data===true?await finalize(day,job.user_id):{finalized:false,reason:'other wallets pending'};
   return Response.json({ok:true,day,wallet:job.wallet_id,positions:entries.length,snapshot});
  }catch(e){
   const error=errorText(e);
-  if(job){try{await sb.rpc('wallettracking_daily_fail',{p_wallet:job.wallet_id,p_user:job.user_id,p_day:day,p_error:error})}catch{}}
+  if(job){try{await sb.rpc('wallettracking_daily_finish_1077',{p_wallet:job.wallet_id,p_user:job.user_id,p_token:job.token,p_day:day,p_items:null,p_error:error})}catch{}}
   return Response.json({ok:false,day,error},{status:500});
  }
 })

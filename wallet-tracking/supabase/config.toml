@@ -425,3 +425,7 @@ verify_jwt = false
 
 [functions.bitget-relay]
 verify_jwt = false
+
+# Cron uses server secret; user route validates JWT with Auth getUser.
+[functions.wallet-daily-refresh]
+verify_jwt = false

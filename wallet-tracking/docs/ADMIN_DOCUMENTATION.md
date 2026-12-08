@@ -2,6 +2,44 @@
 
 Automatisch aus `admin/documentation.js` erzeugt. Nicht separat bearbeiten. `node tools/sync-admin-documentation.mjs --check` prüft die Übereinstimmung. Bedienungsanleitungen: Hilfe. Live-Status: Systemübersicht. Pendenzen: [Offene Punkte](PROJECT_STATUS_OPEN_ITEMS.md). Installationsschritte: [INSTALL.md](../INSTALL.md). Historie: [Changelog](releases/CHANGELOG.md).
 
+## Daten & Sicherheit
+
+### 10.77 · Aktueller Wallet-/Chain-Bestand und Sperren
+
+10.77 ist ein neu erstelltes Delta auf den am 08.12.2026 abgenommenen Produktivstand 10.76 (16/16 Wallets, 6/6 Benutzer-Snapshots, DAO 16/16, keine Fehler; Nutzerangabe). Das bisherige gesperrte 10.77-Paket darf nicht installiert werden.
+
+Manuelle und nächtliche normale Bestandsabrufe verwenden denselben serverseitigen Worker. Pro Wallet und Chain werden ausschliesslich vollständige bestätigte Bestände atomar gespeichert; Fehler behalten Betrag und letzten erfolgreichen Zeitstempel bei, kennzeichnen aber den fehlgeschlagenen Versuch. Eine belegte Null ist gültig; fehlende Daten sind keine Null. Einzelaktualisierung über Datenstand pro Wallet bzw. Chain-Detail ohne globale Bestandsabfrage. Wallet-Lease (vier Minuten) mit Token-Fencing gegen verspätete Antworten; unterschiedliche Wallets unabhängig, Chains derselben Wallet konservativ serialisiert. Manuell 01:00–04:00 CH gesperrt. Historischer Tagescache, Historie und Abschlussnachweise bleiben getrennt; nur der Nachtjob finalisiert automatisch. Manuelle Bestandsaufnahme bleibt getrennt. Solana-Discovery erhält auch unbekannte Mints, ohne diese automatisch als sicher zu übernehmen. Heartbeat täglich 03:17 UTC (04:17 CH Winter/05:17 Sommer). Kein Wechsel der Alchemy-Guard-Regeln.
+
+Lokale Abnahme: 36 bestehende und 23 neue gezielte Node-Tests/Testsuiten bestanden. SQL-Ausführung, echte Parallelität, vollständige Deno-Typprüfung und reale Provider-/Browser-Abnahme ausstehend. Kein Produktionszugriff, keine Produktionsänderung. Details siehe docs/audits/10.77-wallet-chain-current.md.
+
+wallet_current_chain_1077: bestätigtes JSON-Payload, refreshed_at (letzter Erfolg), attempted_at und last_error (letzter Versuch). Service-RPC publiziert nur mit gültigem Wallet-Lease und genau einem expliziten nativen Bestand; Fehler ändern nur Versuchsdaten. Authentifizierte Nutzer lesen nur eigene Zeilen. Browser-Snapshot-Ersatz entzogen. Wallet-Adressänderung invalidiert nur betroffene Chain-Zeilen, unveränderte Ciphertexte bleiben stabil. Die historische Finalisierung bleibt an den Nachtjob gebunden.
+
+Initialisierung aus Tagescache; ältere Browserwerte nicht als bestätigt übernehmen. Historische Stichtagsabfragen, Projekt-Rewards und Discovery-Regeln bleiben getrennt. Providerantworten, die keine vollständige Abdeckung belegen, werden abgelehnt.
+
+Quellreferenzen: `supabase/migrations/20261208111800_wallet_chain_current_1077.sql` · `supabase/functions/wallet-daily-refresh/` · `supabase/functions/wallet-private/index.ts` · `js/app.js` · `tests/balance-current-1077.test.mjs`
+
+### Wallets, Benutzer und Berechtigungen
+
+Wallets werden benutzerbezogen geführt; eigene und fremde verwaltete Wallets sind getrennt zu behandeln. WalletTracking benötigt keine Seed-Phrase oder Private Keys. Wallet-Adressen und private Aliase werden über wallet-private und die zugehörige Verschlüsselungslogik verarbeitet.
+
+RLS und serverseitige Rollenprüfungen sind die Autorisierungsgrenze. Ausblenden eines Admin-Tabs oder einer Schaltfläche ist kein Zugriffsschutz für statische Dateien. Keine Secrets, privaten Dumps oder Zugangsdaten veröffentlichen.
+
+Quellreferenzen: `supabase/functions/wallet-private/` · `admin/exports.js` · `sql/baseline/verified/`
+
+### Datenbank und Schnittstellen
+
+wallet_refresh_state beschreibt Refresh-Version, Prüfzeit und Ergebnis je Wallet/Chain/Datentyp. wallet_daily_refresh_attempts, wallet_daily_refresh_cache und wallet_daily_refresh_completed organisieren den allgemeinen Tageslauf; wallet_daily_balance_history enthält historische Bestandsaufnahmen. Ein fehlgeschlagener Solana-Abruf kann den gesamten Benutzer-Tagesbestand verhindern (07.12.: 14/16 Wallets, 4/6 Benutzerbestände); erfolgreiche Cache-Daten bleiben. 10.76 am 08.12.2026 gemäss Nutzer abgenommen: 16/16 Wallets, 6/6 Benutzerabschlüsse, DAO 16/16. 10.77 nutzt auch manuell denselben Solana-Providerpfad, schützt alle normalen Bestände je Wallet/Chain und trennt aktuelle Bestände vom historischen Nachtabschluss. Live-Abnahme 10.77 offen. Retention: 7 Tage täglich, bis 365 wöchentlich, danach monatlich.
+
+wallet_reward_refresh_attempts organisiert projektbezogene Reward-Schritte. project_transactions, project_transaction_asset_flows, project_nft_claims und dao_reward_claim_candidates sind für den DAO-Nachweis relevant. Korrekturen müssen Wallet-/User-Scope und Transaktionsidentität bewahren.
+
+Die tatsächliche Struktur ergibt sich aus der verifizierten Baseline und den anschliessenden Migrationen; eine historische Baseline allein ist kein aktueller Schema-Dump.
+
+10.74: Atomare, streng geprüfte Bereinigung der drei am 01.11.2026 entstandenen identischen Legacy-NFT-Perioden (IDs 1837, 1839, 1842; zuerst gespeicherte IDs bleiben). 25 geprüfte UUID-Wallet-Tabellen und snapshot_items → snapshots erhalten zusammengesetzte Fremdschlüssel; bisherige CASCADE-Pfade bleiben, andere direkte Wallet-Löschungen werden bei Referenzen blockiert, vollständige Lösch-RPC bleibt unverändert. NFT-Constraints verhindern gleiche und überlappende belegte Perioden sowie mehrere aktuelle Perioden; benachbarte Blockgrenzen, unbekannter Erwerb und getrennte gleichblockige Eintritts-TXs bleiben möglich. Browser dedupliziert nur identische nicht gleichblockige Rekonstruktionen, weist Konflikte vor RPC ab; RPC validiert vor atomarem Ersatz. Worker 10.73 schreibt über dieselben DB-Constraints; kein Edge-Deploy. Bestehende Claims, Rewards und Kurse werden nicht verändert. Keine Cron-/Secret-/Provider-Änderung.
+
+Lokale Abnahme: 109 Tests bestanden (105 gezielte Release-/Regressionstests, vier weitere historische Ownership-/View-/Evidence-Tests). Drei historische 8.81-Assertions sind bereits im unveränderten 10.73-Basisstand rot: einmalige Admin-/Edge-Sonderrouten und Versionsassertion, seit 8.85 stillgelegt; identische Fehler im direkten Basisvergleich nachgewiesen. Keine lokale PostgreSQL-Laufzeit, daher SQL-Tests vorbereitet, nicht ausgeführt. Keine Edge-Datei geändert. Abnahme offen: PostgreSQL 15+ und btree_gist in Supabase; SQL-Migration, echte RLS-/FK-Negativtests, Rollback/CAS, wiederholte Verarbeitung, parallele Schreibzugriffe, Wallet-/Account-Löschung und neue Wallet/Claim im Browser/Worker. Unbekannte Blockgrenzen werden nicht als sicher überlappende Intervalle interpretiert. Gleiche Blockgrenzen sind zulässig; Claim-Block-Mehrdeutigkeit bleibt in der Finalisierung gesondert geprüft. Fremdschlüssel garantieren Zuordnung, nicht die Wahrheit vom Benutzer gespeicherter Finanzdaten. Historische Löschsemantik der vorgesehenen RPC bleibt erhalten; direkte Stammdatenlöschung mit abhängigen Zeilen kann jetzt abgelehnt werden. Keine Produktionsfreigabe bis Live-Abnahme.
+
+Quellreferenzen: `sql/baseline/verified/` · `supabase/migrations/` · `supabase/functions/`
+
 ## Architektur
 
 ### Komponenten und Zuständigkeiten
@@ -21,30 +59,6 @@ Datenversion vor Tagesstatus und Activity-Check prüfen. Veraltete Daten erst na
 Eine neue Discovery-Version ist nötig, wenn relevante Rohereignisse fehlen. Bei vorhandenen Rohdaten möglichst neu klassifizieren statt erneut scannen. Reine UI-Änderungen erhöhen keine Datenversion.
 
 Quellreferenzen: `js/app.js (DATA_VERSIONS, refreshStateCurrent/Refresh-Logik)` · `js/browser-cache.js`
-
-## Daten & Sicherheit
-
-### Wallets, Benutzer und Berechtigungen
-
-Wallets werden benutzerbezogen geführt; eigene und fremde verwaltete Wallets sind getrennt zu behandeln. WalletTracking benötigt keine Seed-Phrase oder Private Keys. Wallet-Adressen und private Aliase werden über wallet-private und die zugehörige Verschlüsselungslogik verarbeitet.
-
-RLS und serverseitige Rollenprüfungen sind die Autorisierungsgrenze. Ausblenden eines Admin-Tabs oder einer Schaltfläche ist kein Zugriffsschutz für statische Dateien. Keine Secrets, privaten Dumps oder Zugangsdaten veröffentlichen.
-
-Quellreferenzen: `supabase/functions/wallet-private/` · `admin/exports.js` · `sql/baseline/verified/`
-
-### Datenbank und Schnittstellen
-
-wallet_refresh_state beschreibt Refresh-Version, Prüfzeit und Ergebnis je Wallet/Chain/Datentyp. wallet_daily_refresh_attempts, wallet_daily_refresh_cache und wallet_daily_refresh_completed organisieren den allgemeinen Tageslauf; wallet_daily_balance_history enthält historische Bestandsaufnahmen. Ein fehlgeschlagener Solana-Abruf kann den gesamten Benutzer-Tagesbestand verhindern (07.12.: 14/16 Wallets, 4/6 Benutzerbestände); erfolgreiche Cache-Daten bleiben. 10.76: Solana-Fallback integriert; Produktionsvorschau, Nachtlauf, Nachholung und Vollständigkeitsanzeige offen. Retention: 7 Tage täglich, bis 365 wöchentlich, danach monatlich.
-
-wallet_reward_refresh_attempts organisiert projektbezogene Reward-Schritte. project_transactions, project_transaction_asset_flows, project_nft_claims und dao_reward_claim_candidates sind für den DAO-Nachweis relevant. Korrekturen müssen Wallet-/User-Scope und Transaktionsidentität bewahren.
-
-Die tatsächliche Struktur ergibt sich aus der verifizierten Baseline und den anschliessenden Migrationen; eine historische Baseline allein ist kein aktueller Schema-Dump.
-
-10.74: Atomare, streng geprüfte Bereinigung der drei am 01.11.2026 entstandenen identischen Legacy-NFT-Perioden (IDs 1837, 1839, 1842; zuerst gespeicherte IDs bleiben). 25 geprüfte UUID-Wallet-Tabellen und snapshot_items → snapshots erhalten zusammengesetzte Fremdschlüssel; bisherige CASCADE-Pfade bleiben, andere direkte Wallet-Löschungen werden bei Referenzen blockiert, vollständige Lösch-RPC bleibt unverändert. NFT-Constraints verhindern gleiche und überlappende belegte Perioden sowie mehrere aktuelle Perioden; benachbarte Blockgrenzen, unbekannter Erwerb und getrennte gleichblockige Eintritts-TXs bleiben möglich. Browser dedupliziert nur identische nicht gleichblockige Rekonstruktionen, weist Konflikte vor RPC ab; RPC validiert vor atomarem Ersatz. Worker 10.73 schreibt über dieselben DB-Constraints; kein Edge-Deploy. Bestehende Claims, Rewards und Kurse werden nicht verändert. Keine Cron-/Secret-/Provider-Änderung.
-
-Lokale Abnahme: 109 Tests bestanden (105 gezielte Release-/Regressionstests, vier weitere historische Ownership-/View-/Evidence-Tests). Drei historische 8.81-Assertions sind bereits im unveränderten 10.73-Basisstand rot: einmalige Admin-/Edge-Sonderrouten und Versionsassertion, seit 8.85 stillgelegt; identische Fehler im direkten Basisvergleich nachgewiesen. Keine lokale PostgreSQL-Laufzeit, daher SQL-Tests vorbereitet, nicht ausgeführt. Keine Edge-Datei geändert. Abnahme offen: PostgreSQL 15+ und btree_gist in Supabase; SQL-Migration, echte RLS-/FK-Negativtests, Rollback/CAS, wiederholte Verarbeitung, parallele Schreibzugriffe, Wallet-/Account-Löschung und neue Wallet/Claim im Browser/Worker. Unbekannte Blockgrenzen werden nicht als sicher überlappende Intervalle interpretiert. Gleiche Blockgrenzen sind zulässig; Claim-Block-Mehrdeutigkeit bleibt in der Finalisierung gesondert geprüft. Fremdschlüssel garantieren Zuordnung, nicht die Wahrheit vom Benutzer gespeicherter Finanzdaten. Historische Löschsemantik der vorgesehenen RPC bleibt erhalten; direkte Stammdatenlöschung mit abhängigen Zeilen kann jetzt abgelehnt werden. Keine Produktionsfreigabe bis Live-Abnahme.
-
-Quellreferenzen: `sql/baseline/verified/` · `supabase/migrations/` · `supabase/functions/`
 
 ## Fachliche Regeln
 
@@ -124,9 +138,9 @@ Quellreferenzen: `supabase/functions/wallet-daily-refresh/index.ts` · `supabase
 
 ### Provider, Alchemy und Fehlerbehandlung
 
-10.76: Tagesjob Solana über zentral konfigurierten öffentlichen RPC, bei temporärem Fehler einmaliger Alchemy-Fallback mit bestehendem Guard. Beide Token-Programme und natives SOL aus finalized-Abfragen, exakte Integer-Summen vor Umrechnung ins bisherige Number-Portfolioformat; nur bekannte/sichere Token, unveränderte Metadatenprüfung. Keine Teilbestände bei Fehler. Diagnose 07.12.: positive und leere Wallet, 38’607 Token-Konten, 38’344 positive Mints ohne Abweichung, 4’147 Token-2022-Konten (4’021 positiv) separat, 3/3 simulierte Fallback-Fälle PASS. Öffentlicher RPC hat bei getTokenLargestAccounts HTTP 429 geliefert; diese Methode wird im Tageslauf nicht gebraucht. Produktionsvorschau und Nachtlauf noch offen. Browser-Solana-Aktualisierung bleibt Alchemy-abhängig und kann Token-Programmfehler als leere Liste behandeln; separat nachhaltig korrigieren. Keine Änderung historischer Bestände, Jobs oder Alchemy-Budgetregeln.
+10.76: Tagesjob Solana über zentral konfigurierten öffentlichen RPC, bei temporärem Fehler einmaliger Alchemy-Fallback mit bestehendem Guard. Beide Token-Programme und natives SOL aus finalized-Abfragen, exakte Integer-Summen vor Umrechnung ins bisherige Number-Portfolioformat; nur bekannte/sichere Token, unveränderte Metadatenprüfung. Keine Teilbestände bei Fehler. Diagnose 07.12.: positive und leere Wallet, 38’607 Token-Konten, 38’344 positive Mints ohne Abweichung, 4’147 Token-2022-Konten (4’021 positiv) separat, 3/3 simulierte Fallback-Fälle PASS. Öffentlicher RPC hat bei getTokenLargestAccounts HTTP 429 geliefert; diese Methode wird im Tageslauf nicht gebraucht. 10.76 am 08.12.2026 gemäss Nutzer abgenommen: 16/16 Wallets, 6/6 Benutzerabschlüsse, DAO 16/16. 10.77 nutzt auch manuell denselben Solana-Providerpfad, schützt alle normalen Bestände je Wallet/Chain und trennt aktuelle Bestände vom historischen Nachtabschluss. Live-Abnahme 10.77 offen. Keine Änderung historischer Bestände, Jobs oder Alchemy-Budgetregeln.
 
-Heartbeat: anonymer, tabellenfreier RPC wallettracking_heartbeat, SECURITY INVOKER, EXECUTE nur anon; GitHub Actions täglich 03:00 UTC (04:00 CH Winter/05:00 Sommer), manuell HTTP 200 bestätigt. Automatischer Lauf und Einfluss auf Supabase-Inaktivität noch offen.
+Heartbeat: anonymer, tabellenfreier RPC wallettracking_heartbeat, SECURITY INVOKER, EXECUTE nur anon; GitHub Actions ab 10.77 täglich 03:17 UTC (04:17 CH Winter/05:17 Sommer), manuell HTTP 200 bestätigt. Automatischer Lauf und Einfluss auf Supabase-Inaktivität noch offen.
 
 Historischer Stand: 10.75 sichert die am 07.12.2026 bereits live ausgeführte Guard-Korrektur als Migration und passt die Anzeigen an. Fehlende/veraltete CU-Daten allein sperren nicht; manuelle Kontrolle im Alchemy-Dashboard. Manuelle Sperre, bestehende Quota-Sperre und RPC-Cooldown bleiben wirksam. Job 16/Backoff unverändert. Kein neues CU-Reservierungsverfahren, keine Tagesbudgetbegrenzung in diesem Delta; diese bleiben offen (unter 80 % keine Tagesgrenze, ab 80 % Restbudget nach Resttagen, ab 95 % Sperre bei bestätigtem Stand; bei fehlender Telemetrie keine zusätzliche Budgetbegrenzung). API-Key-Verlagerung, Solana-Fallback, Nachholung und Tagesjob-Optimierung bleiben offen. Keine Edge-Datei geändert.
 

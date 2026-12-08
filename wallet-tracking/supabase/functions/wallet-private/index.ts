@@ -488,10 +488,11 @@ async function saveWallet(
   const suppliedId = typeof wallet.id === 'string' ? wallet.id.trim() : ''
   const recordId = suppliedId || crypto.randomUUID()
 
+  let existingWallet: any = null
   if (suppliedId) {
     const { data: existing, error: existingError } = await supabase
       .from('wallets')
-      .select('id,user_id')
+      .select(['id','user_id','encryption_version','key_version',...WALLET_FIELDS.map(f=>f.column)].join(','))
       .eq('id', recordId)
       .eq('user_id', userId)
       .maybeSingle()
@@ -502,6 +503,8 @@ async function saveWallet(
     if (!existing) {
       throw new Error('Wallet existiert nicht oder gehoert nicht zum angemeldeten User.')
     }
+    existingWallet=existing
+    if(Number(existingWallet.encryption_version)!==ENCRYPTION_VERSION||Number(existingWallet.key_version)!==KEY_VERSION)throw new Error('Unbekannte Encryption-/Key-Version.')
   }
 
   const encrypted: Record<string, unknown> = {
@@ -513,22 +516,26 @@ async function saveWallet(
   }
 
   for (const field of WALLET_FIELDS) {
+    const plain=cleanString(wallet[field.plain],field.max)
+    if(existingWallet&&await decryptKnownField(key,userId,recordId,existingWallet[field.column],field.aadFields as unknown as string[])===plain){
+      encrypted[field.column]=existingWallet[field.column];continue
+    }
     encrypted[field.column] = await encryptValue(
       key,
       userId,
       recordId,
       field.aadFields[0],
-      cleanString(wallet[field.plain], field.max),
+      plain,
     )
   }
 
   let result
   if (suppliedId) {
-    result = await supabase
-      .from('wallets')
-      .update(encrypted)
-      .eq('id', recordId)
-      .eq('user_id', userId)
+    let q=supabase.from('wallets').update(encrypted).eq('id',recordId).eq('user_id',userId)
+    // Compare-and-swap: a concurrent edit cannot silently restore old ciphertext.
+    for(const f of WALLET_FIELDS)q=existingWallet[f.column]==null?q.is(f.column,null):q.eq(f.column,existingWallet[f.column])
+    result=await q.select('id').maybeSingle()
+    if(!result.error&&!result.data)throw new Error('Wallet wurde parallel geändert; neu laden.')
   } else {
     result = await supabase.from('wallets').insert(encrypted)
   }

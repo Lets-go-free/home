@@ -1283,7 +1283,7 @@ async function onLoggedIn(session) {
     renderCustomTokenList();
     renderAllocationChart();
     renderCacheStatusNote(
-      "Wallet-Bestände aus Cache vom " + fmtSnapshotDateTime(cachedAt) + "."
+      "Neuester Einzelbestand vom " + fmtSnapshotDateTime(cachedAt) + " · Zeitstempel je Chain unter Datenstand pro Wallet."
     );
   } else {
     renderCacheStatusNote(wallets.length > 0
@@ -6329,7 +6329,10 @@ async function removeWallet(id) {
 
 function updateWalletField(id, field, value) {
   const w = wallets.find(w => w.id === id);
-  if (w) w[field] = value;
+  if (w) {
+    if(w[field]!==value&&['evm','btc','xrp','sol','tron','akash'].includes(field))for(const c of Object.keys(walletData[w.id]||{}))if(CHAIN_CONFIG[c]?.walletType===field)delete walletData[w.id][c];
+    w[field] = value;
+  }
   if (field === "label") {
     const title = document.getElementById(`wallet-title-${id}`);
     if (title) title.textContent = value || "Unbenanntes Wallet";
@@ -6352,14 +6355,15 @@ async function initializeSavedWalletTargeted(w,{isNew=false}={}) {
     finally{timings[name]=Math.round(performance.now()-t0);}
   };
   // Nur diese Wallet neu aufbauen. Bestehende Wallets und deren Caches werden nicht breit aktualisiert.
-  walletData[w.id]={};
+  walletData[w.id]=walletData[w.id]||{};
+  for(const c of Object.keys(walletData[w.id]))if(walletData[w.id][c]?.verifiedAddress!==walletAddressForChain(w,c))delete walletData[w.id][c];
   const chains=Object.keys(CHAIN_CONFIG).filter(c=>CHAIN_CONFIG[c]?.balanceProvider&&walletAddressForChain(w,c));
   await timed("Bestände",async()=>{
     for(const chain of chains){
       try{
         const r=await loadWalletChain(w,chain,false);
         if(r?.ok===false)throw new Error(r.error||"Bestand konnte nicht geladen werden");
-        await saveWalletRefreshState(w,chain,'balances',{last_checked_at:new Date().toISOString(),last_refreshed_at:new Date().toISOString(),last_result:'refreshed'});
+        await saveWalletRefreshState(w,chain,'balances',{last_checked_at:new Date().toISOString(),last_refreshed_at:r.refreshedAt,last_result:'refreshed'});
       }catch(e){failures.push(`${CHAIN_META[chain]?.label||chain}: ${e.message||e}`);}
     }
   });
@@ -6428,6 +6432,7 @@ async function initializeSavedWalletTargeted(w,{isNew=false}={}) {
   if(isNew){
     await timed("Token-Prüfung",async()=>{
       try{
+        if(chains.some(c=>CHAIN_CONFIG[c]?.balanceProvider==='solana_rpc'&&(!walletData[w.id]?.[c]?.discoveryTokens||walletData[w.id][c].stale)))throw Error('Solana-Discovery zurückgestellt: Bestand unvollständig');
         tokenDiscovery=await runInitialDiscoveryForWallet(w);
       }catch(e){
         tokenDiscovery={ok:false,error:e?.message||String(e)};
@@ -6964,74 +6969,12 @@ async function fetchXrpBalance(chain, address) {
   return parseFloat(data.xrpBalance);
 }
 
-const SOLANA_TOKEN_PROGRAMS = [
-  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-];
-
 async function solanaRpc(chain,method,params){
   const cfg=CHAIN_CONFIG[chain]||{};
   if(String(cfg.archiveRpcProvider||"").toLowerCase()!=="alchemy"||!cfg.archiveRpcUrl)throw new Error(`${CHAIN_META[chain]?.label||chain}: Alchemy-Solana-RPC ist in public.chains nicht konfiguriert.`);
   return archiveRpc(chain,method,params);
 }
 
-
-async function fetchSolanaAddressInfo(chain, address) {
-  const [balanceResult, ...tokenResults] = await Promise.all([
-    solanaRpc(chain, "getBalance", [address]),
-    ...SOLANA_TOKEN_PROGRAMS.map(programId =>
-      solanaRpc(chain, "getTokenAccountsByOwner", [
-        address,
-        { programId },
-        { encoding:"jsonParsed", commitment:"confirmed" }
-      ]).catch(e => {
-        console.warn("Solana Token-Programm konnte nicht gelesen werden:", programId, e);
-        return { value:[] };
-      })
-    )
-  ]);
-
-  const native = Number(balanceResult?.value || 0) / 1e9;
-  const byMint = new Map();
-
-  tokenResults.forEach(result => {
-    (result?.value || []).forEach(row => {
-      const info = row?.account?.data?.parsed?.info;
-      const mint = info?.mint;
-      const ta = info?.tokenAmount;
-      if (!mint || !ta) return;
-
-      const amount = ta.uiAmount !== null && ta.uiAmount !== undefined
-        ? Number(ta.uiAmount)
-        : Number(ta.uiAmountString || 0);
-      if (!Number.isFinite(amount) || amount <= 0) return;
-
-      const previous = byMint.get(mint);
-      if (previous) {
-        previous.amount += amount;
-      } else {
-        byMint.set(mint, {
-          address: mint,
-          symbol: mint.slice(0, 6) + "…" + mint.slice(-4),
-          name: null,
-          decimals: Number(ta.decimals || 0),
-          amount
-        });
-      }
-    });
-  });
-
-  for(const t of byMint.values())if(isSafeTokenAddress(t.address,chain)){
-    const decimals=await resolveTokenTechnicalDecimals(chain,t.address);
-    if(decimals!==t.decimals)throw Error('Solana-Metadaten widersprechen dem Bestand');
-  }
-  return { native, tokens:[...byMint.values()] };
-}
-
-async function fetchSolanaBalance(chain, address) {
-  const result = await solanaRpc(chain, "getBalance", [address]);
-  return Number(result?.value || 0) / 1e9;
-}
 
 // ---- Tron (native TRX, vorerst ohne TRC20-Token) ----
 // ---- Tron: nativer TRX-Bestand + sichere TRC20-Token (z.B. USDT-TRC20) ----
@@ -7049,67 +6992,9 @@ async function fetchAkashBalance(chain, address) {
   return balance ? Number(balance.amount || 0) / 1e6 : 0;
 }
 
-async function fetchTronAddressInfo(chain, address) {
-  const base = configuredBalanceBase(chain);
-  const res = await fetch(`${base}/v1/accounts/${address}`);
-  if (!res.ok) throw new Error("HTTP " + res.status);
-  const data = await res.json();
-  if (!data.success) throw new Error(data.error || "Unbekannter Fehler");
-  const account = (data.data || [])[0];
-  const native = account && account.balance ? account.balance / 1e6 : 0;
-
-  // Volle Liste (nicht vorab gefiltert) - so kann sowohl die normale Ansicht (nur sichere
-  // Token, siehe chainRows) als auch die "Entdecken"-Funktion (auch unsichere Token) darauf zugreifen.
-  const tokens = [];
-  const trc20List = (account && account.trc20) || [];
-  for(const entry of trc20List){
-    const contractAddress = Object.keys(entry)[0];
-    const rawStr = entry[contractAddress];
-    if (!contractAddress || !rawStr) continue;
-
-    const raw = BigInt(rawStr);
-    if (raw <= 0n) continue;
-
-    const normalizedContract = normalizeAddress(contractAddress, "tron");
-    if (!isSafeTokenAddress(normalizedContract, "tron")) continue;
-    const custom = customSafeTokens.find(t => t.chain === "tron" && t.address === normalizedContract);
-    const label = predefinedTokenLabels["tron|" + normalizedContract] || (custom ? custom.label : null) || (contractAddress.slice(0, 8) + "…");
-    tokens.push({
-      symbol: label,
-      address: normalizedContract,
-      amount: Number(raw) / Math.pow(10, await resolveTokenTechnicalDecimals(chain,normalizedContract))
-    });
-  }
-
-  return { native, tokens };
-}
-
 // ---- Apertum (EVM, chain-id 2786) ----
 // Der kostenlose Blockscout-Explorer liefert die Wallet-Tokenliste; fürs normale
 // Tracking übernehmen wir daraus ausschließlich vordefinierte/eigene sichere Token.
-async function fetchApertumAddressInfo(chain, address) {
-  const base = configuredBalanceBase(chain);
-  const [balRes, tokRes] = await Promise.all([
-    fetch(`${base}/addresses/${address}`),
-    fetch(`${base}/addresses/${address}/tokens?type=ERC-20`)
-  ]);
-  if (!balRes.ok) throw new Error("HTTP " + balRes.status + " (Balance)");
-  const balData = await balRes.json();
-  const native = balData.coin_balance ? Number(BigInt(balData.coin_balance)) / 1e18 : 0;
-
-  let tokens = [];
-  if (tokRes.ok) {
-    const tokData = await tokRes.json();
-    const items=(tokData.items||[]).filter(item=>item.token&&isSafeTokenAddress(String(item.token.address_hash||item.token.address||'').toLowerCase(),chain));
-    tokens=(await Promise.all(items.map(async item=>{
-      const address=String(item.token.address_hash||item.token.address||'').toLowerCase();
-      const decimals=await resolveApertumTokenDecimals(address),raw=BigInt(item.value||'0');
-      return {symbol:item.token.symbol||item.token.name||'?',address,amount:Number(raw)/Math.pow(10,decimals)};
-    }))).filter(t=>t.amount>=DUST_THRESHOLD);
-  }
-  return { native, tokens };
-}
-
 function walletAddressForChain(wallet, chain) {
   const type = CHAIN_CONFIG[chain]?.walletType;
   const fields = { evm:"evm", btc:"btc", xrp:"xrp", sol:"sol", tron:"tron", akash:"akash" };
@@ -7117,70 +7002,66 @@ function walletAddressForChain(wallet, chain) {
   return field ? wallet?.[field] : null;
 }
 
-async function loadWalletChain(wallet, chain) {
-  walletData[wallet.id] = walletData[wallet.id] || {};
-  const previous = walletData[wallet.id][chain];
-  const cfg = CHAIN_CONFIG[chain] || {};
-  const address = walletAddressForChain(wallet, chain);
-
-  if (!address) {
-    delete walletData[wallet.id][chain];
-    return { ok:true, skipped:true };
+// Current holdings are written by the shared server worker; never by a browser snapshot.
+function decodeCurrentChain(items,chain,refreshedAt){
+  if(!Array.isArray(items)||!Number.isFinite(Date.parse(refreshedAt)))throw Error('Ungültiger Bestandsnachweis');
+  const seen=new Set(),tokens=[];let native=null,nativeSymbol=null;
+  for(const it of items){
+    if(it?.chain!==chain||typeof it.amount!=='number'||!Number.isFinite(it.amount)||it.amount<0||typeof it.symbol!=='string'||typeof it.is_native!=='boolean')throw Error('Ungültige Bestandsposition');
+    if(it.is_native){if(native!==null||it.address!==null)throw Error('Doppelte native Position');native=it.amount;nativeSymbol=it.symbol.replace(' (nativ)','');}
+    else{if(typeof it.address!=='string'||!it.address||seen.has(it.address))throw Error('Doppelte oder ungültige Tokenposition');seen.add(it.address);tokens.push({address:it.address,symbol:it.symbol,amount:it.amount});}
   }
-
-  try {
-    let native = 0;
-    let tokens = [];
-
-    switch (cfg.balanceProvider) {
-      case "evm_rpc": {
-        const r = await fetchEvmAddressInfo(chain, configuredRpcUrl(chain), address);
-        native = r.native; tokens = r.tokens || [];
-        break;
-      }
-      case "blockscout": {
-        const r = await fetchApertumAddressInfo(chain, address);
-        native = r.native; tokens = r.tokens || [];
-        break;
-      }
-      case "blockstream":
-        native = await fetchBitcoinBalance(chain, address);
-        break;
-      case "xrpscan":
-        native = await fetchXrpBalance(chain, address);
-        break;
-      case "solana_rpc": {
-        const r = await fetchSolanaAddressInfo(chain, address);
-        native = r.native; tokens = r.tokens || [];
-        break;
-      }
-      case "trongrid": {
-        const r = await fetchTronAddressInfo(chain, address);
-        native = r.native; tokens = r.tokens || [];
-        break;
-      }
-      case "akash_rest":
-        native = await fetchAkashBalance(chain, address);
-        break;
-      default:
-        throw new Error(`Balance-Provider "${cfg.balanceProvider || "–"}" ist nicht implementiert`);
-    }
-
-    walletData[wallet.id][chain] = {
-      native,
-      nativeSymbol: NATIVE_SYMBOL[chain] || chain.toUpperCase(),
-      tokens
-    };
-    return { ok:true };
-  } catch (err) {
-    if (previous && !previous.error) {
-      walletData[wallet.id][chain] = {...previous, stale:true, refreshError:err.message};
-    } else {
-      walletData[wallet.id][chain] = { error:err.message };
-    }
-    return { ok:false, error:`${wallet.label || wallet.id} · ${CHAIN_META[chain]?.label || chain} · Bestände: ${err.message}` };
-  }
+  if(native===null)throw Error('Nativer Bestandsnachweis fehlt');
+  return {native,nativeSymbol,tokens,refreshedAt};
 }
+const balanceRequests1077=new Map();
+async function loadWalletChain(wallet, chain) {
+  const address=walletAddressForChain(wallet,chain),user=currentUser?.id;
+  if(!address)return {ok:true,skipped:true};
+  const key=`${user}|${wallet.id}|${chain}`;
+  if(balanceRequests1077.has(key))return balanceRequests1077.get(key);
+  const job=(async()=>{
+    walletData[wallet.id]=walletData[wallet.id]||{};
+    const sameScope=()=>currentUser?.id===user&&wallets.includes(wallet)&&walletAddressForChain(wallet,chain)===address;
+    try{
+      const walletId=persistedWalletDbId(wallet,{required:true,context:'Bestand'});
+      const {data,error}=await sb.functions.invoke('wallet-daily-refresh',{body:{mode:'wallet-user-balance-1077',wallet_id:walletId,chain,expected_address:address}});
+      if(error||data?.ok!==true||data.complete!==true||String(data.wallet_id)!==walletId||data.chain!==chain)throw Error('Abruf fehlgeschlagen oder Aktualisierung gesperrt (Nachtjob 01:00–04:00 CH)');
+      if(!sameScope())throw Error('Wallet oder Anmeldung geändert');
+      const value=decodeCurrentChain(data.items,chain,data.refreshed_at);
+      if(CHAIN_CONFIG[chain]?.balanceProvider==='solana_rpc'){
+        if(!Array.isArray(data.discovery_tokens))throw Error('Solana-Discovery unvollständig');
+        const seen=new Set();
+        for(const t of data.discovery_tokens){if(typeof t?.address!=='string'||!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(t.address)||seen.has(t.address)||typeof t.amount!=='number'||!Number.isFinite(t.amount)||t.amount<=0||!Number.isInteger(t.decimals)||typeof t.symbol!=='string')throw Error('Ungültige Solana-Discovery');seen.add(t.address);if(isSafeTokenAddress(t.address,chain)&&t.verified!==true)throw Error('Tokenfreigabe nicht bestätigt');}
+        value.discoveryTokens=data.discovery_tokens;
+      }
+      value.verifiedAddress=address;
+      const current=walletData[wallet.id]?.[chain];
+      if(!current?.refreshedAt||Date.parse(value.refreshedAt)>=Date.parse(current.refreshedAt))walletData[wallet.id][chain]=value;
+      if(!walletSnapshotCapturedAt||Date.parse(value.refreshedAt)>Date.parse(walletSnapshotCapturedAt))walletSnapshotCapturedAt=value.refreshedAt;
+      return {ok:true,refreshedAt:value.refreshedAt};
+    }catch(err){
+      if(sameScope()){
+        const current=walletData[wallet.id]?.[chain];
+        if(current&&!current.error&&current.verifiedAddress===address)walletData[wallet.id][chain]={...current,stale:true,refreshError:err.message};
+        else walletData[wallet.id][chain]={error:err.message};
+      }
+      return {ok:false,error:`${wallet.label||wallet.id} · ${CHAIN_META[chain]?.label||chain} · Bestände: ${err.message}`};
+    }
+  })();
+  balanceRequests1077.set(key,job);try{return await job;}finally{balanceRequests1077.delete(key);}
+}
+// Explicitly scoped UI action: no global price/project/other-wallet provider refresh.
+async function refreshOneWalletChain1077(walletId,chain){
+ const w=wallets.find(w=>String(w.id)===String(walletId));if(!w||!walletAddressForChain(w,chain))return;
+ return runDataJob(`${w.label} · ${CHAIN_META[chain]?.label||chain} aktualisieren …`,async()=>{
+  const r=await loadWalletChain(w,chain);
+  if(r.ok){if(chain==='bsc')await mergeTlnBscStakingCacheIntoWalletData().catch(()=>{});if(chain==='apertum')await mergeProjectStakingCacheIntoWalletData('dao1',chain).catch(()=>{});if(CHAIN_CONFIG[chain]?.evmChainId)await mergeProjectStakingCacheIntoWalletData(GENERIC_LP_PROJECT_KEY,chain).catch(()=>{});}
+  renderResults();renderSafeTokenTable();renderCustomTokenList();renderAllocationChart();renderDashboard();renderWalletDataFreshness();
+  renderCacheStatusNote(r.ok?'Einzelbestand aktualisiert · andere Bestände unverändert.':r.error);return r;
+ });
+}
+window.refreshOneWalletChain1077=refreshOneWalletChain1077;
 
 async function mergeTlnBscStakingCacheIntoWalletData(){
   if(!window.WalletLPEngine)return;
@@ -7296,7 +7177,7 @@ function refreshStateCurrent(w,chain,dataType){
 function needsDataRebuild(w,chain,dataType){ return !refreshStateCurrent(w,chain,dataType); }
 function walletDbId(w){return String(w?.dbId||w?.id||'');}
 function localDayKey(v){const d=v instanceof Date?v:new Date(v);if(isNaN(d.getTime()))return '';return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
-function refreshedToday(w,chain,dataType){const r=walletRefreshStates.get(refreshStateKey(walletDbId(w),chain,dataType));return r?.last_result!=='failed'&&refreshStateCurrent(w,chain,dataType)&&!!r?.last_checked_at&&localDayKey(r.last_checked_at)===localDayKey(new Date());}
+function refreshedToday(w,chain,dataType){if(dataType==='balances'){const d=walletData[w.id]?.[chain];return !!d?.refreshedAt&&!d.error&&!d.stale&&d.verifiedAddress===walletAddressForChain(w,chain)&&localDayKey(d.refreshedAt)===localDayKey(new Date());}const r=walletRefreshStates.get(refreshStateKey(walletDbId(w),chain,dataType));return r?.last_result!=='failed'&&refreshStateCurrent(w,chain,dataType)&&!!r?.last_checked_at&&localDayKey(r.last_checked_at)===localDayKey(new Date());}
 async function loadWalletRefreshStates(){
   walletRefreshStates=new Map();if(!currentUser)return;
   const {data,error}=await sb.from('wallet_refresh_state').select('*').eq('user_id',currentUser.id);
@@ -7371,14 +7252,15 @@ async function evmRelevantActivitySince(w,chain,state){
   // Ohne geeigneten Activity-Indexer wird aus Sicherheitsgründen aktualisiert statt Aktivität zu übersehen.
   return {changed:true,latestBlock,reason:'kein sicherer Activity-Indexer'};
 }
+function walletChainStatus1077(w,c){const d=walletData[w.id]?.[c];if(!d?.refreshedAt||d.error)return 'kein bestätigter Bestand';return (d.stale?'Abruf fehlgeschlagen · letzter Bestand ':'Bestand vom ')+new Date(d.refreshedAt).toLocaleString('de-CH');}
 function walletDataFreshnessMarkup(){
   const fmtState=(r,required=1)=>{if(!r?.last_checked_at)return 'noch nie geprüft';if(r.last_result!=='failed'&&Number(r.data_version||0)<Number(required||1))return `Neuaufbau erforderlich · Cache v${Number(r.data_version||0)}, Soll v${required}`;const checked=new Date(r.last_checked_at).toLocaleString('de-CH');if(r.last_result==='failed')return `Abruf fehlgeschlagen ${checked} · ${r.last_refreshed_at?'veralteter Stand vom '+new Date(r.last_refreshed_at).toLocaleString('de-CH'):'kein bestätigter Datenstand'}`;if(r.last_result==='no_relevant_activity')return `geprüft ${checked} · keine relevante Aktivität`;if(r.last_result==='no_nfts')return `geprüft ${checked} · keine NFTs gefunden`;const refreshed=r.last_refreshed_at?new Date(r.last_refreshed_at).toLocaleString('de-CH'):checked;return `aktualisiert ${refreshed}`;};
   const body=wallets.map(w=>{
-    const balances=Object.keys(CHAIN_CONFIG).filter(c=>walletAddressForChain(w,c)&&CHAIN_CONFIG[c]?.balanceProvider).map(c=>`${escapeAttr(CHAIN_META[c]?.label||c)}: ${escapeAttr(fmtState(walletRefreshStates.get(refreshStateKey(walletDbId(w),c,'balances'))))}`).join('<br>');
+    const balances=Object.keys(CHAIN_CONFIG).filter(c=>walletAddressForChain(w,c)&&CHAIN_CONFIG[c]?.balanceProvider).map(c=>`${escapeAttr(CHAIN_META[c]?.label||c)}: ${escapeAttr(walletChainStatus1077(w,c))} ${w.dbId?`<button type="button" onclick="refreshOneWalletChain1077('${escapeAttr(w.id)}','${escapeAttr(c)}')">Aktualisieren</button>`:''}`).join('<br>');
     const proj=walletRefreshStates.get(refreshStateKey(walletDbId(w),'bsc','project:tln_vow')),nft=walletRefreshStates.get(refreshStateKey(walletDbId(w),'','nft'));
     return `<tr><td><strong>${escapeAttr(w.label)}</strong></td><td>${balances||'–'}</td><td>${w.evm?escapeAttr(fmtState(proj,requiredDataVersion('bsc','project:tln_vow'))):'–'}</td><td>${escapeAttr(fmtState(nft,requiredDataVersion('','nft')))}</td></tr>`;
   }).join('');
-  return `<details class="wt-wallet-freshness"><summary>Datenstand pro Wallet</summary><div class="note" style="margin:9px 0 8px">„Geprüft“ bedeutet: Die Blockchain wurde heute kontrolliert; ohne relevante Aktivität wurde der bestehende Datenstand bewusst weiterverwendet.</div><div class="chain-table-wrap"><table><thead><tr><th>Wallet</th><th>Bestände</th><th>TLN/VOW · LP & Staking</th><th>NFTs</th></tr></thead><tbody>${body||'<tr><td colspan="4">Keine Wallets vorhanden.</td></tr>'}</tbody></table></div></details>`;
+  return `<details class="wt-wallet-freshness"><summary>Datenstand pro Wallet</summary><div class="note" style="margin:9px 0 8px">Zeitstempel je Wallet und Blockchain: nur ein vollständiger serverseitiger Abruf erneuert ihn. Einzelaktualisierung ohne andere Wallets; 01:00–04:00 CH für Nachtjob reserviert.</div><div class="chain-table-wrap"><table><thead><tr><th>Wallet</th><th>Bestände</th><th>TLN/VOW · LP & Staking</th><th>NFTs</th></tr></thead><tbody>${body||'<tr><td colspan="4">Keine Wallets vorhanden.</td></tr>'}</tbody></table></div></details>`;
 }
 function renderCentralRefreshProgress(lines=[],options={}){
   const el=document.getElementById('centralRefreshProgress');if(!el)return;
@@ -7476,7 +7358,7 @@ window.maybeAutoRefreshProject=maybeAutoRefreshProject;
 function renderWalletDataFreshness(){
   const slot=document.querySelector('#centralRefreshProgress .wt-wallet-freshness-slot');
   if(slot){slot.innerHTML=walletDataFreshnessMarkup();return;}
-  const hasState=walletRefreshStates&&walletRefreshStates.size>0;
+  const hasState=wallets.length>0;
   renderCentralRefreshProgress([],{showWhenEmpty:true,collapsed:true,finished:hasState});
 }
 
@@ -7493,16 +7375,16 @@ async function loadAllCore(options = {}) {
       const state=walletRefreshStates.get(refreshStateKey(walletDbId(w),chain,'balances'));
       if(automatic&&!forceSessionBalances&&refreshedToday(w,chain,'balances'))continue;
       let shouldRefresh=true,activity={changed:true,latestBlock:null,reason:'manuell'};
-      if(automatic&&!forceSessionBalances&&state?.last_result!=='failed'&&CHAIN_CONFIG[chain]?.walletType==='evm'){
+      if(automatic&&!forceSessionBalances&&walletData[w.id]?.[chain]?.refreshedAt&&!walletData[w.id][chain].stale&&state?.last_result!=='failed'&&CHAIN_CONFIG[chain]?.walletType==='evm'){
         try{activity=await evmRelevantActivitySince(w,chain,state);shouldRefresh=activity.changed;}catch(e){activity={changed:true,reason:'Activity-Check fehlgeschlagen'};}
       }
-      let balanceOk=true;
+      let balanceOk=true,confirmedAt=null;
       if(shouldRefresh){
         progress.push(`  ${CHAIN_META[chain]?.label||chain}: Bestände laden`);renderCentralRefreshProgress(progress);
-        const r=await loadWalletChain(w,chain,automatic);if(r?.ok===false){balanceOk=false;failures.push(r);}else {walletChanged=true;changedChains.add(chain);}
+        const r=await loadWalletChain(w,chain,automatic);if(r?.ok===false){balanceOk=false;failures.push(r);}else {confirmedAt=r.refreshedAt;walletChanged=true;changedChains.add(chain);}
       }
       if(!balanceOk)await markWalletRefreshFailed(w,chain,'balances');
-      else await saveWalletRefreshState(w,chain,'balances',{last_checked_at:new Date().toISOString(),last_refreshed_at:shouldRefresh?new Date().toISOString():(state?.last_refreshed_at||null),last_checked_block:activity.latestBlock??state?.last_checked_block??null,last_result:shouldRefresh?'refreshed':'no_relevant_activity'});
+      else await saveWalletRefreshState(w,chain,'balances',{last_checked_at:new Date().toISOString(),last_refreshed_at:shouldRefresh?confirmedAt:(walletData[w.id]?.[chain]?.refreshedAt||null),last_checked_block:activity.latestBlock??state?.last_checked_block??null,last_result:shouldRefresh?'refreshed':'no_relevant_activity'});
     }
     // Projektpositionen gehören wirtschaftlich zur Token-Übersicht und werden deshalb im Full-Refresh mitgeführt.
     if(w.evm&&(!automatic||needsDataRebuild(w,'bsc','project:tln_vow')||!refreshedToday(w,'bsc','project:tln_vow'))){
@@ -7561,7 +7443,7 @@ async function finishAllRefresh({failures,progress},automatic){
     renderCacheStatusNote(automatic?'Tägliche Prüfung abgeschlossen · relevante Änderungen aktualisiert.':'Vollständige Aktualisierung abgeschlossen.');
     progress.push('✓ Fertig');
   }else{
-    renderCacheStatusNote(`Aktualisierung mit ${failures.length} Hinweis${failures.length===1?'':'en'} abgeschlossen. Letzter vollständiger Cache bleibt als Fallback erhalten.`);
+    renderCacheStatusNote(`Aktualisierung mit ${failures.length} Hinweis${failures.length===1?'':'en'} abgeschlossen. Fehlgeschlagene Einzelbestände bleiben unverändert.`);
     progress.push(`⚠ ${failures.length} Hinweis${failures.length===1?'':'e'} aus der Datenaktualisierung:`);
     for(const failure of failures){
       const detail=String(failure?.error||failure?.message||'Unbekannter Fehler');
@@ -7591,7 +7473,7 @@ function confirmDashboardDataRefresh() {
   const stamp = walletSnapshotCapturedAt
     ? new Date(walletSnapshotCapturedAt).toLocaleString('de-CH', {day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})
     : 'kein gespeicherter Wallet-Bestand vorhanden';
-  const message = `Datenstand Aktualisierungszeitpunkt: ${stamp}.\nMöchtest du wirklich nochmals aktualisieren? Eine Aktualisierung kann je nach Datenbestand etwas länger dauern.`;
+  const message = `Neuester Einzelbestand (nicht alle Chains): ${stamp}.\nMöchtest du wirklich nochmals aktualisieren? Eine Aktualisierung kann je nach Datenbestand etwas länger dauern.`;
   if (!window.confirm(message)) return;
   return loadAll();
 }
@@ -8108,8 +7990,8 @@ function dashboardBalanceCheckSummary(targetWallets){
     for(const chain of Object.keys(CHAIN_CONFIG)){
       if(!CHAIN_CONFIG[chain]?.balanceProvider||!walletAddressForChain(w,chain))continue;
       if(refreshedToday(w,chain,"balances"))continue;
-      const state=walletRefreshStates.get(refreshStateKey(walletDbId(w),chain,"balances"));
-      if(!state?.last_checked_at)pending=true;
+      const state=walletData[w.id]?.[chain];
+      if(!state?.refreshedAt)pending=true;
       else stale=true;
     }
     if(pending)pendingWallets++;
@@ -8262,6 +8144,7 @@ function renderDashboard(){
   const globalRewardState=dashboardCombinedRewardState([...involvedProjects]);
   const rewardKpi=(title,group)=>{const order=dashboardRewardAssetOrder(group);return `<article class="dashboard-kpi dashboard-kpi-gold dashboard-reward-kpi"><span>${title}</span><div class="dashboard-kpi-reward-lines"><div><small>Gesamt</small>${dashboardRewardPeriodHtml(group.total,order,globalRewardState)}</div><div><small>Monat</small>${dashboardRewardPeriodHtml(group.month,order,globalRewardState)}</div><div><small>Jahr</small>${dashboardRewardPeriodHtml(group.year,order,globalRewardState)}</div><div><small>Vorjahr</small>${dashboardRewardPeriodHtml(group.previousYear,order,globalRewardState)}</div></div></article>`;};
   const balanceCheck=dashboardBalanceCheckSummary(targetWallets);
+  const missingCurrent=targetWallets.some(w=>Object.keys(CHAIN_CONFIG).some(c=>CHAIN_CONFIG[c]?.balanceProvider&&walletAddressForChain(w,c)&&(!walletData[w.id]?.[c]?.refreshedAt||walletData[w.id][c].error)));
   const actionItems=dashboardActionItems(targetWallets,involvedProjects,balanceCheck);
   const actionCount=actionItems.length;
   if(actionCount)loadDashboardTaskAliases().catch(e=>console.warn("Aufgabennamen",e));
@@ -8270,14 +8153,15 @@ function renderDashboard(){
     <div class="dashboard-heading"><div><h2>Persönliches Dashboard</h2><p>Gespeicherter Stand für ${escapeAttr(document.getElementById("globalWalletPersonFilter")?.selectedOptions?.[0]?.textContent||"Eigene Wallets")}</p></div><button onclick="confirmDashboardDataRefresh()">Daten aktualisieren</button></div>
     <section class="dashboard-kpi-grid dashboard-kpi-grid-main">
       <article class="dashboard-kpi dashboard-kpi-blue dashboard-wealth-kpi"><span class="dashboard-kpi-main-title">Vermögen</span><div class="dashboard-wealth-lines" style="display:grid;grid-template-columns:1fr;gap:0">
-        <div style="display:grid;grid-template-columns:minmax(150px,auto) 1fr;gap:16px;align-items:center;padding:10px 0;border-top:1px solid rgba(80,110,160,.16)"><strong style="font-size:clamp(1.35rem,2.2vw,2rem);white-space:nowrap">${money(portfolio.totalUsd)}</strong><span style="font-size:.82rem;line-height:1.35"><b>Gesamtvermögen</b><br><span style="opacity:.78">aktuell bewertbarer Cache-Stand</span></span></div>
-        <div style="display:grid;grid-template-columns:minmax(150px,auto) 1fr;gap:16px;align-items:center;padding:10px 0;border-top:1px solid rgba(80,110,160,.16)"><strong style="font-size:clamp(1.35rem,2.2vw,2rem);white-space:nowrap">${money(portfolio.freeUsd)}</strong><span style="font-size:.82rem;line-height:1.35"><b>Frei verfügbar</b><br><span style="opacity:.78">direkt in ${targetWallets.length} ausgewählten Wallet(s)</span></span></div>
+        <div style="display:grid;grid-template-columns:minmax(150px,auto) 1fr;gap:16px;align-items:center;padding:10px 0;border-top:1px solid rgba(80,110,160,.16)"><strong style="font-size:clamp(1.35rem,2.2vw,2rem);white-space:nowrap">${missingCurrent?"–":money(portfolio.totalUsd)}</strong><span style="font-size:.82rem;line-height:1.35"><b>Gesamtvermögen</b><br><span style="opacity:.78">aktuell bewertbarer Cache-Stand</span></span></div>
+        <div style="display:grid;grid-template-columns:minmax(150px,auto) 1fr;gap:16px;align-items:center;padding:10px 0;border-top:1px solid rgba(80,110,160,.16)"><strong style="font-size:clamp(1.35rem,2.2vw,2rem);white-space:nowrap">${missingCurrent?"–":money(portfolio.freeUsd)}</strong><span style="font-size:.82rem;line-height:1.35"><b>Frei verfügbar</b><br><span style="opacity:.78">direkt in ${targetWallets.length} ausgewählten Wallet(s)</span></span></div>
         <div style="display:grid;grid-template-columns:minmax(150px,auto) 1fr;gap:16px;align-items:center;padding:10px 0;border-top:1px solid rgba(80,110,160,.16)"><strong style="font-size:clamp(1.35rem,2.2vw,2rem);white-space:nowrap">${boundValue}</strong><span style="font-size:.82rem;line-height:1.35"><b>Aktuell gebunden</b><br><span style="opacity:.78">${portfolio.boundEvidence?`${[...portfolio.projects.entries()].filter(([,x])=>Number(x.boundUsd)>0).map(([k,x])=>`${dashboardProjectTitle(k)} ${money(x.boundUsd)}`).join(" · ")||"aus persistentem Positionscache"}`:"noch kein bewertbarer Positionscache"}</span></span></div>
       </div></article>
       ${rewardKpi("Rewards",globalRewards)}
       ${rewardKpi("Referral Rewards",globalReferralRewards)}
     </section>
     ${portfolio.unknownValues?`<div class="dashboard-data-warning"><strong>${portfolio.unknownValues} Vermögenswert(e) ohne gespeicherten Kurs:</strong> ${portfolio.unknownAssets.map(x=>`${escapeAttr(x.symbol)} (${escapeAttr(CHAIN_META[x.chain]?.label||x.chain.toUpperCase())})`).join(", ")} – nicht in den Geldsummen enthalten.</div>`:""}
+    ${missingCurrent?`<div class="dashboard-data-warning">Mindestens ein Wallet-/Chain-Bestand fehlt. Kein vollständiges Gesamtvermögen berechenbar.</div>`:balanceCheck.staleWallets?`<div class="dashboard-data-warning">Gesamtvermögen enthält ältere Einzelbestände; Zeitstempel pro Wallet beachten.</div>`:""}
     ${actionPanel}
     <section class="dashboard-main-grid dashboard-main-grid-single"><article class="dashboard-card"><div id="dashboardPriceJobStatus" class="dashboard-price-job-status" hidden></div><div class="dashboard-card-head"><div><h3>Aktuelle Kurse</h3><p>Bestand &gt; 1 USD sowie „immer anzeigen“-Token</p></div>${isAdmin?`<button id="currentPriceRefreshBtn" class="secondary" onclick="refreshAllCurrentPrices({manual:true})">Preise aktualisieren</button>`:""}</div>${priceTable}</article></section>
     ${dashboardPartnerActivitiesHtml(root.querySelector("#dashboardPartnerActivities")?.open)}
@@ -8339,47 +8223,26 @@ let walletSnapshotCapturedAt = null; // nur Snapshot des angemeldeten Users; nie
 // Rekonstruiert walletData je Wallet + Chain aus dem automatisierten Snapshot, statt live abzufragen.
 // Gibt den Zeitstempel des Snapshots zurück (für die "zuletzt geladen"-Anzeige) oder null,
 // falls noch kein Cache existiert (z.B. beim allerersten Login).
+let currentBalanceCacheUser1077=null;
 async function loadFromAutomatedCache() {
-  const { data: snap, error: e1 } = await sb.from("snapshots").select("*").eq("user_id", currentUser.id).eq("is_automated", true).maybeSingle();
-  if (e1) { console.error(e1); return null; }
-  if (!snap) { walletSnapshotCapturedAt = null;
-    setWtDataStatus("dashboard",{updatedAt:null,cacheAt:null,source:"cache",label:"Wallet-Bestände"});
-    setWtDataStatus("tracking",{updatedAt:null,cacheAt:null,source:"cache",label:"Wallet-Bestände"});
-    return null; }
-
-  const { data: items, error: e2 } = await sb.from("snapshot_items").select("*").eq("snapshot_id", snap.id);
-  if (e2) { console.error(e2); return null; }
-
-  // Snapshot-Items wieder den aktuell geladenen Wallet-Objekten zuordnen.
-  // Primär über die stabile DB-ID, zusätzlich über das gespeicherte Wallet-Label als
-  // Fallback (z.B. falls eine Wallet zwischenzeitlich neu gespeichert wurde).
-  const byWalletChain = {};
-  wallets.forEach(w => { byWalletChain[w.id] = {}; });
-
-  (items || []).forEach(it => {
-    const matchingWallet = wallets.find(w =>
-      String(w.dbId||w.id) === String(it.wallet_id)
-    );
-    if (!matchingWallet) return;
-
-    const walletKey = matchingWallet.id;
-    byWalletChain[walletKey] = byWalletChain[walletKey] || {};
-    const entry = byWalletChain[walletKey][it.chain] =
-      byWalletChain[walletKey][it.chain] || { native: null, nativeSymbol: null, tokens: [] };
-
-    if (it.is_native) {
-      entry.native = Number(it.amount);
-      entry.nativeSymbol = (it.symbol || "").replace(" (nativ)", "");
-    } else {
-      entry.tokens.push({ symbol: it.symbol, address: it.address, amount: Number(it.amount) });
-    }
-  });
-
-  walletData = byWalletChain;
-  walletSnapshotCapturedAt = snap.created_at;
-  setWtDataStatus("dashboard",{updatedAt:snap.created_at,cacheAt:snap.created_at,source:"cache",label:"Wallet-Bestände"});
-  setWtDataStatus("tracking",{updatedAt:snap.created_at,cacheAt:snap.created_at,source:"cache",label:"Wallet-Bestände"});
-  return snap.created_at;
+  const user=currentUser?.id;
+  if(currentBalanceCacheUser1077!==user){walletData={};walletSnapshotCapturedAt=null;currentBalanceCacheUser1077=user;}
+  const {data,error}=await sb.rpc('wallettracking_current_balances_1077',{p_wallet:null});
+  if(error||!Array.isArray(data)||currentUser?.id!==user){console.error('Aktuelle Bestände nicht verfügbar',error);return null;}
+  const byWalletChain={};let newest=null;
+  for(const w of wallets){byWalletChain[w.id]={};for(const c of Object.keys(CHAIN_CONFIG))if(CHAIN_CONFIG[c]?.balanceProvider&&walletAddressForChain(w,c))byWalletChain[w.id][c]={error:'Noch kein bestätigter Bestand'};}
+  for(const row of data){
+    const w=wallets.find(w=>String(w.dbId)===String(row.wallet_id));const c=row.chain;if(!w||!walletAddressForChain(w,c)||!CHAIN_CONFIG[c]?.balanceProvider)continue;
+    try{if(row.payload===null){byWalletChain[w.id][c]={error:'Bestandsabruf fehlgeschlagen – kein bestätigter Bestand'};continue;}
+      const v=decodeCurrentChain(row.payload,c,row.refreshed_at);v.verifiedAddress=walletAddressForChain(w,c);v.stale=!!row.last_error;v.refreshError=row.last_error;v.source=row.source;
+      const old=walletData[w.id]?.[c];if(old?.verifiedAddress===v.verifiedAddress&&Date.parse(old.refreshedAt)>Date.parse(v.refreshedAt))byWalletChain[w.id][c]=old;else byWalletChain[w.id][c]=v;
+      if(!newest||Date.parse(v.refreshedAt)>Date.parse(newest))newest=v.refreshedAt;
+    }catch(e){byWalletChain[w.id][c]={error:e.message};}
+  }
+  walletData=byWalletChain;walletSnapshotCapturedAt=newest;
+  setWtDataStatus('dashboard',{updatedAt:newest,cacheAt:newest,source:'cache',label:'Neuester Einzelbestand'});
+  setWtDataStatus('tracking',{updatedAt:newest,cacheAt:newest,source:'cache',label:'Neuester Einzelbestand'});
+  renderWalletDataFreshness();return newest;
 }
 
 function renderCacheStatusNote(text) {
@@ -8429,6 +8292,13 @@ async function createSnapshot(isAutomated) {
     }
   }
 
+  if(isAutomated){
+    // Each successful chain is already committed. Never replace the daily snapshot/proof.
+    return;
+  }
+  for(const w of wallets.filter(w=>w.dbId))for(const c of Object.keys(CHAIN_CONFIG))if(CHAIN_CONFIG[c]?.balanceProvider&&walletAddressForChain(w,c)){
+    const d=walletData[w.id]?.[c];if(!d?.refreshedAt||d.error||d.stale||d.verifiedAddress!==walletAddressForChain(w,c)){alert('Bestände unvollständig oder veraltet. Historischer Snapshot nicht erstellt.');return;}
+  }
   const items = buildCurrentSnapshotItems();
 
   if (items.length === 0) {
@@ -8436,16 +8306,6 @@ async function createSnapshot(isAutomated) {
     return;
   }
 
-  if (isAutomated) {
-    // Serverseitige Transaktion + usergebundene Advisory-Sperre.
-    // Eine fehlgeschlagene Operation lässt den alten Tages-Snapshot unverändert.
-    const {error} = await sb.rpc("wallettracking_replace_own_automated_snapshot", {p_items: items});
-    if (error) throw new Error("Automatischen Snapshot atomar speichern: " + error.message);
-    walletSnapshotCapturedAt = new Date().toISOString();
-    setWtDataStatus("dashboard",{updatedAt:walletSnapshotCapturedAt,cacheAt:walletSnapshotCapturedAt,source:"cache",label:"Wallet-Bestände"});
-    setWtDataStatus("tracking",{updatedAt:walletSnapshotCapturedAt,cacheAt:walletSnapshotCapturedAt,source:"cache",label:"Wallet-Bestände"});
-    return;
-  }
   // Manuelle historische Snapshots bleiben bewusst unverändert und unabhängig.
   const { data: snap, error: snapErr } = await sb.from("snapshots").insert({ user_id: currentUser.id, is_automated: false }).select().single();
   if (snapErr) { alert("Fehler beim Erstellen des Snapshots: " + snapErr.message); return; }
@@ -9213,20 +9073,21 @@ function renderResults() {
           result = { rows: [] };
         }
 
-        if (!result.error && result.rows.length === 0 && !hasSnapshotData) return "";
-        if (!result.error && attachSnapshotColumns(result.rows, chain, w).length === 0) return "";
+        if (!result.error && result.rows.length === 0 && !hasSnapshotData && !data[chain]?.refreshedAt) return "";
+        if (!result.error && attachSnapshotColumns(result.rows, chain, w).length === 0 && !data[chain]?.refreshedAt) return "";
 
         let body;
         if (result.error) {
           body = `<div class="error">Fehler beim Laden: ${escapeAttr(result.error)}</div>`;
         } else {
-          body = renderTable(attachSnapshotColumns(result.rows, chain, w), true) || '<div class="empty">Keine aktuellen Bestände, aber Snapshot-Daten vorhanden.</div>';
+          body = renderTable(attachSnapshotColumns(result.rows, chain, w), true) || '<div class="empty">'+(data[chain]?.refreshedAt?'Bestätigter Bestand: keine anzeigbaren Positionen.':'Keine aktuellen Bestände, aber Snapshot-Daten vorhanden.')+'</div>';
         }
         if(data[chain]?.stale)body=`<div class="note">Veralteter Bestand · letzter Abruf fehlgeschlagen: ${escapeAttr(data[chain].refreshError||'RPC-Fehler')}</div>`+body;
+        if(data[chain]?.refreshedAt)body=`<div class="note">${escapeAttr(walletChainStatus1077(w,chain))}</div>`+body;
         const explorerUrl = explorerUrlForWallet(chain, w);
         const explorerLink = explorerUrl ? ` <a href="${explorerUrl}" target="_blank" rel="noopener" style="font-size:0.72rem;color:var(--accent);font-weight:400;margin-left:6px">Auf Explorer ansehen ↗</a>` : "";
         return `<div class="chain-card">
-          <div class="chain-title"><span class="dot" style="background:${escapeAttr(CHAIN_CONFIG[meta.dot]?.displayColor || "#6b7280")}"></span> ${meta.label}${explorerLink}</div>
+          <div class="chain-title"><span class="dot" style="background:${escapeAttr(CHAIN_CONFIG[meta.dot]?.displayColor || "#6b7280")}"></span> ${meta.label}${explorerLink}${w.dbId&&walletAddressForChain(w,chain)?` <button class="secondary" onclick="refreshOneWalletChain1077('${escapeAttr(w.id)}','${escapeAttr(chain)}')">Aktualisieren</button>`:""}</div>
           ${body}
         </div>`;
       }).join("");
@@ -9255,7 +9116,7 @@ function renderResults() {
 
     visibleWallets.forEach(w => {
       const cd = (walletData[w.id] || {})[chain];
-      if (!cd) return;
+      if (!cd) {if(walletAddressForChain(w,chain)&&CHAIN_CONFIG[chain]?.balanceProvider)hadError=true;return;}
       if (cd.error) { hadError = true; return; }
       if (cd.native !== null && cd.native !== undefined && cd.native > 0) {
         const key = "native";
@@ -9265,7 +9126,7 @@ function renderResults() {
       (cd.tokens || []).forEach(t => {
         if (t.amount <= 0) return;
         const safe = isSafeTokenAddress(t.address, chain);
-        const key = (t.address || t.symbol).toLowerCase();
+        const key = normalizeAddress(t.address || t.symbol,chain);
         totals[key] = totals[key] || { symbol: t.symbol, amount: 0, safe, isNative: false, address: t.address };
         totals[key].amount += t.amount;
       });
@@ -13042,12 +12903,18 @@ async function scanDiscoveryForWallet(w,{chains=null}={}) {
 
   const allFindings=[];
   const scanNotes=[];
+  for(const c of selectedChains)if(CHAIN_CONFIG[c]?.balanceProvider==='solana_rpc'&&walletAddressForChain(w,c)){
+    const old=walletData[w.id]?.[c];
+    if(!old?.discoveryTokens||old.stale||old.verifiedAddress!==walletAddressForChain(w,c)||!refreshedToday(w,c,'balances')){
+      const r=await loadWalletChain(w,c);if(!r.ok||!Array.isArray(walletData[w.id]?.[c]?.discoveryTokens))throw Error('Solana-Discovery unvollständig – bisheriger Discovery-Cache bleibt erhalten.');
+    }
+  }
 
   // Chains mit discovery_provider=wallet_data: volle Tokenliste liegt bereits im normalen Wallet-Load vor.
   discoveryChains().filter(c => selectedChains.has(c) && CHAIN_CONFIG[c]?.discoveryProvider === "wallet_data").forEach(chain => {
     const cd = (walletData[w.id] || {})[chain];
     if (!cd || cd.error) return;
-    (cd.tokens || []).forEach(t => {
+    (CHAIN_CONFIG[chain]?.balanceProvider==='solana_rpc'?cd.discoveryTokens||[]:cd.tokens||[]).forEach(t => {
       if (!isSafeTokenAddress(t.address, chain) && t.amount >= DUST_THRESHOLD) {
         const nameScamFlag = isLikelyScamName(t.symbol) || isLikelyScamName(t.name);
         allFindings.push({ walletLabel: w.label, chain, address: t.address, symbol: t.symbol, name: t.name, amount: t.amount, risk: null, nameScamFlag });

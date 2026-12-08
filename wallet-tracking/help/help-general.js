@@ -1,7 +1,7 @@
 // Zentrale Benutzerhilfe: allgemeine und projektspezifische Ansichten nutzen dieselben Artikel.
 (() => {
 const articles = [
-  {"group": "Konto & Support", "title": "Solana – tägliche Bestandsaktualisierung", "answer": "Der serverseitige Tagesjob verwendet ab 10.76 den unabhängigen Solana-RPC und bei temporären Fehlern einmalig Alchemy, sofern der Alchemy-Guard dies erlaubt.", "steps": ["Bestände im Zeitverlauf prüfen.", "Admin: Systemübersicht auf Fehler oder unvollständige Tagesläufe prüfen."], "note": "Keine Teilbestände bei Fehler. Der Browser-Refresh und historische Stichtagsabfragen sind davon nicht umgestellt. Die produktive Nachtlaufabnahme steht noch aus.", "keywords": "solana spl token 2022 tagesbestand fallback", "scope": "general"},
+  {"group": "Konto & Support", "title": "Solana – tägliche Bestandsaktualisierung", "answer": "Manuelle Bestandsaktualisierung und der serverseitige Tagesjob verwenden ab 10.77 den unabhängigen Solana-RPC und bei temporären Fehlern einmalig Alchemy, sofern der Alchemy-Guard dies erlaubt.", "steps": ["Bestände im Zeitverlauf prüfen.", "Admin: Systemübersicht auf Fehler oder unvollständige Tagesläufe prüfen."], "note": "Bei einem Fehler bleiben der zuletzt bestätigte Bestand und dessen Zeitstempel erhalten. Historische Stichtagsabfragen sind davon getrennt.", "keywords": "solana spl token 2022 tagesbestand fallback", "scope": "general"},
   {"group": "Konto & Support", "title": "Alchemy – fehlende Verbrauchsdaten", "answer": "Fehlende oder veraltete CU-Verbrauchsdaten allein blockieren ab 10.75 keine Blockchain-Abfragen. Bestehende manuelle Sperren, Quota-Sperren und RPC-Cooldowns gelten weiter.", "steps": ["Admin: Alchemy · Guthaben oder Systemübersicht öffnen.", "Bei manueller Guthabenkontrolle den aktuellen Monatsverbrauch im Alchemy-Dashboard prüfen."], "note": "Angezeigte alte CU-Werte sind kein aktueller Guthabennachweis. Die Tagesbudgetbegrenzung ab 80 % ist noch nicht umgesetzt.", "keywords": "alchemy cu provider manuelle guthabenkontrolle", "scope": "general"},
   {
     "group": "Erste Schritte",
@@ -49,9 +49,9 @@ const articles = [
     "steps": [
       "Öffne Dashboard → Übersicht.",
       "Kontrolliere Datenstatus und Preisstand.",
-      "Klicke bei Bedarf auf Daten aktualisieren und beachte den Fortschritt."
+      "Klicke bei Bedarf auf Daten aktualisieren oder aktualisiere unter Datenstand pro Wallet gezielt nur eine Chain. Beachte den Fortschritt."
     ],
-    "note": "Bestände werden auch nachts automatisch aktualisiert. Die automatische DAO-Reward-Verarbeitung befindet sich noch in der Abnahme. Bei Fehlern kann der letzte gespeicherte Stand sichtbar bleiben. Bei vorübergehend gesperrten Datenquellen wartet das System automatisch; wiederholtes Aktualisieren hebt die Sperre nicht auf.",
+    "note": "Bestände werden nachts automatisch aktualisiert. 01:00–04:00 CH sind manuelle Bestandsabrufe gesperrt. Je Wallet kann nur eine Aktualisierung laufen. Bei Fehlern bleiben der letzte bestätigte Betrag und Erfolgszeitpunkt erhalten; fehlende Bestände werden nicht als Null angezeigt. Wiederholtes Aktualisieren hebt eine Sperre nicht auf.",
     "keywords": "refresh datum cache veraltet",
     "scope": "general"
   },
@@ -90,7 +90,7 @@ const articles = [
       "Wähle Wallets und Chains und prüfe die gefundenen Token.",
       "Markiere bekannte vertrauenswürdige Token als sicher; unerwünschte Token als Spam."
     ],
-    "note": "Prüfe die Contract-Adresse, nicht nur den Namen. Eine Sammelaktion betrifft die ausgewählten offenen Treffer.",
+    "note": "Prüfe die Contract-Adresse, nicht nur den Namen. Eine Sammelaktion betrifft die ausgewählten offenen Treffer. Bei Solana werden unbekannte Mints aus der vollständigen Serverabfrage zur Prüfung angeboten; Fehler sind keine leere Trefferliste.",
     "keywords": "spam discovery sicher",
     "scope": "general"
   },
@@ -116,7 +116,7 @@ const articles = [
       "Kontrolliere die Wallet-Ansicht und den angezeigten Zeitraum.",
       "Beachte Datenlücken und fehlende Bewertungen."
     ],
-    "note": "Der aktuelle Preisstand ist nicht der historische Preis eines früheren Tages.",
+    "note": "Der aktuelle Preisstand ist nicht der historische Preis eines früheren Tages. Eine manuelle Chain-Aktualisierung ändert weder den historischen Tagesbestand noch den Nachtabschluss.",
     "keywords": "historie chart",
     "scope": "general"
   },

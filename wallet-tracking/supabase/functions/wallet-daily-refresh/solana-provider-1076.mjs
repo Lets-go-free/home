@@ -28,7 +28,7 @@ export async function readSolanaWithFallback({ primary, backup, read, out }) {
 
 // Same strict, finalized reader that passed the two-provider diagnostic. Convert
 // only after summing smallest units; existing portfolio Entry amount is Number.
-export async function readSolanaPositions({rpc,url,owner,tokens,units,emit,nativeSymbol}) {
+export async function readSolanaPositions({rpc,url,owner,tokens,units,emit,nativeSymbol,onAllTokens}) {
   const safeRpc=async (u,method,params)=>{
     try{return await rpc(u,method,params)}catch(e){
       const m=String(e?.message??e);
@@ -42,19 +42,22 @@ export async function readSolanaPositions({rpc,url,owner,tokens,units,emit,nativ
   const sums=new Map();
   for(const [key,v] of result.tokens){
     const mint=key.slice(key.indexOf(':')+1);
-    if(!allow.has(mint))continue;
+    if(!onAllTokens&&!allow.has(mint))continue;
     const old=sums.get(mint);
     if(old&&old.decimals!==v.decimals)throw Error('Conflicting Solana account units');
     sums.set(mint,{amount:(old?.amount??0n)+v.amount,decimals:v.decimals});
   }
-  const rows=[];
+  const rows=[],all=[];
   for(const [mint,v] of sums){
     const token=allow.get(mint);
-    if(v.decimals>36||await units(token)!==v.decimals)throw Error('Solana mint/account metadata mismatch');
+    if(token&&(v.decimals>36||await units(token)!==v.decimals))throw Error('Solana mint/account metadata mismatch');
     const amount=Number(v.amount)/10**v.decimals;
-    if(!Number.isFinite(amount))throw Error('Solana token amount overflow');
-    rows.push([token.symbol||token.label||mint.slice(0,8),mint,amount]);
+    if(!Number.isFinite(amount)||amount<0)throw Error('Solana token amount overflow');
+    const symbol=token?(token.symbol||token.label||mint.slice(0,8)):(mint.slice(0,6)+'…'+mint.slice(-4));
+    if(token)rows.push([symbol,mint,amount]);
+    if(onAllTokens&&v.amount>0n)all.push({address:mint,symbol,name:null,decimals:v.decimals,amount,verified:!!token});
   }
   emit(nativeSymbol,null,Number(result.lamports)/1e9);
   for(const row of rows)emit(...row);
+  if(onAllTokens)onAllTokens(all);
 }
