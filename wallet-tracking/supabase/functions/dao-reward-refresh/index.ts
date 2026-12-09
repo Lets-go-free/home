@@ -210,6 +210,9 @@ async function ownAddressesForJob(job:any):Promise<Set<string>> {
    if(wallet.encryption_version!==1||wallet.key_version!==1)
     throw Error('Unsupported own-wallet encryption metadata');
    const address=await decryptWalletField(key,user,wallet.id,wallet.evm_address_ciphertext,'evm_address');
+   // A correctly decrypted empty field denotes a wallet on another chain.
+   // Never swallow authentication/decryption errors or nonempty malformed values.
+   if(address==='')continue;
    if(!/^0x[0-9a-f]{40}$/i.test(address))throw Error('Invalid decrypted own-wallet address');
    addresses.add(address.toLowerCase());
   }
@@ -979,9 +982,9 @@ async function resolveCentralTokenDecimals(token:string,block:number|null=null,r
   .eq('chain','apertum').ilike('address',token).limit(2);
  if(error)throw Error('Central technical metadata unavailable');
  if(rows?.length>1)return {token,decimals:null,reason:'token-not-uniquely-registered'};
- const registered=rows?.length===1;const row=registered?rows[0]:{};const valid=(globalThis as any).WTDaoAssetPolicy.technicalDecimals;
- if(row.decimals_status==='conflict')return {token,decimals:null,reason:'technical-decimals-conflict'};
- const cached=valid(row.decimals);
+ const registered=rows?.length===1;const row=registered?rows[0]:undefined;const valid=(globalThis as any).WTDaoAssetPolicy.technicalDecimals;
+ if(row?.decimals_status==='conflict')return {token,decimals:null,reason:'technical-decimals-conflict'};
+ const cached=valid(row?.decimals);
  if(!refresh&&cached!==null)return {token,decimals:cached,source:'central-predefined-token-decimals',reason:'verified'};
  let observed:any=null;
  try{
@@ -1820,6 +1823,12 @@ Deno.serve(async request=>{
      const proof=verifyLegacyNativeMint866(trace?.result??trace,logs,walletAddress);
      if(proof.status!=='verified'||proof.reason!=='matched-native-minter-call-and-event')
       throw Error('Strict native mint trace/event proof missing: '+proof.reason);
+     // A verified status alone is not a complete native mint payload.
+     if(!('amountRaw' in proof)||typeof proof.amountRaw!=='string'||!/^[1-9][0-9]*$/.test(proof.amountRaw)||
+        !('amountAptm' in proof)||typeof proof.amountAptm!=='string'||!/^\d+\.\d{18}$/.test(proof.amountAptm)||
+        !('mintCalls' in proof)||typeof proof.mintCalls!=='number'||!Number.isSafeInteger(proof.mintCalls)||proof.mintCalls<=0||
+        !('mintEvents' in proof)||typeof proof.mintEvents!=='number'||!Number.isSafeInteger(proof.mintEvents)||proof.mintEvents!==proof.mintCalls)
+      throw Error('Incomplete verified native mint proof');
      const amount=assessHistoricalRawAmount886(proof.amountRaw,claims[0].reward_asset_amount);
      const canonical=assessHistoricalRawAmount886(proof.amountRaw,claims[0].reward_aptm);
      if(!amount.ok||!canonical.ok)throw Error('Original raw amount differs from canonical reward');
@@ -2507,7 +2516,7 @@ Deno.serve(async request=>{
   }
   try{
    const result=await processExactPriceTargets(sb,{preview,maxTargets:preview?4:4});
-   return reply({ok:!result.results?.some((r:any)=>r.status==='blocked'),mode:body.mode,
+   return reply({ok:!('results' in result&&result.results?.some((r:any)=>r.status==='blocked')),mode:body.mode,
     project:PROJECT,chain:CHAIN,...result,
     notice:'Global user-independent exact-v13 historical APTM asset-flow pricing only. No canonical claim, reward, NFT, wallet balances or queue/cursor changes.'});
   }catch(e){return reply({ok:false,mode:body.mode,error:daoErrorSummary(e)},500)}
@@ -2530,7 +2539,7 @@ Deno.serve(async request=>{
     const selected=pending.slice(0,20);const results:any[]=[];
     // Four requests at a time, bounded to 20 contracts per invocation.
     for(let i=0;i<selected.length;i+=4)results.push(...await Promise.all(selected.slice(i,i+4).map((t:any)=>resolveCentralTokenDecimals(t.address,null,true))));
-    return reply({ok:true,mode:body.mode,checked:results.length,results,nextAfter:pending.length>20?lower(selected.at(-1).address):null,
+    return reply({ok:true,mode:body.mode,checked:results.length,results,nextAfter:pending.length>20&&selected.length>0?lower(selected.at(-1)?.address):null,
      notice:'Only central technical metadata updated; display decimals, rewards, prices, cursors, queue and cron unchanged.'});
    }
    const authorization=request.headers.get('authorization')||'';const match=/^Bearer\s+([^\s]+)$/i.exec(authorization);
@@ -3211,7 +3220,9 @@ Deno.serve(async request=>{
   const result=await process(job);
   // Partial explorer pages and ownership backlog must remain claimable TODAY.
   // 'staged' is terminal for today's raw import; it is NOT reward completion.
-  const partial=!result.transactionScan.complete||!result.flowScan.complete||result.referralScan?.complete===false||result.pendingHistoricalChecks>0||result.pendingPayoutChecks>0;
+  const partial=!result.transactionScan.complete||!result.flowScan.complete||result.referralScan?.complete===false||
+   ('pendingHistoricalChecks' in result&&Number(result.pendingHistoricalChecks)>0)||
+   ('pendingPayoutChecks' in result&&Number(result.pendingPayoutChecks)>0);
   const transition=await sb.rpc(partial?'wallettracking_reward_continue':'wallettracking_reward_stage',
    {p_day:day,p_project:'dao1',p_user:job.user_id,p_wallet:job.wallet_id});
   if(transition.error)throw transition.error;

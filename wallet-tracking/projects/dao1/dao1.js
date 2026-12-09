@@ -191,7 +191,7 @@ window.DAO1Project = (() => {
   const PRICE_ANCHOR_CLUSTER_MAX_SPAN = 4096;
   const PRICE_ANCHOR_CONCURRENCY = 8;
   const PRICE_COVERAGE_VERSION = 1;
-  const PRICE_RPC_CHUNK = 25000;
+  const PRICE_RPC_CHUNK = 2048;
   const PRICE_RPC_CONCURRENCY = 6;
   const RPC_URL = "https://rpc.apertum.io/ext/bc/YDJ1r9RMkewATmA7B35q1bdV18aywzmdiXwd9zGBq3uQjsCnn/rpc";
   const EXPLORER_API = "https://explorer.apertum.io/api/v2";
@@ -207,7 +207,7 @@ window.DAO1Project = (() => {
   const APTMDAO_MANAGER_CONTRACT = "0x086b060acc9aa8b4eef2132f9f247b4aecf92544";
   const DAO1_OLD_TREE_START_BLOCK = 0;
   const DAO1_TEAM_MAX_LEVELS = 20;
-  const DAO1_TEAM_RPC_CHUNK = 25000;
+  const DAO1_TEAM_RPC_CHUNK = 2048;
   const DAO1_OLD_TREE_CACHE_TABLE = "dao1_old_tree_graph_cache";
   const DAO1_OLD_TREE_STATE_TABLE = "dao1_old_tree_graph_state";
   const DAO1_OLD_TREE_CACHE_PAGE_SIZE = 1000;
@@ -230,7 +230,7 @@ window.DAO1Project = (() => {
   const APTMDAO_TREE_PAYLOAD_SCHEMA_VERSION = 1;
   const APTMDAO_TREE_BROWSER_STORAGE_VERSION = 2;
   const APTMDAO_TREE_OVERLAP_BLOCKS = 24;
-  const APTMDAO_TREE_RPC_CHUNK = 250000;
+  const APTMDAO_TREE_RPC_CHUNK = 2048;
   let aptmdaoTreeDbAvailable = true;
 
   let sb = null;
@@ -1667,23 +1667,19 @@ window.DAO1Project = (() => {
           toBlock:"0x"+to.toString(16),
           topics:[transferTopic,null,null,tokenTopics.length===1?tokenTopics[0]:tokenTopics]
         }]);
-        for(const l of (logs||[]))rawLogs.push(l);
+        if(!Array.isArray(logs))throw Error("Ungültige Apertum NFT-Logantwort");
+        for(const l of logs)rawLogs.push(l);
         return;
       }catch(e){
         const span=to-from+1;
-        if(span<=10000 || depth>=12){
-          console.warn("Apertum NFT eth_getLogs Bereich übersprungen",{
-            contract:nftContract,from,to,span,error:e?.message||String(e)
-          });
-          return;
-        }
+        if(span<=1 || depth>=12 || !/too many blocks|block range|too many results|response size|maximum is set/i.test(String(e?.message||e)))throw e;
         const mid=Math.floor((from+to)/2);
         await scanAdaptive(from,mid,depth+1);
         if(mid+1<=to)await scanAdaptive(mid+1,to,depth+1);
       }
     }
 
-    const BIG=5000000;
+    const BIG=2048;
     for(let from=0;from<=latest;from+=BIG){
       const to=Math.min(latest,from+BIG-1);
       await scanAdaptive(from,to,0);
@@ -2935,15 +2931,25 @@ window.DAO1Project = (() => {
 
   async function fetchSyncLogsVerifiedAdaptive(fromBlock,toBlock,status,depth=0){
     if(fromBlock>toBlock)return [];
+    if(toBlock-fromBlock+1>PRICE_RPC_CHUNK){
+      const out=[];
+      for(let from=fromBlock;from<=toBlock;from+=PRICE_RPC_CHUNK)out.push(...await fetchSyncLogsVerifiedAdaptive(from,Math.min(toBlock,from+PRICE_RPC_CHUNK-1),status,depth));
+      return out;
+    }
     try{
       if(activePriceJobLog){activePriceJobLog.rpcChunks++;renderPriceJobLog();}
       if(status)status.textContent=`Historische APTM-Kurse: Pool-Syncs ${fromBlock}–${toBlock}…`;
-      return await rpc("eth_getLogs",[{
+      const logs=await rpc("eth_getLogs",[{
         fromBlock:hexBlock(fromBlock),toBlock:hexBlock(toBlock),address:PAIR_ADDRESS,topics:[SYNC_TOPIC]
       }]);
+      if(!Array.isArray(logs))throw Error("Unvollständige Apertum Sync-Antwort");
+      for(const l of logs){
+        if(!l||l.removed===true||lower(l.address)!==lower(PAIR_ADDRESS)||lower(l.topics?.[0])!==lower(SYNC_TOPIC)||!/^0x[0-9a-f]+$/i.test(l.blockNumber||'')||!/^0x[0-9a-f]+$/i.test(l.logIndex||'')||!/^0x[0-9a-f]{128}$/i.test(l.data||'')||Number(BigInt(l.blockNumber))<fromBlock||Number(BigInt(l.blockNumber))>toBlock)throw Error("Ungültiger Apertum Sync-Nachweis");
+      }
+      return logs;
     }catch(e){
       const span=toBlock-fromBlock+1;
-      if(span<=500||depth>=12)throw e; // never mark an unresolved range as covered
+      if(span<=1||depth>=12||!/too many blocks|block range|too many results|response size|maximum is set/i.test(String(e?.message||e)))throw e; // never mark an unresolved range as covered
       const mid=Math.floor((fromBlock+toBlock)/2);
       const left=await fetchSyncLogsVerifiedAdaptive(fromBlock,mid,status,depth+1);
       const right=await fetchSyncLogsVerifiedAdaptive(mid+1,toBlock,status,depth+1);
@@ -3919,10 +3925,8 @@ window.DAO1Project = (() => {
         }else unresolved.push(f);
       }
       if(unresolved.length){
-        const highestOpenBlock=Math.max(...unresolved.map(f=>Number(f.block_number||0)).filter(Number.isFinite));
-        if(Number.isFinite(highestOpenBlock) && highestOpenBlock>=APTM_MARKET_START_BLOCK){
-          await syncAptmPriceHistoryThroughBlock(highestOpenBlock,document.getElementById("dao1TransactionStatus"));
-        }
+        // valueAssetFlows uses ensurePricesForClaimBlocks -> exact target anchors.
+        // Do not expand the global full-history cache merely for these missing flows.
         await valueAssetFlows(unresolved);
         for(const f of unresolved){
           f.updated_at=new Date().toISOString();

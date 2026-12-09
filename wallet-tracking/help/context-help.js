@@ -1,3 +1,4 @@
+// 10.78: Daten aktualisieren und Entdecken & prüfen verweisen auf die aktualisierten allgemeinen Hilfeartikel.
 /* Contextual help: reuse the central help descriptions, no network or data refresh. */
 (() => {
   const links = {

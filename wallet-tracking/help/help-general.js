@@ -51,7 +51,7 @@ const articles = [
       "Kontrolliere Datenstatus und Preisstand.",
       "Klicke bei Bedarf auf Daten aktualisieren oder nutze bei Wallet-Bestände direkt neben der gewünschten Blockchain Aktualisieren (alternativ Datenstand pro Wallet). Beachte den Fortschritt. Bei bekannten Apertum-Kursfehlern bevorzugt die Einzelaktualisierung verwenden."
     ],
-    "note": "Bestände werden nachts automatisch aktualisiert. 01:00–04:00 CH sind manuelle Bestandsabrufe gesperrt. Je Wallet kann nur eine Aktualisierung laufen. Bei Fehlern bleiben der letzte bestätigte Betrag und Erfolgszeitpunkt erhalten; fehlende Bestände werden nicht als Null angezeigt. Wiederholtes Aktualisieren hebt eine Sperre nicht auf.",
+    "note": "Bestände werden nachts automatisch aktualisiert. Ab 10.78 prüft ein sichtbarer Browser-Tab alle fünf Minuten und bei Rückkehr auf neuere gespeicherte Bestände; diese Prüfung löst selbst keine Blockchain-Abfrage aus. 01:00–04:00 CH sind manuelle Bestandsabrufe gesperrt. Je Wallet kann nur eine Aktualisierung laufen. Bei Fehlern bleiben der letzte bestätigte Betrag und Erfolgszeitpunkt erhalten; fehlende Bestände werden nicht als Null angezeigt. Wiederholtes Aktualisieren hebt eine Sperre nicht auf.",
     "keywords": "refresh datum cache veraltet",
     "scope": "general"
   },
@@ -90,7 +90,7 @@ const articles = [
       "Wähle Wallets und Chains und prüfe die gefundenen Token.",
       "Markiere bekannte vertrauenswürdige Token als sicher; unerwünschte Token als Spam."
     ],
-    "note": "Prüfe die Contract-Adresse, nicht nur den Namen. Eine Sammelaktion betrifft die ausgewählten offenen Treffer. Bei Solana werden unbekannte Mints aus der Serverabfrage zur Prüfung angeboten; Fehler sind keine leere Trefferliste. In 10.77 können verkürzte Mint-Adressen statt Namen und ältere Discovery-Mengen erscheinen. Für frische Mengen zunächst die betroffene Chain unter Wallet-Bestände aktualisieren, danach Discovery. Positive sehr kleine Mengen können gerundet als 0 angezeigt werden; das ist kein bestätigter Nullbestand. Keine Freigabe allein anhand des Namens.",
+    "note": "Prüfe die Contract-Adresse, nicht nur den Namen. Eine Sammelaktion betrifft die ausgewählten offenen Treffer. Bei Solana werden unbekannte Mints aus der Serverabfrage zur Prüfung angeboten; Fehler sind keine leere Trefferliste. Unbekannte Solana-Mints können weiterhin verkürzt statt mit Namen erscheinen. Ab 10.78 löst explizite Discovery einen frischen Solana-Abruf aus; sehr kleine positive Discovery-Mengen werden mit angepasster Präzision angezeigt. Keine Freigabe allein anhand des Namens.",
     "keywords": "spam discovery sicher",
     "scope": "general"
   },

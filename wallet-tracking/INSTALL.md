@@ -1,3 +1,32 @@
+# Installation – 10.78 lokal geprüfter Installationskandidat · 20261209-170852
+
+RC2 (Build 20261209-165003): Deno 2.9.6 meldete beim Vergleich von 10.77 und RC1 jeweils dieselben zwölf Typfehler, keine neuen. Worker korrigiert: optionale Token-Metadaten, vollständige native Mint-Evidenz (fail closed), Preis-Preview-/Batch-Rückgabe, Paginierungsgrenze und optionale DAO-Backlog-Felder. Kein @ts-ignore, keine Änderungen an den drei SQL-Migrationen. 18 gezielte Node-Tests bestanden (davon fünf neue); Deno-Neuprüfung 2.9.6 / TypeScript 6.0.3 mit STATUS_RC2=0 und isolierter DAO-Worker-Funktionstest 8/8 beim Nutzer am 09.12. bestanden (echte AES-GCM-Testdaten, simulierte PostgREST-Antworten, kein Netzwerk, Cron-Authentifizierung). Live-Edge-/Provider-/Browser-Abnahme bleibt offen.
+
+09.12.2026: Nutzerprotokolle bestätigen Backup inkl. interner Daten/Cron mit Prüfsummen; isolierter PostgreSQL 17.6 mit cron.launch_active_jobs=off; 94/94 Anwendungstabellen aus Schema-Dump wiederhergestellt (auth.jwt() aus Originaldefinition ergänzt); alle drei Originalmigrationen mit geprüften Hashes installiert; DAO 3/4 Kandidaten, beide Reservierungsphasen, RPC-Grants, Balance-Revision und RLS, 3/3 historische Cache-Zeilen unverändert, 7/7 SQL-Bestandsschutzprüfungen sowie zwei konkurrierende Verbindungen mit genau einer Lease bestanden. Kein vollständiger Daten-/Secrets-Restore, kein Live-Edge-/Provider-/Browser-Nachweis. Produktiver Precheck: 17 Wallets, 6 Benutzer, 1 leeres EVM-Feld, 121 Bestände, 55 Historienzeilen, 366 MiB, keine aktiven Leases. Vor Produktionsänderungen Precheck erneut ausführen und Fingerprints frisch sichern.
+
+Nächster Schritt: Produktiven Precheck und Fingerprints unmittelbar vor der Umstellung erneut sichern, GitHub-/Edge-Rückfallstand und separate Schlüssel-/Secrets-Sicherung bestätigen, Wartungsfenster abstimmen. Erst nach ausdrücklicher Freigabe DAO-Job pausieren; danach Migrationen einzeln, Postcheck, Edge-Deploy und GitHub-Update gemäss INSTALL.md. Kein erneuter lokaler SQL-Import nötig. Dieses Paket enthält denselben geprüften Worker und dieselben drei Migrationen wie RC2, mit nachgeführter Dokumentation. Backup-Helper um interne und Cron-Daten erweitern bleibt offen.
+
+**Gesperrt für ungeprüfte Produktivinstallation.** Delta auf 10.77 Build 20261208-112803; lokale SQL- und Node-Tests bestanden, keine produktiven PostgreSQL-Migrationen oder Deno-Deployments. Erst Testumgebung/Schema und Edge-Typprüfung abnehmen; danach produktive Schritte einzeln freigeben. Kein automatisches Zurücksetzen der DAO-Fehler vom 09.12., keine APTM-Kursdaten löschen.
+
+## Reihenfolge (jeweils separat)
+
+1. DB-/Auth-/Schema-Backup, GitHub- und Edge-Stand sichern; Restore separat prüfen. Ausserhalb 01:00–04:00 CH, keine laufenden Benutzeraktualisierungen oder Wallet-Änderungen. `tests/sql/1078_precheck.sql` rein lesend ausführen. Bei unverändertem Stand: 17 Wallets, 6 Benutzer, 1 leeres verschlüsseltes EVM-Feld, 121 Chain-Zeilen, keine aktiven Leases, DAO-Job aktiv und erwartetes altes Prädikat vorhanden. Ergebnisse/Fingerprints sichern. Bei Abweichungen stoppen.
+2. Testumgebung: alle drei Migrationen, Rollen/RLS und Cache-/Lease-Tests bereits bestanden. Nicht erneut lokal anwenden. Deno-Typecheck RC2 und isolierter Edge-Worker-Funktionstest bestanden. Vollständiger Live-Lauf bleibt offen. Produktive Schritte nur nach erneuter ausdrücklicher Freigabe.
+3. Nach ausdrücklicher Freigabe: `tests/sql/1078_pause_dao.sql` einmal ausführen, Drain/Leases nochmals prüfen. Nur produktiver DAO-Job wird pausiert, keine anderen Cronjobs. Maintenance nicht während Nachtfenster. Bei Störung pausiert lassen und Rückfall abstimmen.
+4. `supabase/migrations/20261209090000_dao_evm_eligibility_1078.sql` einzeln anwenden. Danach separat `20261209090001_balance_revision_1078.sql`, danach separat `20261209090002_apertum_pair_evidence_1078.sql` (jeweils im selben Migrationsordner). Nicht mehrfach ausführen; bei Fehler stoppen.
+5. `tests/sql/1078_postcheck.sql` einzeln ausführen: 16 DAO-Kandidaten bei unverändertem Bestand, DAO-Job noch aus, Prädikat neu, 0 Leases, 121 Chain-Zeilen, 0 neue Pair-Nachweise vor Nutzung, user_revision_read=true, anon_revision_read/user_dao_claim=false. Historie-/Cache-/Abschluss-Fingerprints identisch zum Precheck. Andere Werte klären.
+6. Edge: ausschliesslich `supabase/functions/dao-reward-refresh/index.ts` aus dem Delta im bestehenden vollständigen Funktionsordner ersetzen. Bestehende Deploy-Einstellungen und Secrets behalten, keine andere Edge-Funktion ändern. Deno-Prüfung in vollständiger Umgebung vor Deploy. CLI-Deploy nur mit bisherigen verify_jwt-Einstellungen. Worker und Schema gemeinsam kompatibel halten.
+7. Delta mit Stamm `wallet-tracking/` in bestehendes Repository übernehmen (kein doppelter Ordner, keine Seed-Datei auf Produktion ausführen). GitHub veröffentlichen erst nach Schema-/Edge-Prüfung. Browser vollständig neu laden; Version und Hilfe prüfen.
+8. In Testumgebung gemischte Wallets, leere EVM-Adresse, falsches AAD/ungültige Adresse, 2’048-Blockgrenze und Fehler, Cache-Revisionswechsel, keine weiteren Chain-Aufrufe durch Balance-Polling, Benutzerwechsel, Parallelität, Providerfehler, historische Preise und Discovery prüfen. Im produktiven UI zunächst nur gezielte Tests ohne Störung; allgemeiner Refresh erst nach Freigabe. `tests/sql/1078_aptm_dependency_inventory.sql` rein lesend für spätere Preisarchivierung.
+9. Nach bestätigtem Postcheck/Edge-Deploy und ausdrücklicher Freigabe `tests/sql/1078_resume_dao.sql` einzeln ausführen. Keine manuelle Nachholung/Änderung der heutigen Versuche. Nächster Nachtlauf: bei unverändertem Walletbestand Wallet 17/17, DAO 16/16, 6 Benutzerabschlüsse, 0 Fehler. Testwallet bis dahin behalten. Nachholung 09.12. gesondert ohne Duplikate planen. Heartbeat separat prüfen.
+
+Rückfall: DAO-Job pausiert lassen, Fehler und aktuelle Nachweise sichern, alte Edge-/Frontend-Version nur mit geprüft kompatibler Schema-/Cron-Definition zurücksetzen; keine DROP-/DELETE-Automatik. Wiederanlauf erst nach expliziter Freigabe. Keine produktive Freigabe allein anhand der Node-Tests.
+
+
+---
+
+**Historischer Stand unten – keine aktuellen Arbeitsanweisungen.**
+
 # Dokumentationsupdate zu 10.77 · 20261208-220857
 
 **Nur Dokumentation, Hilfe, Admin-Anzeige und deren Cache-Versionen.** Keine neue Programmversion, keine SQL-Migration, kein Edge-Deploy. App-Build bleibt 20261208-112803.

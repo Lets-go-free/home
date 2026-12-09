@@ -1116,6 +1116,7 @@ async function initAuth() {
 }
 
 async function onLoggedIn(session) {
+  balancePollReady1078=false;balanceRevision1078=null;
   markRequestAudit("login-start");
   wtRestoreAuthenticatedUi(session);
   currentUser = session.user;
@@ -1312,6 +1313,7 @@ async function onLoggedIn(session) {
   // Sie werden vor der Release-Mitteilung abgeschlossen, damit der User den effektiven Status sieht.
   await runPendingDataMigrations().catch(e=>console.warn("Release-Datenmigrationen",e));
   scheduleGlobalPriceRefresh();
+  startStoredBalancePolling1078();
   // Projekt-Grunddaten werden unabhängig vom Öffnen der Detail-Tabs aus ihren persistenten Caches restauriert.
   // Das Dashboard wartet nicht darauf; die Summary-Bridge rendert nach Abschluss erneut.
   if(wallets.length)setTimeout(()=>refreshDashboardProjectSummaries().catch(e=>console.warn("Dashboard Project-Summaries Start",e)),120);
@@ -2374,7 +2376,7 @@ async function taxLoadApertumPersistentPairState(pair,block,{requireSupply=false
     try{
       let exact=sb.from("historical_dex_pair_state_cache")
         .select("pair_address,block_number,sync_block,reserve0_raw,reserve1_raw,total_supply_raw")
-        .eq("user_id",currentUser.id).eq("chain_key","apertum").eq("pair_address",address).eq("block_number",target);
+        .eq("user_id",currentUser.id).eq("chain_key","apertum").eq("pair_address",address).eq("evidence_version",1078).eq("block_number",target);
       if(requireSupply)exact=exact.not("total_supply_raw","is",null);
       const er=await exact.maybeSingle();
       if(er.error&&er.error.code!=="PGRST116")throw er.error;
@@ -2382,7 +2384,7 @@ async function taxLoadApertumPersistentPairState(pair,block,{requireSupply=false
       if(exactState){taxApertumPairPerf.cacheHits++;return exactState;}
       let q=sb.from("historical_dex_pair_state_cache")
         .select("pair_address,block_number,sync_block,reserve0_raw,reserve1_raw,total_supply_raw")
-        .eq("user_id",currentUser.id).eq("chain_key","apertum").eq("pair_address",address)
+        .eq("user_id",currentUser.id).eq("chain_key","apertum").eq("pair_address",address).eq("evidence_version",1078)
         .lt("block_number",target).order("block_number",{ascending:false}).limit(1);
       if(requireSupply)q=q.not("total_supply_raw","is",null);
       const pr=await q;
@@ -2406,11 +2408,11 @@ async function taxSaveApertumPersistentPairState(pair,block,state,{includeSupply
     user_id:currentUser.id,chain_key:"apertum",pair_address:address,block_number:target,
     sync_block:state.syncBlock??state.block??null,
     reserve0_raw:String(state.r0),reserve1_raw:String(state.r1),
-    checked_at:new Date().toISOString()
+    checked_at:new Date().toISOString(),evidence_version:1078
   };
   if(includeSupply&&state.supply!=null)payload.total_supply_raw=String(state.supply);
   try{
-    const {error}=await sb.from("historical_dex_pair_state_cache").upsert(payload,{onConflict:"user_id,chain_key,pair_address,block_number"});
+    const {error}=await sb.from("historical_dex_pair_state_cache").upsert(payload,{onConflict:"user_id,chain_key,pair_address,block_number",ignoreDuplicates:true});
     if(error)throw error;
     taxApertumPersistentPairStateMemo.delete(taxApertumPairCacheKey(address,target,false));
     taxApertumPersistentPairStateMemo.delete(taxApertumPairCacheKey(address,target,true));
@@ -2418,18 +2420,41 @@ async function taxSaveApertumPersistentPairState(pair,block,state,{includeSupply
     if(e?.code!=="42P01"&&e?.code!=="PGRST205")console.warn("Apertum historischen Pair-State speichern",address,e);
   }
 }
+const APTM_LOG_MAX_1078=2048;
+function taxApertumLogOrder1078(a,b){
+  const ab=BigInt(a.blockNumber),bb=BigInt(b.blockNumber),ai=BigInt(a.logIndex),bi=BigInt(b.logIndex);
+  return ab<bb?-1:ab>bb?1:ai<bi?-1:ai>bi?1:0;
+}
 async function taxApertumLogsRange(pair,fromBlock,toBlock,topics){
-  if(Number(fromBlock)>Number(toBlock))return [];
-  const step=50000,out=[];
-  for(let from=Number(fromBlock);from<=Number(toBlock);from+=step){
-    const to=Math.min(Number(toBlock),from+step-1);
+  let from=Number(fromBlock),end=Number(toBlock),step=APTM_LOG_MAX_1078;const out=[];
+  if(!Number.isSafeInteger(from)||!Number.isSafeInteger(end)||from<0||end<0)throw Error('Ungültiger Apertum Blockbereich');
+  while(from<=end){
+    const to=Math.min(end,from+step-1);
+    let logs;
     try{
       taxApertumPairPerf.rpcRanges++;
-      const logs=await archiveRpc("apertum","eth_getLogs",[{address:pair,fromBlock:taxBlockHex(from),toBlock:taxBlockHex(to),topics}]);
-      if(logs?.length)out.push(...logs);
-    }catch(e){console.warn("Apertum Pair-Logbereich",pair,from,to,e);throw e;}
+      logs=await archiveRpc('apertum','eth_getLogs',[{address:pair,fromBlock:taxBlockHex(from),toBlock:taxBlockHex(to),topics}]);
+    }catch(e){
+      const msg=String(e?.message||e),limit=Number(/maximum is set to (\d+)/i.exec(msg)?.[1]);
+      if(limit>0&&limit<to-from+1){step=limit;continue;}
+      if(/too many blocks|block range|too many results|response size/i.test(msg)&&to>from){step=Math.max(1,Math.floor((to-from+1)/2));continue;}
+      throw e;
+    }
+    if(!Array.isArray(logs))throw Error('Apertum Logantwort unvollständig');
+    for(const l of logs){
+      if(!l||l.removed===true||!/^0x[0-9a-f]+$/i.test(l.blockNumber||'')||!/^0x[0-9a-f]+$/i.test(l.logIndex||'')||BigInt(l.blockNumber)<BigInt(from)||BigInt(l.blockNumber)>BigInt(to)||String(l.address||'').toLowerCase()!==String(pair).toLowerCase())throw Error('Ungültiger Apertum Lognachweis');
+      out.push(l);
+    }
+    from=to+1;
   }
+  out.sort(taxApertumLogOrder1078);
+  for(let i=1;i<out.length;i++)if(taxApertumLogOrder1078(out[i-1],out[i])===0)throw Error('Doppelter Apertum Lognachweis');
   return out;
+}
+function taxDecodeSync1078(l){
+  const x=String(l.data||'').replace(/^0x/,'');
+  if(!/^[0-9a-f]{128}$/i.test(x))throw Error('Ungültiger Apertum Sync-Nachweis');
+  return {r0:BigInt('0x'+x.slice(0,64)),r1:BigInt('0x'+x.slice(64,128)),block:Number(BigInt(l.blockNumber))};
 }
 
 const taxApertumSyncCache=new Map();
@@ -2437,7 +2462,7 @@ async function taxApertumLastSync(pair,block){
   const address=normalizeAddress(pair,"apertum"),target=Number(block);
   const key=`${address}|${target}`;if(taxApertumSyncCache.has(key))return taxApertumSyncCache.get(key);
   const work=(async()=>{
-    const syncTopic="0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1",step=50000;
+    const syncTopic="0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1",step=APTM_LOG_MAX_1078;
     const prior=await taxLoadApertumPersistentPairState(address,target,{requireSupply:false});
     if(prior){
       let state={r0:prior.r0,r1:prior.r1,block:prior.syncBlock??prior.targetBlock};
@@ -2445,8 +2470,7 @@ async function taxApertumLastSync(pair,block){
         taxApertumPairPerf.intervalBuilds++;
         const logs=await taxApertumLogsRange(address,prior.targetBlock+1,target,[syncTopic]);
         for(const l of logs||[]){
-          const x=String(l.data||"").replace(/^0x/,"");
-          if(x.length>=128)state={r0:BigInt("0x"+x.slice(0,64)),r1:BigInt("0x"+x.slice(64,128)),block:Number(BigInt(l.blockNumber))};
+          state=taxDecodeSync1078(l);
         }
         await taxSaveApertumPersistentPairState(address,target,{r0:state.r0,r1:state.r1,syncBlock:state.block});
       }
@@ -2454,16 +2478,12 @@ async function taxApertumLastSync(pair,block){
     }
     taxApertumPairPerf.fullBuilds++;
     for(let to=target;to>=0;to-=step){
-      const from=Math.max(0,to-step+1);let logs=[];
-      try{logs=await archiveRpc("apertum","eth_getLogs",[{address:address,fromBlock:taxBlockHex(from),toBlock:taxBlockHex(to),topics:[syncTopic]}]);}
-      catch(e){console.warn("Apertum Sync-Logs",address,from,to,e);continue;}
-      if(logs?.length){
-        const l=logs[logs.length-1],x=String(l.data||"").replace(/^0x/,"");
-        if(x.length>=128){
-          const out={r0:BigInt("0x"+x.slice(0,64)),r1:BigInt("0x"+x.slice(64,128)),block:Number(BigInt(l.blockNumber))};
-          await taxSaveApertumPersistentPairState(address,target,{r0:out.r0,r1:out.r1,syncBlock:out.block});
-          return out;
-        }
+      const from=Math.max(0,to-step+1);
+      const logs=await taxApertumLogsRange(address,from,to,[syncTopic]);
+      if(logs.length){
+        const out=taxDecodeSync1078(logs[logs.length-1]);
+        await taxSaveApertumPersistentPairState(address,target,{r0:out.r0,r1:out.r1,syncBlock:out.block});
+        return out;
       }
     }
     return null;
@@ -2505,8 +2525,7 @@ async function taxApertumLpStateFromEvents(pair,block){
     for(const l of logs||[]){
       const t0=String(l.topics?.[0]||"").toLowerCase();
       if(t0===syncTopic){
-        const x=String(l.data||"").replace(/^0x/,"");
-        if(x.length>=128)sync={r0:BigInt("0x"+x.slice(0,64)),r1:BigInt("0x"+x.slice(64,128)),block:Number(BigInt(l.blockNumber))};
+        sync=taxDecodeSync1078(l);
       }else if(t0===transferTopic&&l.topics?.length>=3){
         const f=String(l.topics[1]).toLowerCase(),t=String(l.topics[2]).toLowerCase(),v=BigInt(l.data||"0x0");
         if(f===zeroTopic)supply+=v;
@@ -4221,8 +4240,11 @@ async function adminPromoteToken(id, chain, address) {
   const label = labelInput ? labelInput.value.trim() : "";
   if (!label) { alert("Bitte ein Label eingeben."); return; }
 
+  if(!CHAIN_CONFIG[chain]){alert("Unbekannte Chain");return;}
+  const normalized=normalizeAddress(address,chain);
+  if(chain==="sol"&&!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(normalized)){alert("Ungültige Solana-Mint-Adresse");return;}
   const { error: insertError } = await sb.from("predefined_tokens")
-    .upsert({ chain, address: address.toLowerCase(), label }, { onConflict: "chain,address" });
+    .upsert({ chain, address: normalized, label }, { onConflict: "chain,address" });
   if (insertError) { alert("Fehler beim Übernehmen: " + insertError.message); return; }
 
   const { error: updateError } = await sb.from("safe_tokens").update({ admin_status: "promoted" }).eq("id", id);
@@ -5578,7 +5600,11 @@ function tokenDisplayDigits(meta={},summary=false){
 function formatTokenAmountGlobal(value,meta={},options={}){
   const n=Number(value);
   if(!Number.isFinite(n)) return "–";
-  const digits=tokenDisplayDigits(meta,!!options.summary);
+  let digits=tokenDisplayDigits(meta,!!options.summary);
+  if(n!==0&&Math.abs(n)<0.5*10**(-digits)){
+    digits=Math.max(digits,Math.ceil(-Math.log10(Math.abs(n)))+2);
+    if(digits>20)return n.toExponential(3);
+  }
   return n.toLocaleString("de-CH",{minimumFractionDigits:digits,maximumFractionDigits:digits});
 }
 window.WalletTokenFormat={
@@ -7035,7 +7061,7 @@ async function loadWalletChain(wallet, chain) {
         for(const t of data.discovery_tokens){if(typeof t?.address!=='string'||!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(t.address)||seen.has(t.address)||typeof t.amount!=='number'||!Number.isFinite(t.amount)||t.amount<=0||!Number.isInteger(t.decimals)||typeof t.symbol!=='string')throw Error('Ungültige Solana-Discovery');seen.add(t.address);if(isSafeTokenAddress(t.address,chain)&&t.verified!==true)throw Error('Tokenfreigabe nicht bestätigt');}
         value.discoveryTokens=data.discovery_tokens;
       }
-      value.verifiedAddress=address;
+      value.verifiedAddress=address;value.source="manual";
       const current=walletData[wallet.id]?.[chain];
       if(!current?.refreshedAt||Date.parse(value.refreshedAt)>=Date.parse(current.refreshedAt))walletData[wallet.id][chain]=value;
       if(!walletSnapshotCapturedAt||Date.parse(value.refreshedAt)>Date.parse(walletSnapshotCapturedAt))walletSnapshotCapturedAt=value.refreshedAt;
@@ -7365,11 +7391,11 @@ function renderWalletDataFreshness(){
 async function loadAllCore(options = {}) {
   const automatic=!!options.automatic, forceSessionBalances=!!options.forceSessionBalances,btn=document.getElementById('loadBtn');if(btn)btn.disabled=true;
   const progress=[];renderCentralRefreshProgress(progress);renderCacheStatusNote(automatic?'Tägliche Wallet-Prüfung läuft…':'Vollständige Aktualisierung läuft…');
-  await refreshAllCurrentPrices({manual:false}).catch(e=>console.warn('Preisabruf:',e));
   const configuredChains=Object.keys(CHAIN_CONFIG).filter(c=>!!CHAIN_CONFIG[c]?.balanceProvider),failures=[];
+  const changedByWallet=new Map();
   for(const w of wallets){
     progress.push(`● ${w.label}`);renderCentralRefreshProgress(progress);
-    let walletChanged=!automatic;const changedChains=new Set();
+    let walletChanged=!automatic;const changedChains=new Set();changedByWallet.set(w.id,changedChains);
     for(const chain of configuredChains){
       const addr=walletAddressForChain(w,chain);if(!addr)continue;
       const state=walletRefreshStates.get(refreshStateKey(walletDbId(w),chain,'balances'));
@@ -7386,6 +7412,11 @@ async function loadAllCore(options = {}) {
       if(!balanceOk)await markWalletRefreshFailed(w,chain,'balances');
       else await saveWalletRefreshState(w,chain,'balances',{last_checked_at:new Date().toISOString(),last_refreshed_at:shouldRefresh?confirmedAt:(walletData[w.id]?.[chain]?.refreshedAt||null),last_checked_block:activity.latestBlock??state?.last_checked_block??null,last_result:shouldRefresh?'refreshed':'no_relevant_activity'});
     }
+  }
+  // Persist confirmed balances for every wallet before optional historical prices/projects.
+  await refreshAllCurrentPrices({manual:false}).catch(e=>failures.push({error:`Preisabruf: ${e.message}`}));
+  for(const w of wallets){
+    let walletChanged=!automatic;const changedChains=changedByWallet.get(w.id)||new Set();
     // Projektpositionen gehören wirtschaftlich zur Token-Übersicht und werden deshalb im Full-Refresh mitgeführt.
     if(w.evm&&(!automatic||needsDataRebuild(w,'bsc','project:tln_vow')||!refreshedToday(w,'bsc','project:tln_vow'))){
       const ps=walletRefreshStates.get(refreshStateKey(walletDbId(w),'bsc','project:tln_vow'));
@@ -8224,18 +8255,57 @@ let walletSnapshotCapturedAt = null; // nur Snapshot des angemeldeten Users; nie
 // Gibt den Zeitstempel des Snapshots zurück (für die "zuletzt geladen"-Anzeige) oder null,
 // falls noch kein Cache existiert (z.B. beim allerersten Login).
 let currentBalanceCacheUser1077=null;
-async function loadFromAutomatedCache() {
+let balanceRevision1078=null,balanceRevisionUser1078=null,balancePoll1078=null,balancePollReady1078=false,balancePollInstalled1078=false;
+async function pollStoredBalances1078(){
+  const user=currentUser?.id;
+  if(!balancePollReady1078||!user||document.hidden||dataJobActiveCount||balanceRequests1077.size||discoveryScanRunning||balancePoll1078)return;
+  if(balanceRevisionUser1078!==user){balanceRevision1078=null;balanceRevisionUser1078=user;}
+  const task=(async()=>{
+    const {data,error}=await sb.rpc('wallettracking_balance_revision_1078');
+    if(error||!data||typeof data.balances!=='string'||typeof data.history!=='string')throw Error('Bestandsversion nicht verfügbar');
+    if(currentUser?.id!==user||document.hidden||dataJobActiveCount||balanceRequests1077.size||discoveryScanRunning)return;
+    const balancesChanged=balanceRevision1078?.balances!==data.balances;
+    const historyChanged=balanceRevision1078?.history!==data.history;
+    if(!balancesChanged&&!historyChanged)return;
+    // Queue behind manual jobs, never mutate historical data or call providers.
+    await runDataJob('Gespeicherte Bestände übernehmen …',async()=>{
+      if(currentUser?.id!==user||balanceRequests1077.size||discoveryScanRunning)return;
+      if(balancesChanged){
+        await loadFromAutomatedCache({strict:true});
+        if(currentUser?.id!==user)return;
+        await mergeTlnBscStakingCacheIntoWalletData();
+        await mergeProjectStakingCacheIntoWalletData('dao1','apertum');
+        for(const chain of Object.keys(CHAIN_CONFIG).filter(c=>CHAIN_CONFIG[c]?.evmChainId))await mergeProjectStakingCacheIntoWalletData(GENERIC_LP_PROJECT_KEY,chain);
+      }
+      if(historyChanged&&dailyBalanceHistoryLoaded===user)await loadDailyBalanceHistory(true);
+      if(currentUser?.id!==user)return;
+      renderResults();renderSafeTokenTable();renderCustomTokenList();renderAllocationChart();renderDashboard();renderWalletDataFreshness();
+      balanceRevision1078=data;
+    });
+  })();
+  balancePoll1078=task;try{await task;}catch(e){console.warn('Gespeicherte Bestände übernehmen',e);}finally{balancePoll1078=null;}
+}
+function startStoredBalancePolling1078(){
+  if(!balancePollInstalled1078){
+    balancePollInstalled1078=true;
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)void pollStoredBalances1078();});
+    setInterval(()=>void pollStoredBalances1078(),5*60*1000);
+  }
+  balanceRevision1078=null;balancePollReady1078=true;void pollStoredBalances1078();
+}
+async function loadFromAutomatedCache({strict=false}={}) {
   const user=currentUser?.id;
   if(currentBalanceCacheUser1077!==user){walletData={};walletSnapshotCapturedAt=null;currentBalanceCacheUser1077=user;}
   const {data,error}=await sb.rpc('wallettracking_current_balances_1077',{p_wallet:null});
-  if(error||!Array.isArray(data)||currentUser?.id!==user){console.error('Aktuelle Bestände nicht verfügbar',error);return null;}
+  if(error||!Array.isArray(data)||currentUser?.id!==user){console.error('Aktuelle Bestände nicht verfügbar',error);if(strict)throw Error("Aktuelle Bestände nicht verfügbar");return null;}
+  if(strict&&(balanceRequests1077.size||discoveryScanRunning))throw Error("Aktualisierung läuft");
   const byWalletChain={};let newest=null;
   for(const w of wallets){byWalletChain[w.id]={};for(const c of Object.keys(CHAIN_CONFIG))if(CHAIN_CONFIG[c]?.balanceProvider&&walletAddressForChain(w,c))byWalletChain[w.id][c]={error:'Noch kein bestätigter Bestand'};}
   for(const row of data){
     const w=wallets.find(w=>String(w.dbId)===String(row.wallet_id));const c=row.chain;if(!w||!walletAddressForChain(w,c)||!CHAIN_CONFIG[c]?.balanceProvider)continue;
     try{if(row.payload===null){byWalletChain[w.id][c]={error:'Bestandsabruf fehlgeschlagen – kein bestätigter Bestand'};continue;}
       const v=decodeCurrentChain(row.payload,c,row.refreshed_at);v.verifiedAddress=walletAddressForChain(w,c);v.stale=!!row.last_error;v.refreshError=row.last_error;v.source=row.source;
-      const old=walletData[w.id]?.[c];if(old?.verifiedAddress===v.verifiedAddress&&Date.parse(old.refreshedAt)>Date.parse(v.refreshedAt))byWalletChain[w.id][c]=old;else byWalletChain[w.id][c]=v;
+      const old=walletData[w.id]?.[c];if(old?.verifiedAddress===v.verifiedAddress&&Date.parse(old.refreshedAt)>Date.parse(v.refreshedAt))byWalletChain[w.id][c]=old;else if(old?.verifiedAddress===v.verifiedAddress&&old.refreshedAt===v.refreshedAt){byWalletChain[w.id][c]={...old,stale:v.stale,refreshError:v.refreshError,source:v.source};}else byWalletChain[w.id][c]=v;
       if(!newest||Date.parse(v.refreshedAt)>Date.parse(newest))newest=v.refreshedAt;
     }catch(e){byWalletChain[w.id][c]={error:e.message};}
   }
@@ -12896,7 +12966,7 @@ async function detectPotentialLpStakingTargets(chain,walletAddress,pair,{maxTx=3
   }catch(e){console.warn("LP-Staking-Kandidaten",chain,pair.address,e);return [];}
 }
 
-async function scanDiscoveryForWallet(w,{chains=null}={}) {
+async function scanDiscoveryForWallet(w,{chains=null,forceSolana=false}={}) {
   if(!w) throw new Error("Wallet nicht gefunden.");
   const selectedChains=new Set((chains||discoveryChains()).filter(c=>discoveryChains().includes(c)));
   if(!selectedChains.size) return {findings:[],scanNotes:["Keine Discovery-Chain für diese Wallet verfügbar."],selectedChains:[]};
@@ -12905,7 +12975,7 @@ async function scanDiscoveryForWallet(w,{chains=null}={}) {
   const scanNotes=[];
   for(const c of selectedChains)if(CHAIN_CONFIG[c]?.balanceProvider==='solana_rpc'&&walletAddressForChain(w,c)){
     const old=walletData[w.id]?.[c];
-    if(!old?.discoveryTokens||old.stale||old.verifiedAddress!==walletAddressForChain(w,c)||!refreshedToday(w,c,'balances')){
+    if(forceSolana||!old?.discoveryTokens||old.stale||old.verifiedAddress!==walletAddressForChain(w,c)){
       const r=await loadWalletChain(w,c);if(!r.ok||!Array.isArray(walletData[w.id]?.[c]?.discoveryTokens))throw Error('Solana-Discovery unvollständig – bisheriger Discovery-Cache bleibt erhalten.');
     }
   }
@@ -13045,7 +13115,7 @@ async function runDiscoveryScan() {
       if(!discoveryScanAllowed(getDiscoveryCacheForWallet(w.id))){skipped++;continue;}
       if(!chains.some(c=>walletAddressForChain(w,c))){skipped++;continue;}
       status.textContent=`Durchsuche ${w.label} · ${scanned+skipped+1}/${targets.length} …`;
-      try{const result=await scanDiscoveryForWallet(w,{chains});scanned++;notes.push(...result.scanNotes.map(n=>`${w.label}: ${n}`));}
+      try{const result=await scanDiscoveryForWallet(w,{chains,forceSolana:true});scanned++;notes.push(...result.scanNotes.map(n=>`${w.label}: ${n}`));}
       catch(e){errors.push(`${w.label}: ${e?.message||e}`);}
       btn.disabled=true;
     }

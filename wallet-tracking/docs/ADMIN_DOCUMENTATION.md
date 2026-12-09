@@ -4,6 +4,24 @@ Automatisch aus `admin/documentation.js` erzeugt. Nicht separat bearbeiten. `nod
 
 ## Daten & Sicherheit
 
+### 10.78 RC2 · SQL-Abnahme und DAO-Typkorrektur
+
+RC2 (Build 20261209-165003): Deno 2.9.6 meldete beim Vergleich von 10.77 und RC1 jeweils dieselben zwölf Typfehler, keine neuen. Worker korrigiert: optionale Token-Metadaten, vollständige native Mint-Evidenz (fail closed), Preis-Preview-/Batch-Rückgabe, Paginierungsgrenze und optionale DAO-Backlog-Felder. Kein @ts-ignore, keine Änderungen an den drei SQL-Migrationen. 18 gezielte Node-Tests bestanden (davon fünf neue); Deno-Neuprüfung 2.9.6 / TypeScript 6.0.3 mit STATUS_RC2=0 und isolierter DAO-Worker-Funktionstest 8/8 beim Nutzer am 09.12. bestanden (echte AES-GCM-Testdaten, simulierte PostgREST-Antworten, kein Netzwerk, Cron-Authentifizierung). Live-Edge-/Provider-/Browser-Abnahme bleibt offen.
+
+09.12.2026: Nutzerprotokolle bestätigen Backup inkl. interner Daten/Cron mit Prüfsummen; isolierter PostgreSQL 17.6 mit cron.launch_active_jobs=off; 94/94 Anwendungstabellen aus Schema-Dump wiederhergestellt (auth.jwt() aus Originaldefinition ergänzt); alle drei Originalmigrationen mit geprüften Hashes installiert; DAO 3/4 Kandidaten, beide Reservierungsphasen, RPC-Grants, Balance-Revision und RLS, 3/3 historische Cache-Zeilen unverändert, 7/7 SQL-Bestandsschutzprüfungen sowie zwei konkurrierende Verbindungen mit genau einer Lease bestanden. Kein vollständiger Daten-/Secrets-Restore, kein Live-Edge-/Provider-/Browser-Nachweis. Produktiver Precheck: 17 Wallets, 6 Benutzer, 1 leeres EVM-Feld, 121 Bestände, 55 Historienzeilen, 366 MiB, keine aktiven Leases. Vor Produktionsänderungen Precheck erneut ausführen und Fingerprints frisch sichern.
+
+Quellreferenzen: `docs/audits/10.78-release-candidate.md` · `INSTALL.md` · `tests/dao-types-1078.test.mjs`
+
+### 10.78 · Entwicklungskandidat und Abnahme 09.12.
+
+10.77 produktiv: DB 364 MiB nach VACUUM FULL; Job 19 DELETE 605; 17/17 Wallets und 121/121 Chain-Bestände; DAO 7/17, zehn Fehler desselben Kontos. Testwallet behalten. Heartbeat und Usage 429 offen.
+
+10.78 lokal: EVM-Queue-Vorfilter, Worker-Leeradresse, Apertum max. 2’048 Blöcke, neue Pair-Evidenz, Cache-Revision und Balance-Polling, Bestandsphase vor Preisen, Solana-Mint-/Discovery- und Kleinbestandskorrekturen. Zielanker-Nachbewertung ohne Vollhistorien-Vorlauf. Keine Produktivfreigabe.
+
+Preisarchiv, Altpreis-Audit, Metadaten, Cron-Kopplung, Warnungen, Provider-/Parallelitätstests offen. Keine Preis-/Claim-Historie löschen. Alte Dokumentationsartikel sind frühere Stände.
+
+Quellreferenzen: `INSTALL.md` · `docs/audits/10.77-live-acceptance-20261209.md` · `docs/audits/10.78-release-candidate.md` · `docs/PROJECT_STATUS_OPEN_ITEMS.md`
+
 ### 10.77 · Betriebsnachweis, Cron-Logs und Speicher
 
 Live-Abnahme teilweise bestanden. Details und Referenzwerte siehe docs/audits/10.77-live-acceptance-20261208.md. Job 14/15 aus; 6/16/17 und 19 aktiv. Job 19 bereinigt nur abgeschlossene Cron-Protokolle (Erfolg 7 Tage, Fehler 30 Tage), keine Fachhistorie. Erster automatischer Lauf offen.
