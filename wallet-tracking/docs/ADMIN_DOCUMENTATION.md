@@ -4,13 +4,23 @@ Automatisch aus `admin/documentation.js` erzeugt. Nicht separat bearbeiten. `nod
 
 ## Daten & Sicherheit
 
+### 10.77 · Betriebsnachweis, Cron-Logs und Speicher
+
+Live-Abnahme teilweise bestanden. Details und Referenzwerte siehe docs/audits/10.77-live-acceptance-20261208.md. Job 14/15 aus; 6/16/17 und 19 aktiv. Job 19 bereinigt nur abgeschlossene Cron-Protokolle (Erfolg 7 Tage, Fehler 30 Tage), keine Fachhistorie. Erster automatischer Lauf offen.
+
+Lokales CLI-Backup plus separat geprüfter CSV-Cron-Export; kein Restore-Test. Physische Speicherfreigabe offen, Cron 131 MiB und DB 469 MiB nach DELETE. Vor VACUUM FULL Diskreserve, Rechte, Sperren und Wartungsfenster prüfen. APTM-Historie nicht löschen, bevor Preisanker-Umstellung, Archivierung und Parität nachgewiesen sind.
+
+Solana: neun globale Token ergänzt, Wormhole ETH Chain-Schlüssel korrigiert. Noch offene Standard-Token-/Metadatenprüfung, Case-Sensitivity, Discovery-Frische und Kleinbestandsanzeige. Datenkorrekturen sind erst mit Programmkorrektur und Regression abgeschlossen.
+
+Quellreferenzen: `docs/audits/10.77-live-acceptance-20261208.md` · `docs/PROJECT_STATUS_OPEN_ITEMS.md` · `js/app.js` · `projects/dao1/dao1.js`
+
 ### 10.77 · Aktueller Wallet-/Chain-Bestand und Sperren
 
-10.77 ist ein neu erstelltes Delta auf den am 08.12.2026 abgenommenen Produktivstand 10.76 (16/16 Wallets, 6/6 Benutzer-Snapshots, DAO 16/16, keine Fehler; Nutzerangabe). Das bisherige gesperrte 10.77-Paket darf nicht installiert werden.
+10.77 (Build 20261208-112803) ist am 08.12.2026 installiert und teilweise live abgenommen. SQL-Migration, Nachprüfung, beide Rollback-Tests, beide Edge-Deployments, GitHub und Heartbeat-Konfiguration bestätigt. 120 Chain-Bestände / 16 Wallets initialisiert; Historie, Cache und Abschluss-Fingerprints bei Migration und Solana-Einzeltest unverändert. Solana- und Apertum-Einzelrefresh erfolgreich; neue Solana-Testwallet mit automatischer SOL-Ermittlung und 6/6 Discovery-Treffern. Noch keine Gesamtabnahme: Dashboard-Refresh, WSOL-Zeitgleichheit, Token-Metadaten/Standard-Token, Providerfehler/Parallelität live, Nachtjob und Heartbeat 09.12. offen. Testwallet noch vorhanden; erwartete Anzahl neu prüfen.
 
-Manuelle und nächtliche normale Bestandsabrufe verwenden denselben serverseitigen Worker. Pro Wallet und Chain werden ausschliesslich vollständige bestätigte Bestände atomar gespeichert; Fehler behalten Betrag und letzten erfolgreichen Zeitstempel bei, kennzeichnen aber den fehlgeschlagenen Versuch. Eine belegte Null ist gültig; fehlende Daten sind keine Null. Einzelaktualisierung über Datenstand pro Wallet bzw. Chain-Detail ohne globale Bestandsabfrage. Wallet-Lease (vier Minuten) mit Token-Fencing gegen verspätete Antworten; unterschiedliche Wallets unabhängig, Chains derselben Wallet konservativ serialisiert. Manuell 01:00–04:00 CH gesperrt. Historischer Tagescache, Historie und Abschlussnachweise bleiben getrennt; nur der Nachtjob finalisiert automatisch. Manuelle Bestandsaufnahme bleibt getrennt. Solana-Discovery erhält auch unbekannte Mints, ohne diese automatisch als sicher zu übernehmen. Heartbeat täglich 03:17 UTC (04:17 CH Winter/05:17 Sommer). Kein Wechsel der Alchemy-Guard-Regeln.
+Live nachgetragen: neun Solana-Standard-Token, Wormhole ETH chain solana → sol (Stammdaten und technische Metadaten), Job 15 aus, Job 19 täglicher Log-Cleanup aktiv (06:25 UTC, Erfolg 7 Tage/Fehler 30 Tage), 34’841 gesicherte Cron-Protokolle gelöscht. DB 469 MiB/Cron 131 MiB weiterhin belegt, APTM-Historie 210 MiB unverändert. Physische Reserve prüfen; kein VACUUM FULL oder Löschen von Kursdaten ohne gesonderte Prüfung. Alchemy Usage HTTP 429 offen. Details und Nachweise: `docs/audits/10.77-live-acceptance-20261208.md`.
 
-Lokale Abnahme: 36 bestehende und 23 neue gezielte Node-Tests/Testsuiten bestanden. SQL-Ausführung, echte Parallelität, vollständige Deno-Typprüfung und reale Provider-/Browser-Abnahme ausstehend. Kein Produktionszugriff, keine Produktionsänderung. Details siehe docs/audits/10.77-wallet-chain-current.md.
+10.78 noch nicht programmiert. Priorität: Apertum-RPC-Limit 2’048 statt 50’000, keine übersprungenen Bereiche, historische Kursprüfung und gezielte Preisanker statt Vollhistorie; danach Solana-Metadaten, Discovery, Chain-/Mint-Integrität, Cron-/Speicheroptimierung. Alle alten Pendenzen bleiben bestehen. Siehe `docs/PROJECT_STATUS_OPEN_ITEMS.md`.
 
 wallet_current_chain_1077: bestätigtes JSON-Payload, refreshed_at (letzter Erfolg), attempted_at und last_error (letzter Versuch). Service-RPC publiziert nur mit gültigem Wallet-Lease und genau einem expliziten nativen Bestand; Fehler ändern nur Versuchsdaten. Authentifizierte Nutzer lesen nur eigene Zeilen. Browser-Snapshot-Ersatz entzogen. Wallet-Adressänderung invalidiert nur betroffene Chain-Zeilen, unveränderte Ciphertexte bleiben stabil. Die historische Finalisierung bleibt an den Nachtjob gebunden.
 

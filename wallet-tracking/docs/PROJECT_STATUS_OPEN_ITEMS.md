@@ -1,16 +1,70 @@
 # Offene Punkte – WalletTracking
 
-Build 20261208-112803. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
+Build 20261208-220857. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
 
 Admin → Offene Punkte zeigt dieselben Einträge. Historische Beschreibungen sind keine aktuellen Arbeitsanweisungen. [Historischer Betriebsstand bis 10.63](releases/PROJECT_STATUS_OPEN_ITEMS-10.63-ARCHIVE.md).
 
-## Aktuell offen (81)
+## Aktuell offen (90)
 
 ### 10.77 · Atomarer Wallet-/Chain-Bestand und Abnahme
 
 **In Umsetzung** · Caching & Daten · Priorität: high
 
-10.76 am 08.12.2026 gemäss Nutzer abgenommen: 16/16 Wallets, 6/6 Benutzerabschlüsse, DAO 16/16. 10.77 nutzt auch manuell denselben Solana-Providerpfad, schützt alle normalen Bestände je Wallet/Chain und trennt aktuelle Bestände vom historischen Nachtabschluss. Live-Abnahme 10.77 offen. SQL-Migration, RLS, echte Parallelität, Provider-/Discovery-/Browser-Regression, Historienfingerprints und Nachtlauf 09.12. einzeln prüfen. Heartbeat 09.12. 04:17 CH, Alchemy Usage HTTP 429 weiterhin offen.
+10.77 installiert und teilweise abgenommen am 08.12.2026. SQL-Migration, Postcheck/RLS/Bestandsschutz-Rollback, beide Edge-Deployments, GitHub, Heartbeat-Schedule, gezielte Solana/Apertum-Refreshs und persistierte Zeitstempel PASS. 120 Chain-Zeilen/16 Wallets, Fingerprints bis Solana-Test unverändert; neue Testwallet mit 6/6 Discovery-Treffern. Offen: allgemeiner Refresh (Apertum-Fehler), WSOL zeitgleich, standardisierte Metadaten/Decimals/Token-Erkennung, echte Providerfehler/Parallelität, bestätigte leere Wallet und weitere Chains, Adressänderung/Löschung, Nachtlauf/DAO 09.12. nach 04:00 CH, Heartbeat nach 04:17 CH, Testwallet entfernen. Alchemy Usage HTTP 429. Details docs/audits/10.77-live-acceptance-20261208.md.
+
+### 10.78 · Apertum-RPC-Limit und historische Kursintegrität
+
+**Offen** · DAO1 / APTMDAO · Priorität: high
+
+js/app.js taxApertumLogsRange und taxApertumLastSync verwenden 50’000 statt vom RPC erlaubter 2’048 Blöcke; rückwärtiger Scan catch/continue überspringt Fehler. Providerlimit adaptiv, lückenlose vollständige Intervalle, kein Cache/Preis bei ungeprüfter Lücke; alle Apertum eth_getLogs Pfade prüfen. Historische Kurswerte und persistierte Pair-State-/Vergleichscaches auf Folgen prüfen, belegte Werte erhalten. Regression: Grenzen inklusiv, Retry, Reihenfolge, Fehler, kein unvollständiger Preis.
+
+### 10.78 · APTM-Kurshistorie auf Preisanker umstellen
+
+**Offen** · DAO1 / APTMDAO · Priorität: high
+
+210 MiB / ca. 553’604 Zeilen aptm_price_history vs. ca. 3 MiB / 7’928 aptm_price_anchors. syncAptmPriceHistoryThroughBlock in projects/dao1/dao1.js baut Admin-Vollhistorie weiter auf. Alle Leser/Schreiber inkl. Fallbacks, Preiscoverage, historische Stichtage, Gas, Claims, Transfers, Vergleichspreise und Prelaunch prüfen. Vollhistorie archivieren und Restore prüfen; erst nach nachgewiesener Parität und Erstimport alter Claims/Wallets gezielt reduzieren. Keine pauschale Löschung oder falsche Coverage. Preisanker/Evidenz dauerhaft erhalten; Ziel 3–15 MiB nur Szenario.
+
+### 10.78 · Allgemeine Dashboard-Aktualisierung und Bestandsabnahme
+
+**Offen** · Caching & Daten · Priorität: high
+
+Allgemeiner Refresh 08.12. erzeugte Apertum-Sync-Logfehler, 120 Bestände danach weiterhin legacy-daily. Kausalität offen. Reihenfolge/Isolation der Preis- und Bestandsphasen korrigieren, Fehler je Chain transparent, keine falschen Null-/Vollständigkeitswerte. Gezielte Refreshs erfolgreich. Regression für alle Chains, Fehler, Parallelität, Erstaufbau und Nachtjob; historische Nachweise schützen.
+
+### 10.78 · Solana-Token-Metadaten und verifizierte Standard-Token
+
+**Offen** · Caching & Daten · Priorität: high
+
+Namen/Symbole/Logos via validierte Metadaten, persistenter chain+case-sensitive mint Cache, negative Cache-/TTL-Strategie und Providerbudget. Offizielle Mint-Identität getrennt von Sicherheit; USDC/WSOL automatisch erkennen, keine Namensfreigabe. Neun live eingefügte Token (USDC USDT WSOL JUP RAY JTO JitoSOL mSOL PYTH) mit tatsächlicher DB-Konfiguration abgleichen und alle offiziellen Mints/Decimals/Kurs-IDs vor versionierter konfliktgeprüfter Migration verifizieren. USDC/USDT/JUP/WSOL DB-Status unverified. Keine privaten Klassifikationen überschreiben. Test Standard-Token aus Discovery in Bestand, beide SPL-Programme.
+
+### 10.78 · Chain-Schlüssel und Solana-Mint-Integrität
+
+**Offen** · Caching & Daten · Priorität: high
+
+Nur sol existiert; Wormhole ETH live in predefined_tokens und token_metadata von solana nach sol verschoben, Nachprüfung offen. Baseline sql/baseline/seeds/001-global-master-data.sql und alle Schreib-/Lesepfade prüfen. adminPromoteToken (js/app.js) address.toLowerCase() beschädigt Solana. Chain-aware Normalisierung, gültige Chain-Schlüssel, Bestandsaudit und konfliktgeprüfte Migration. Keine Rekonstruktion einer case-sensitiven Adresse aus lowercased Wert ohne Evidenz. Regression für EVM und Solana.
+
+### 10.78 · Discovery-Frische, Zeitstempel und Kleinbestände
+
+**Offen** · Caching & Daten · Priorität: high
+
+Explizite Discovery-Aktualisierung darf nicht lediglich Same-day-Cache verwenden. Bestands- und Scan-Zeitpunkt unterscheiden. WSOL zunächst 0.017749092 vs RPC 0.055233445, nach Einzelrefresh+Discovery 0.055755; Zeitdifferenz bei aktiver Fremdwallet, Ursache nicht abschliessend bewiesen. Zeitgleichen Vergleich, Cachepfad und Slot/Provider prüfen. Positiver Bestand 0.000000075 wurde als 0.000000 dargestellt: systemweit exakte/angepasste Anzeige (keine falsche Null). Tests stale/fresh, tiny balances, Vollständigkeit, Klassifikation.
+
+### 10.78 · Cron-Steuerung und TLN/VOW-Rohdatenlücken
+
+**Offen** · Caching & Daten · Priorität: high
+
+Job 14/15 beide aus; 15 nach 0 pending deaktiviert, 1’440 Runs/Tag gespart. Kopplung automatisch: Audit während Catchup oder offenen Antworten, sicherer Drain, gemeinsam reaktivieren. 1’667 saved/562 http_error bis 28.11.; Fehler und Blockabdeckung prüfen ohne Nachweise zu löschen. Job 6/17 ausserhalb Verarbeitungsfenster auf unnötige Runs prüfen, Wiederanlauf/Backlog/DST/Überlappungen schützen. Keine Änderung vor Nachtabnahme.
+
+### 10.78 · Cron-Log-Retention und Speicherfreigabe
+
+**Offen** · Caching & Daten · Priorität: high
+
+Live Job 19 aktiv, 25 6 * * * UTC; end_time vorhanden, succeeded >7 Tage / failed >30 Tage. Konfliktgeprüfte idempotente Migration, keine Job-ID hardcodieren. Backup 50’285 CSV-Zeilen geprüft; 34’841 gesicherte Logs gelöscht. DB 469 MiB, Cron 131 MiB unverändert. Diskreserve/Berechtigung prüfen und kontrollierte physische Freigabe; kein blindes VACUUM FULL/TRUNCATE. Automatischen ersten Lauf und Retention/RLS/keine historischen Nutzerdaten prüfen.
+
+### 10.78 · Datenbankwachstum und Speicherwarnungen
+
+**Offen** · Caching & Daten · Priorität: high
+
+Free-Dashboard 101 % (0.507/0.5 GB), Egress 75 %. Regelmässige serverseitige Speicheranalyse mit günstiger Abfrage, Warnungen 70/85/95 % (Vorschlag), tatsächliche DB-Grösse vs physischer Disk und Abrechnungseinheiten unterscheiden. Indexnutzung, Cache-Retention, Bloat und Wachstum auditieren; keine historischen Wallet-/Claim-/Transaktionsnachweise löschen. Dokumentation/Backup-/Restore-Verfahren, Regression.
 
 ### 10.74 · NFT- und Benutzer-Wallet-Integrität
 

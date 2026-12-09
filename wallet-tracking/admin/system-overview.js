@@ -14,7 +14,7 @@
   const progress=(done,total)=>total>0?`<progress max="${Number(total)}" value="${Math.min(Number(done),Number(total))}" aria-label="Abgeschlossene Wallets"></progress>`:'';
   const numHead=label=>({label,numeric:true});
   const jobCatalog = {
-    'wallet-daily-refresh-5m':['Dashboard','Wallet-Bestände und Tageshistorie','10.77: gemeinsamer Server-Worker für aktuelle Chain-Bestände und Nachtlauf; nur vollständige Chain-Ergebnisse, Wallet-Lease und getrennter Tagesabschluss. 10.76 abgenommen, 10.77 Live-Abnahme offen.'],
+    'wallet-daily-refresh-5m':['Dashboard','Wallet-Bestände und Tageshistorie','10.77: gemeinsamer Server-Worker für aktuelle Chain-Bestände und Nachtlauf; nur vollständige Chain-Ergebnisse, Wallet-Lease und getrennter Tagesabschluss. 10.77 installiert; SQL und Einzelrefreshs bestätigt, vollständige Nachtjob- und Live-Abnahme offen.'],
     'dao-reward-daily-1m':['DAO1 / APTMDAO','DAO-Transaktionen und Bot-Claims','Erfasst neue Transaktionen und Auszahlungsnachweise, ergänzt belegte fehlende Bot-Besitzzeiträume, bewertet Claims historisch und synchronisiert vorhandene Claims. Keine eigenständige Referral-Verbuchung.'],
     'dao-reward-1063-acceptance-test':['DAO1 / APTMDAO','Befristeter DAO-Abnahmetest','Verarbeitet die Tagesqueue mit demselben Worker wie der produktive Job. Endet durch Zeit-/Tagesgrenze oder fehlende verarbeitbare Wallets.'],
     'dao-reward-test-1m':['DAO1 / APTMDAO','Alter DAO-Testjob','Historischer, auf eine Wallet begrenzter Test. Nicht für Dauerbetrieb vorgesehen.'],
@@ -22,7 +22,8 @@
     'tln-vow-evidence-stage-5m':['TLN / VOW','Reward-Nachweise vorbereiten','Erfasst und bereitet Rohdaten/Nachweise für die Reward-Prüfung vor; keine vollständige Reward-Verbuchung.'],
     'tln-vow-evidence-receipts-5m':['TLN / VOW','Transaktionsbelege prüfen','Prüft vorbereitete Transaktionsbelege; kein vollständiger Reward-Tagesabschluss.'],
     'tln-vow-raw-catchup-1m':['TLN / VOW','Rohdaten-Nachlauf (Pilot)','Rohdaten-Scan für TLN/VOW, mit Pilot- und Schutzbedingungen. Nicht mit einem vollständigen Reward-Import gleichsetzen.'],
-    'tln-vow-raw-audit-1m':['TLN / VOW','Rohdaten-Kontrolle','Liest gespeicherte HTTP-Antworten und ergänzt das Audit. Keine eigene Blockchain-Abfrage.'],
+    'tln-vow-raw-audit-1m':['TLN / VOW','Rohdaten-Kontrolle','Liest gespeicherte HTTP-Antworten und ergänzt das Audit. Keine eigene Blockchain-Abfrage. Am 08.12. nach Drain deaktiviert; bei Catchup-Wiederanlauf gemeinsam aktivieren, bis automatische Kopplung umgesetzt ist.'],
+    'wallettracking-cron-log-cleanup-daily':['System','Cron-Protokollbereinigung','Täglich 06:25 UTC; löscht abgeschlossene erfolgreiche Protokolle älter als 7 Tage und fehlgeschlagene älter als 30 Tage. Fachliche Nachweise bleiben erhalten; erster automatischer Lauf offen.'],
     'tln-vow-direct-claims-daily':['TLN / VOW','Direkte Claims','Vorgesehene Verarbeitung nachgewiesener direkter Claims.'],
     'tln-vow-bonus-claims-daily':['TLN / VOW','Bonus-Claims','Vorgesehene Verarbeitung nachgewiesener Bonus-Claims.'],
     'tln-vow-referral-claims-daily':['TLN / VOW','Referral-Claims','Vorgesehene Verarbeitung nachgewiesener Referral-Claims.'],

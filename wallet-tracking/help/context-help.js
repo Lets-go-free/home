@@ -16,7 +16,7 @@
     'Gesamtvermögen':'Vermögen und Rewards verstehen'
   };
   const extra = {
-    'Vordefinierte Token':'Hier findest du die von WalletTracking zentral hinterlegten Token. Deren Bestände können ohne eigene Token-Erfassung berücksichtigt werden. Die Liste ist keine Kaufempfehlung.',
+    'Vordefinierte Token':'Hier findest du die von WalletTracking zentral hinterlegten Token. Deren Bestände können ohne eigene Token-Erfassung berücksichtigt werden. Die Liste ist keine Kaufempfehlung. Token anhand der exakten Chain und Contract- bzw. Mint-Adresse identifizieren; bei Solana ist Gross-/Kleinschreibung relevant. Ein Token-Name ist kein Sicherheitsnachweis.',
     'Liquidity Pools':'Ein Liquidity Pool stellt Token für den dezentralen Handel bereit. Diese Ansicht zeigt die erfassten Pool-Positionen deiner Wallets, damit du gebundene Liquidität und ihren verfügbaren Wert nachvollziehen kannst.',
     'NFTs':'Hier siehst du die erfassten NFTs deiner Wallet, zum Beispiel digitale Sammlerstücke oder Miner-Bots. Wähle eine Wallet und aktualisiere die Liste bei Bedarf.',
     'Gebühren':'Hier siehst du die erfassten Netzwerkgebühren, die deine Wallet bei ausgehenden Blockchain-Transaktionen bezahlt hat. Wähle eine Wallet und die verfügbaren Chains, um die Kosten nachzuvollziehen.',
