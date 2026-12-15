@@ -258,7 +258,7 @@ const articles = [
       "Wähle Wallet und Zeitraum.",
       "Kontrolliere Status, Betrag und Transaktionslink; nutze die angebotenen Exporte."
     ],
-    "note": "Fehlgeschlagene Transaktionen sind keine erfolgreichen Auszahlungen. Kein Auszahlungsnachweis bedeutet, dass keine Auszahlung belegt ist.",
+    "note": "Fehlgeschlagene Transaktionen sind keine erfolgreichen Auszahlungen. Kein Auszahlungsnachweis bedeutet, dass keine Auszahlung belegt ist. Ab 10.84 ergänzt der DAO-Tagesjob bei vollständig importierten Wallets fehlende APTM-/wAPTM-Transaktionswerte bevorzugt aus bestehenden exakten Preisankern. Fehlende historische Preise bleiben offen, wenn kein Kurs belegt werden kann.",
     "keywords": "historie excel pdf prelaunch",
     "scope": "dao1"
   },

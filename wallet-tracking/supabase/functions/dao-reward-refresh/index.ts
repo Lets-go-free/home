@@ -5,7 +5,7 @@
 // durable and incremental; confirmed claims and prices still need canonical enrichment.
 import { createClient } from 'npm:@supabase/supabase-js@^2'
 import { inspectClaimPayoutCoverage, noPayoutEvidenceAllowed } from './payout-coverage.ts'
-import { processExactPriceTargets, previewExactPriceAtBlock873, processClaimExactPrice1003 } from './price-target-worker.ts'
+import { processExactPriceTargets, previewExactPriceAtBlock873, processClaimExactPrice1003, processDailyWalletPrices1084 } from './price-target-worker.ts'
 import './asset-policy.js'
 import './miner-claim-evidence.js'
 import { normalizeOwnershipTransfer1073, assessOwnershipHistory1073 } from './ownership-history-1073.js'
@@ -3004,6 +3004,7 @@ Deno.serve(async request=>{
    if(!testEnabled)return Response.json({error:'DAO manual test disabled'},{status:403});
   }
   const day=localDay();let job:any=null;
+  const rawStarted=Date.now();
   try{
    const picked=await sb.rpc('wallettracking_dao_reward_claim_v2',{p_day:day});
    if(picked.error)throw picked.error;
@@ -3015,14 +3016,24 @@ Deno.serve(async request=>{
     const incomplete=!proved(imported.transactionScan)||!proved(imported.flowScan)
      ||(imported.referralScan!==null&&!proved(imported.referralScan));
     const state=incomplete?'partial':'staged';
+    // 10.84: run the optional price-only pass under the same raw wallet lease,
+    // after proven complete import. Never hold up claims for price proof failures.
+    // A successful daily staging is the natural retry boundary, not a new cron.
+    let historicalPricing:any=null;
+    if(production&&!incomplete){
+     try{
+      historicalPricing=await processDailyWalletPrices1084(sb,job,day,Math.min(rawStarted+65000,Date.now()+12000));
+      if(historicalPricing.status==='proof_blocked')console.warn('DAO historical pricing 10.84',JSON.stringify(historicalPricing));
+     }catch(e){historicalPricing={status:'error',error:daoErrorSummary(e)};console.warn('DAO historical pricing 10.84',historicalPricing.error);}
+    }
     const finished=await sb.rpc('wallettracking_dao_reward_transition_v2',{
      p_day:day,p_user:job.user_id,p_wallet:job.wallet_id,p_lease:job.lease_token,p_state:state,p_error:null});
     if(finished.error)throw finished.error;
     return Response.json({ok:true,mode,day,phase:'raw-staging',status:state,
      walletId:job.wallet_id,queueStep:job.step_count,claimsCreated:0,
      transactionsObserved:imported.transactionsObserved,flowsObserved:imported.flowsObserved,
-     claimCandidatesObserved:imported.claimCandidatesObserved,
-     notice:'One leased raw staging step; reward phase not run in the same invocation. No independent referral posting.'});
+     claimCandidatesObserved:imported.claimCandidatesObserved,historicalPricing,
+     notice:'One leased raw staging step; optional price-only enrichment after complete import. Reward phase not run in the same invocation. No independent referral posting.'});
    }
   }catch(e){
    const error=daoErrorSummary(e);

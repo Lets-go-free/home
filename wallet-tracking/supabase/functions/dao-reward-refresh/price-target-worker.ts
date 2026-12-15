@@ -6,6 +6,7 @@ const WAPTM='0x110ac02ba3384bc055c13a87766049a74517beda';
 const WUSDT='0x1487db421f6b58e77bfefc905fdc1ede5fb85c7f';
 const SYNC='0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1';
 const MARKET_START=88356;
+const MAX_LOG_SPAN=2048;
 type SupabaseLike=any;
 const hx=(n:number)=>'0x'+n.toString(16);
 const addr=(value:string)=>'0x'+value.slice(-40).toLowerCase();
@@ -20,7 +21,7 @@ function priceFromRaw(data:string,aptmIs0:boolean,d0:number,d1:number){
  if(!(aptm>0&&usdt>0&&price>0&&Number.isFinite(price)))throw Error('Invalid positive pool reserve ratio');
  return price;
 }
-async function rpcFactory(sb:SupabaseLike,deadline=Infinity){
+async function rpcFactory(sb:SupabaseLike,deadline=Infinity,maxCalls=Infinity){
  const {data:chain,error}=await sb.from('chains').select('rpc_url,archive_rpc_url,evm_chain_id').eq('chain_key','apertum').single();
  if(error||!chain)throw Error('Apertum chain configuration missing');
  if(Number(chain.evm_chain_id)!==2786)throw Error('Apertum chain-ID configuration mismatch');
@@ -29,6 +30,7 @@ async function rpcFactory(sb:SupabaseLike,deadline=Infinity){
  if(url.protocol!=='https:'||url.hostname!=='rpc.apertum.io')throw Error('Unsupported Apertum price RPC endpoint');
  let sequence=0;
  async function rpc(method:string,params:unknown[]){
+  if(sequence>=maxCalls)throw Error('Historical price RPC call budget exhausted');
   const remaining=deadline-Date.now();
   if(remaining<=0)throw Error('Historical price proof time budget exhausted');
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),Math.min(11000,remaining));
@@ -59,6 +61,7 @@ async function poolMetadata(rpc:(method:string,params:unknown[])=>Promise<any>){
 }
 async function logsAdaptive(rpc:(method:string,params:unknown[])=>Promise<any>,from:number,to:number,depth=0):Promise<any[]>{
  try{
+  if(to-from+1>MAX_LOG_SPAN)throw Error('Unexpected oversized historical log interval');
   const result=await rpc('eth_getLogs',[{fromBlock:hx(from),toBlock:hx(to),address:PAIR,topics:[SYNC]}]);
   if(!Array.isArray(result))throw Error('Invalid Apertum Sync log result');
   return result;
@@ -80,7 +83,7 @@ async function exactAnchor(block:number,rpc:(method:string,params:unknown[])=>Pr
    scanned_from_block:block,scanned_at:new Date().toISOString()};
  }catch{/* Archive state not supplied: use proven predecessor Sync (not cached nearest price). */}
  let to=block,span=512;
- for(let round=0;round<20 && to>=MARKET_START;round++){
+ for(let round=0;round<2048 && to>=MARKET_START;round++){
   const from=Math.max(MARKET_START,to-span+1);
   const logs=await logsAdaptive(rpc,from,to);
   const parsed=logs.filter((l:any)=>String(l.address||'').toLowerCase()===PAIR&&String(l.topics?.[0]||'').toLowerCase()===SYNC)
@@ -95,13 +98,13 @@ async function exactAnchor(block:number,rpc:(method:string,params:unknown[])=>Pr
     scanned_from_block:from,scanned_at:new Date().toISOString()};
   }
   if(from===MARKET_START)break;
-  to=from-1;span=Math.min(span*2,250000);
+  to=from-1;span=Math.min(span*2,MAX_LOG_SPAN);
  }
  throw Error('No complete historical reserve/Sync proof for target block');
 }
 // 8.73: independent single-block proof using the very same exactAnchor logic.
 // Intentionally no anchor cache, upsert, flow-pricing RPC or database writes.
-export async function previewExactPriceAtBlock873(sb:SupabaseLike,block:number,deadline=Infinity){
+export async function previewExactPriceAtBlock873(sb:SupabaseLike,block:number,deadline=Date.now()+20000){
  if(!Number.isSafeInteger(block)||block<MARKET_START)
   return {status:'unpriced_before_exact_anchor',valueUsd:null,priceUsd:null,
    source:'before-first-proven-pool-block',targetBlock:block};
@@ -121,7 +124,7 @@ export async function processExactPriceTargets(sb:SupabaseLike,{preview=false,ma
  if(error)throw Error('Global DAO price candidate selection: '+error.message);
  const selected=targets||[];
  if(preview)return {selected:selected.length,targets:selected.map((x:any)=>({block:x.claim_block,walletId:x.wallet_id})),processed:0,remaining:'not_counted'};
- return processSelectedPriceTargets(sb,selected);
+ return processSelectedPriceTargets(sb,selected,Date.now()+40000);
 }
 // A leased claim may request only its own verified price-blocked transaction.
 export async function processClaimExactPrice1003(sb:SupabaseLike,job:{user_id:string,wallet_id:string},tx:string){
@@ -131,7 +134,7 @@ export async function processClaimExactPrice1003(sb:SupabaseLike,job:{user_id:st
  if(targets.length>1)throw Error('Non-unique scoped price target');
  return processSelectedPriceTargets(sb,targets,Date.now()+20000);
 }
-async function processSelectedPriceTargets(sb:SupabaseLike,selected:any[],deadline=Infinity){
+async function processSelectedPriceTargets(sb:SupabaseLike,selected:any[],deadline=Infinity,maxCalls=Infinity){
  if(!selected.length)return {selected:0,processed:0,pricedFlows:0,stopped:'no_pending'};
  let rpc:Awaited<ReturnType<typeof rpcFactory>>|undefined;
  let meta:Awaited<ReturnType<typeof poolMetadata>>|undefined;
@@ -146,7 +149,7 @@ async function processSelectedPriceTargets(sb:SupabaseLike,selected:any[],deadli
     .eq('project_key','dao1').eq('chain_key','apertum').eq('pool_address',PAIR).eq('parser_version',1).eq('target_block',block).maybeSingle();
    if(cacheError)throw cacheError;
    if(!cached){
-    if(!rpc){rpc=await rpcFactory(sb,deadline);meta=await poolMetadata(rpc);}
+    if(!rpc){rpc=await rpcFactory(sb,deadline,maxCalls);meta=await poolMetadata(rpc);}
     const row=await exactAnchor(block,rpc,meta!);
     const {error:saveError}=await sb.from('aptm_price_anchors').upsert(row,{onConflict:'pool_address,parser_version,target_block',ignoreDuplicates:true});
     if(saveError)throw saveError;
@@ -167,4 +170,25 @@ async function processSelectedPriceTargets(sb:SupabaseLike,selected:any[],deadli
  }
  return {selected:selected.length,processed:results.length,anchorsInserted,pricedFlows,results,
   stopped:results.some(r=>r.status==='blocked')?'proof_or_save_failure':'batch_complete'};
+}
+
+// 10.84: optional price-only enrichment of a fully staged daily wallet.
+// Existing anchors first; at most one uncached target, selected independently
+// of the claim pipeline. A different day rotates the target order.
+export async function processDailyWalletPrices1084(sb:SupabaseLike,job:{user_id:string,wallet_id:string},day:string,deadline:number){
+ const scope={p_user:job.user_id,p_wallet:job.wallet_id};
+ if(Date.now()>=deadline)return {status:'deferred_time_budget',cachedPricedFlows:0,missing:null};
+ const {data,error}=await sb.rpc('wallettracking_dao_apply_exact_target_anchors_scoped',{...scope,p_limit:500,p_tx:null});
+ if(error)throw error;
+ const cachedPricedFlows=Number(data||0);
+ if(!Number.isSafeInteger(cachedPricedFlows)||cachedPricedFlows<0||cachedPricedFlows>500)throw Error('Invalid cached price update count');
+ if(Date.now()>=deadline)return {status:'deferred_time_budget',cachedPricedFlows,missing:null};
+ const {data:targets,error:selectError}=await sb.rpc('wallettracking_dao_next_wallet_price_target_1084',{...scope,p_day:day});
+ if(selectError)throw selectError;
+ const selected=targets||[];
+ if(!Array.isArray(selected)||selected.length>1||selected.some((t:any)=>t.user_id!==job.user_id||t.wallet_id!==job.wallet_id||!/^0x[0-9a-f]{64}$/.test(t.tx_hash)))throw Error('Invalid daily wallet price target');
+ if(!selected.length)return {status:'no_missing_target',cachedPricedFlows,missing:null};
+ if(Date.now()>=deadline)return {status:'deferred_time_budget',cachedPricedFlows,missing:null};
+ const missing=await processSelectedPriceTargets(sb,selected,deadline,16);
+ return {status:missing.stopped==='proof_or_save_failure'?'proof_blocked':'processed',cachedPricedFlows,missing};
 }

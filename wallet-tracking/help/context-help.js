@@ -1,3 +1,4 @@
+// 10.84: Kontext Apertum-Transaktionen verweist auf den aktualisierten zentralen Hilfeartikel zur historischen Nachbewertung.
 // 10.83: Hinweise zur gezielten Diagnose; keine neuen Schreibzugriffe.
 // 10.82: Versions-/Build-Hinweis in zentraler Support-Hilfe aktualisiert; Kontextverknüpfungen unverändert.
 // 10.81: Support-Hilfe mit Hinweis auf getrennte Frontend-/Edge-Builds; Kontextverknüpfungen unverändert.
