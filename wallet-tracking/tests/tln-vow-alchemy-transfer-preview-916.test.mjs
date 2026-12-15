@@ -1,3 +1,4 @@
+import {runTlnEdgeMock} from "./helpers/tln-edge-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -33,7 +34,7 @@ async function run({incomplete=false,badSecret=false}={}) {
         rawContract:{address:contract},from:'0x'+'c'.repeat(40),to:wallet}]:[];
       return new Response(JSON.stringify({result:{transfers,pageKey:incomplete?`nextpage-${requests.length}`:null}}));
     }};
-  vm.runInNewContext(sharedCore,ctx);vm.runInNewContext(source,ctx);
+  vm.runInNewContext(sharedCore,ctx);runTlnEdgeMock(source,ctx);
   const res=await handler(new Request('https://mock.test',{method:'POST',headers:{'x-tln-reward-secret':badSecret?'wrong':'secret'},
     body:JSON.stringify({mode:'delta-scan-preview',maxBlocks:250})}));
   return {status:res.status,body:await res.json(),requests};

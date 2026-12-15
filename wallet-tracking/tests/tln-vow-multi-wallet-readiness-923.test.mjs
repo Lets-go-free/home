@@ -1,3 +1,4 @@
+import {runTlnEdgeMock} from "./helpers/tln-edge-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -22,7 +23,7 @@ const fetch=async(_url,options)=>{rpcCalls++;const request=JSON.parse(options.bo
 const ctx={Deno:{env:{get:k=>({SUPABASE_URL:'https://mock.test',SUPABASE_SERVICE_ROLE_KEY:'service',
   TLN_REWARD_CRON_SECRET:'secret',ALCHEMY_API_KEY:'test'})[k]},serve:f=>handler=f},createClient:()=>db,Response,Request,TextEncoder,
   Date,Intl,Number,BigInt,AbortController,setTimeout,clearTimeout,JSON,Map,Set,Object,console,fetch};
-vm.runInNewContext(source,ctx);
+runTlnEdgeMock(source,ctx);
 const response=await handler(new Request('https://mock.test',{method:'POST',headers:{'x-tln-reward-secret':'secret'},
   body:JSON.stringify({mode:'multi-wallet-readiness',maxBlocks:100})}));
 const result=await response.json();

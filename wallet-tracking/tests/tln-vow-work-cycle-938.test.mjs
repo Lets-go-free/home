@@ -1,3 +1,4 @@
+import {runTlnEdgeMock} from "./helpers/tln-edge-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -41,7 +42,7 @@ async function run({oneTransfer=false}={}){
             topic(sender),topic(wallet)],data:'0x64',logIndex:'0x0'}]}}));
       throw new Error('Unexpected RPC '+q.method);
     }};
-  vm.runInNewContext(source,ctx);
+  runTlnEdgeMock(source,ctx);
   const response=await handler(new Request('https://mock.test',{method:'POST',
     headers:{'x-tln-reward-secret':'secret'},body:JSON.stringify({mode:'delta-work-cycle',maxBlocks:100})}));
   return {status:response.status,body:await response.json(),writes,rpc};

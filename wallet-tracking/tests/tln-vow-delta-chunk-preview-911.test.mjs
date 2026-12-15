@@ -1,3 +1,4 @@
+import {runTlnReadOnlyMock} from "./helpers/tln-readonly-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -6,7 +7,9 @@ import { stripTypeScriptTypes } from 'node:module';
 const source = fs.readFileSync(new URL('../supabase/functions/tln-vow-reward-refresh/index.ts', import.meta.url), 'utf8');
 assert.match(source, /DELTA_CHUNK_BLOCKS = 5_000/);
 assert.match(source, /requiresVerifiedCommitBeforeAdvance:true/);
-assert.doesNotMatch(source, /\\.upsert\(|\.insert\(|\.update\(|\.delete\(/);
+const readOnlyStart=source.indexOf("if(mode==='delta-preview' || mode==='delta-scan-preview'");
+assert.ok(readOnlyStart>=0);
+assert.doesNotMatch(source.slice(readOnlyStart),/\.upsert\(|\.insert\(|\.update\(|\.delete\(|\.rpc\(/);
 const script = stripTypeScriptTypes(source, {mode:'strip'}).replace(/^import .*;?$/gm,'');
 const sample=(block,done={rewards:true,referral:true})=>({
  user_id:'test-user',wallet_id:'test-wallet',chain_key:'bsc',cache_key:'verified-discovery-results',updated_at:'2026-11-17T00:00:00Z',last_scanned_block:block,
@@ -18,8 +21,9 @@ async function run({mode='delta-preview',rows=[sample(900)],head=1000,secret='s'
  const ctx={Deno:{env:{get:(k)=>({SUPABASE_URL:'https://example.test',SUPABASE_SERVICE_ROLE_KEY:'service',TLN_REWARD_CRON_SECRET:'s',ALCHEMY_API_KEY:rpc})[k]},serve:(fn)=>handler=fn},createClient:()=>db,
   Response,TextEncoder,Date,Intl,Number,BigInt,AbortController,setTimeout,clearTimeout,JSON,Map,console,
   fetch:async(_u,opts)=>{methods.push(JSON.parse(opts.body).method);return new Response(JSON.stringify({jsonrpc:'2.0',result:'0x'+head.toString(16)}),{status:200})}};
- vm.runInNewContext(script,ctx);
+ const assertNoWrites=runTlnReadOnlyMock(script,ctx);
  const response=await handler(new Request('https://example.test',{method:'POST',headers:{'x-tln-reward-secret':secret},body:JSON.stringify({mode})}));
+ assertNoWrites();
  return {status:response.status,body:await response.json(),methods,writes};
 }
 let r=await run({rows:[sample(124514156)],head:134378901});

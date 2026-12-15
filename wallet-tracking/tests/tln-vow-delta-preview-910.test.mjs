@@ -1,3 +1,4 @@
+import {runTlnReadOnlyMock} from "./helpers/tln-readonly-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -5,7 +6,9 @@ import { stripTypeScriptTypes } from 'node:module';
 const source = fs.readFileSync(new URL('../supabase/functions/tln-vow-reward-refresh/index.ts', import.meta.url),'utf8');
 assert.match(source,/DELTA_OVERLAP_BLOCKS = 128/);
 assert.match(source,/mode==='delta-preview'/);
-assert.doesNotMatch(source,/\.upsert\(|\.insert\(|\.update\(|\.delete\(/);
+const readOnlyStart=source.indexOf("if(mode==='delta-preview' || mode==='delta-scan-preview'");
+assert.ok(readOnlyStart>=0);
+assert.doesNotMatch(source.slice(readOnlyStart),/\.upsert\(|\.insert\(|\.update\(|\.delete\(|\.rpc\(/);
 const script = stripTypeScriptTypes(source,{mode:'strip'}).replace(/^import .*;?$/gm,'');
 const makeRow=(block,done={rewards:true,referral:true},step=5)=>({user_id:'u1',wallet_id:'w1',updated_at:'2026-11-17T00:00:00Z',last_scanned_block:block,payload:{kind:'verified_discovery_results',completedStep:step,lastCheckedAt:'2026-11-17T00:00:00Z',lastCheckedBlock:block,process:{done}}});
 async function run(body,rows,block='0x3e8',key='rpc-key'){
@@ -14,9 +17,10 @@ async function run(body,rows,block='0x3e8',key='rpc-key'){
  const ctx={Deno:{env:{get:(k)=>({SUPABASE_URL:'https://example.test',SUPABASE_SERVICE_ROLE_KEY:'service',TLN_REWARD_CRON_SECRET:'secret',ALCHEMY_API_KEY:key})[k]},serve:(fn)=>handler=fn},createClient:()=>db,
  Response,TextEncoder,Date,Intl,Number,BigInt,AbortController,setTimeout,clearTimeout,JSON,Map,console,
  fetch:async(url,opts)=>{methodCalls.push(JSON.parse(opts.body).method);return new Response(JSON.stringify({jsonrpc:'2.0',result:block}),{status:200})}};
- vm.runInNewContext(script,ctx);
+ const assertNoWrites=runTlnReadOnlyMock(script,ctx);
  const request=new Request('https://example.test',{method:'POST',headers:{'x-tln-reward-secret':'secret'},body:JSON.stringify(body)});
- const out=await handler(request);return {status:out.status,json:await out.json(),methodCalls,writes};
+ const out=await handler(request);assertNoWrites();
+ return {status:out.status,json:await out.json(),methodCalls,writes};
 }
 let r=await run({mode:'delta-preview'},[makeRow(900)]);
 assert.equal(r.json.ok,true);assert.equal(r.json.window.fromBlock,772);assert.equal(r.json.window.toBlock,1000);

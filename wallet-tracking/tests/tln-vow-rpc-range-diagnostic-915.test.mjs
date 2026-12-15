@@ -1,3 +1,4 @@
+import {runTlnEdgeMock} from "./helpers/tln-edge-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -19,7 +20,7 @@ async function run(secret='secret') {
   if(count>10)return new Response('API KEY private-provider-key',{status:400});
   return new Response(JSON.stringify({jsonrpc:'2.0',result:[]}));
  }};
- vm.runInNewContext(sharedCore,ctx);vm.runInNewContext(script,ctx);
+ vm.runInNewContext(sharedCore,ctx);runTlnEdgeMock(script,ctx);
  const r=await handler(new Request('https://mock.test',{method:'POST',headers:{'x-tln-reward-secret':secret},body:JSON.stringify({mode:'rpc-range-diagnostic'})}));
  return {status:r.status,body:await r.json(),requests};
 }

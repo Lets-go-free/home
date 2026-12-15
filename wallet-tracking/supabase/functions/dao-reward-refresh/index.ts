@@ -2908,8 +2908,12 @@ Deno.serve(async request=>{
  if(body.mode==='cron-multi-wallet-preview'){
   if(Object.keys(body).some(k=>k!=='mode'))return Response.json({error:'No preview parameters supported'},{status:400});
   const {count:eligible,error:walletError}=await sb.from('wallets').select('id',{count:'exact',head:true})
-   .not('evm_address_ciphertext','is',null).eq('encryption_version',1).eq('key_version',1);
-  if(walletError)return Response.json({error:'Wallet preview failed'},{status:500});
+   .not('evm_address_ciphertext','is',null).eq('encryption_version',1).eq('key_version',1)
+   // Same candidate prefilter as wallettracking_internal.dao_evm_candidate_1078.
+   // Empty AES-GCM v1 plaintext has a 16-byte tag (22 base64url chars).
+   .not('evm_address_ciphertext','match','^wt1[.]k1[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}$');
+  if(walletError||eligible===null||!Number.isSafeInteger(eligible)||eligible<0)
+   return Response.json({error:'Wallet preview failed'},{status:500});
   const {data:queued,error:queueError}=await sb.from('wallet_reward_refresh_attempts')
    .select('state,step_count,failure_count').eq('project_key',PROJECT).eq('scan_day',localDay())
    .limit(1000);

@@ -1,3 +1,7 @@
+// 10.83: Hinweise zur gezielten Diagnose; keine neuen Schreibzugriffe.
+// 10.82: Versions-/Build-Hinweis in zentraler Support-Hilfe aktualisiert; Kontextverknüpfungen unverändert.
+// 10.81: Support-Hilfe mit Hinweis auf getrennte Frontend-/Edge-Builds; Kontextverknüpfungen unverändert.
+// 10.79: Allgemeine Hilfe ergänzt um optionalen Chat-Verbindungsaufbau; bestehende Kontextverknüpfungen unverändert.
 // 10.78: Daten aktualisieren und Entdecken & prüfen verweisen auf die aktualisierten allgemeinen Hilfeartikel.
 /* Contextual help: reuse the central help descriptions, no network or data refresh. */
 (() => {
@@ -31,10 +35,10 @@
     'Rewards':'Hier werden erfasste Erträge angezeigt. Prüfe den Zeitraum und die gewählte Wallet-Ansicht; fehlende Bewertungen können die Summe beeinflussen.',
     'Grösste Händler':'Hier werden Wallets nach den erfassten Handelsaktivitäten in der gewählten Auswertung angezeigt. Eine hohe Aktivität sagt nichts über deren Gewinn aus.',
     'Token-Übersicht':'Hier findest du die erfassten Token und die verfügbaren Kursinformationen. Fehlende Kurse bedeuten nicht automatisch, dass ein Token wertlos ist.',
-    'Offene Punkte':'Diese Admin-Liste enthält bekannte Fehler, geplante Erweiterungen, offene Abnahmen und erledigte Arbeiten.',
+    'Offene Punkte':'Diese Admin-Liste enthält bekannte Fehler, geplante Erweiterungen, offene Abnahmen und erledigte Arbeiten. Zurückgestellte Abnahmen gelten nicht als bestanden.',
     'Dokumentation':'Das technische Admin-Handbuch erklärt Architektur, Datenquellen, Berechnungsregeln, Sicherheit, Betrieb und Installation.',
     'Alchemy · Monatsguthaben':'Bei fehlenden oder veralteten CU-Daten bleibt der Zugriff ohne zusätzliche Budgetbegrenzung möglich, sofern keine andere Sperre aktiv ist. Verbrauch manuell im Alchemy-Dashboard prüfen.',
-    'Systemübersicht · Daten & Ladezeitpunkte':'Diese Admin-Ansicht erklärt Zeitpläne und Datenquellen und zeigt gespeicherte Betriebsdaten. Status aktualisieren liest nur die Datenbank. Bei Alchemy sind effektiver Sperrgrund, Provider-Fehler und Wartezeit getrennt sichtbar. Bei manueller Guthabenkontrolle sind die angezeigten CU-Werte nur der letzte gemeldete Stand. Ein erfolgreicher Cron-Takt beweist keine erfolgreiche Datenaktualisierung. Solana-Tagesjob ab 10.76: unabhängiger RPC, Alchemy-Fallback mit Guard; Nachtlaufabnahme offen.'
+    'Systemübersicht · Daten & Ladezeitpunkte':'Diese Admin-Ansicht erklärt Zeitpläne und Datenquellen und zeigt gespeicherte Betriebsdaten. Status aktualisieren liest nur die Datenbank. Bei Alchemy sind effektiver Sperrgrund, Provider-Fehler und Wartezeit getrennt sichtbar. Bei manueller Guthabenkontrolle sind die angezeigten CU-Werte nur der letzte gemeldete Stand. Ein erfolgreicher Cron-Takt beweist keine erfolgreiche Datenaktualisierung. Solana-Tagesjob ab 10.76: unabhängiger RPC, Alchemy-Fallback mit Guard; Nachtlaufabnahme offen. Lokale DEV-Installationsprotokolle und PROD-Freigabe sind separate Nachweise; diese Ansicht zeigt keine Installationsabnahme.'
   };
   const normalize = text => text.trim().replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s+/g,' ').trim();
   function description(title, scope='') {

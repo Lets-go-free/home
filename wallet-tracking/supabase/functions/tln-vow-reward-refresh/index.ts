@@ -1644,7 +1644,7 @@ async function encryptedTlnWalletCoveragePreview(sb:any,scanAudit=false,scanStar
     notice:'Historical project evidence plus current BSC ERC20 balanceOf gate. Any RPC failure remains unknown, not irrelevant. No addresses, keys, user IDs, wallet IDs, writes or cron changes. Historical scan completeness is NOT proven.'}
 }
 const verificationCore=(globalThis as any).WT_TLN_REWARD_VERIFICATION_CORE
-const URL = Deno.env.get('SUPABASE_URL') || ''
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || ''
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
 const SECRET = Deno.env.get('TLN_REWARD_CRON_SECRET') || ''
 const ALCHEMY_API_KEY = Deno.env.get('ALCHEMY_API_KEY') || ''
@@ -3381,7 +3381,7 @@ async function rawCadencePreview1039(sb:any,now=Date.now()){
 }
 async function handleRewardRequest(req: Request): Promise<Response> {
   if(req.method !== 'POST') return reply({ok:false,error:'Method not allowed'},405)
-  if(!SECRET || !URL || !SERVICE) return reply({ok:false,error:'Worker not configured'},503)
+  if(!SECRET || !SUPABASE_URL || !SERVICE) return reply({ok:false,error:'Worker not configured'},503)
   const provided = req.headers.get('x-tln-reward-secret') || ''
   // Secret is not accepted from query parameters or request body.
   const a=new TextEncoder().encode(provided), b=new TextEncoder().encode(SECRET)
@@ -3389,7 +3389,7 @@ async function handleRewardRequest(req: Request): Promise<Response> {
   for(let i=0;i<Math.max(a.length,b.length);i++) diff |= (a[i]||0) ^ (b[i]||0)
   if(diff!==0) return reply({ok:false,error:'Unauthorized'},401)
   try {
-    const sb=createClient(URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}})
+    const sb=createClient(SUPABASE_URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}})
     const body=await req.json().catch(()=>({}))
     if(body?.mode==='stored-raw-evidence-cost-live-preview'){
       if(body.confirm!=='single-live-stored-raw-evidence-cost'||Object.keys(body).some(k=>!['mode','confirm'].includes(k)))

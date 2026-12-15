@@ -1,0 +1,11 @@
+# DEV-Lebenszyklus 10.79-r2 (11.12.2026)
+
+- Bestehende acht Supabase-Container, Edge-Worker und Access-Proxy (10 aktiv vorgesehen); alte Edge-Runtime bleibt gestoppt. Keine Container-/Netzwerk-/Volume-Neuerstellung, kein `supabase start/stop`, keine PROD-Operationen.
+- `_wt-dev-start.command`: lokale Docker- und Netzwerkkonfiguration pruefen, Regression-Lock exklusiv halten, bestehende Container starten, Cron off/0 Jobs und sechs leere Webtest-Tabellen pruefen, lokale Auth-Schnittstelle pruefen. Bei Startfehler nur in diesem Aufruf gestartete Container wieder stoppen.
+- `_wt-dev-open.command`: Start/Pruefung, anschliessend korrigierte Webdemo im Vordergrund (Terminal offen lassen). Bereits eindeutig laufende Demo nur im Browser oeffnen. URL http://127.0.0.1:3000/wallet-tracking/.
+- `_wt-dev-stop.command`: eindeutig zugeordnete Demo ueber SIGTERM des Python-Webservers beenden, bestehende transaktionale Bereinigung abwarten. Keine fremden Prozesse beenden, keine alten Sperren entfernen. Erst bei sauberem Testbestand die vorgesehenen Container in umgekehrter Reihenfolge stoppen. Persistente Volumes bleiben erhalten.
+- `_wt-dev-status.command`: lesende Bestandsaufnahme inklusive Legacy-Portprobe. Keine Daten/Container aendern.
+- Alte PortBindings 54321-54324 ohne Loopback-HostIp bleiben unveraendert. Lokale TCP-Probe auf diesen Ports (Loopback und eigene Interface-Adressen) muss fuer Start ohne Treffer sein; keine vollstaendige externe LAN-Sicherheitspruefung. Bei Treffer keine Freigabe, Topologie separat haerten. Proxy 55421-55424 explizit auf 127.0.0.1.
+- Automatischer Wiederaufbau fehlender Container/Kong-Konfiguration, vollstaendiger Webtest-Reset beliebiger Daten, Restore-Test und PROD-Installer bleiben offen. Keine ungezielten Datenloeschungen. Keine PROD-Daten in DEV.
+- Download-Regel: Nur konkret benoetigte Datei aus Projekt-Download oder ~/Downloads verwenden; SHA-256 vor Verschiebung/Ausfuehrung, keine Ueberschreibung, keine Fremddateien verschieben. Ziel ~/work/wallet-tracking/download/.
+- Vor Release Hilfe, kontextbezogene Hilfe, Systemuebersicht, technische Doku, Installation, offene Punkte und Uebergabe synchronisieren. Echte Mac-/Docker-Abnahme der Lifecycle-Programme steht nach Installation noch aus.

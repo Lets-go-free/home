@@ -1,10 +1,34 @@
 # Offene Punkte – WalletTracking
 
-Build 20261209-170852. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
+Build 20261215-075636. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
 
 Admin → Offene Punkte zeigt dieselben Einträge. Historische Beschreibungen sind keine aktuellen Arbeitsanweisungen. [Historischer Betriebsstand bis 10.63](releases/PROJECT_STATUS_OPEN_ITEMS-10.63-ARCHIVE.md).
 
-## Aktuell offen (94)
+## Aktuell offen (98)
+
+### PROD · Verschlüsselung personenbezogener Daten
+
+**Offen** · Caching & Daten · Priorität: high
+
+Personenbezogene Felder, Verschlüsselung, Schlüsselverwaltung und Backup-Schutz in PROD prüfen und dokumentieren. Festgestellte Lücken nachhaltig beheben und testen. Keine zusätzlichen Signaturprozesse für DEV.
+
+### 10.83 · PROD-Freigabe und risikobasierte Entwicklung
+
+**In Umsetzung** · Caching & Daten · Priorität: high
+
+10.83 ist ein Release-Kandidat mit gemeinsamer Zielversion, zwei verschiedenen Ausgangsständen. DEV 10.82 → 10.83: ausschliesslich Dokumentation, Hilfe, Admin-Pendenzen und Versionsanzeige; keine neue Migration, kein Edge-Deploy. PROD 10.78 → 10.83: konsolidierte Originaldeltas 10.79–10.82 plus diese Dokumentationsänderungen. Keine neuen fachlichen Programmänderungen gegenüber DEV 10.82. PROD ist noch nicht freigegeben. DEV 10.82 am 14.12. installiert; ZIP-Löschung laut Nutzerprotokoll erfolgt, Staging-Original erhalten. DAO: leere Queue, positiver Import, Finalisierung und Regression bestanden; 75 Node-Tests gemäss bisherigem Testprotokoll. Browser: Dashboard, Personenfilter und Mining-Bot-Claim bestätigt; DAO-Übersicht erst nach direktem Aufruf. Team/Referral/Partnerkäufe synthetisch erzeugt, fachliche Browser-Abnahme zurückgestellt (nicht bestanden). Erweiterter Demomodus am 15.12. vollständig bereinigt, Testsperre frei. Kein Live-Provider-Nachweis. Fachliche Weiterentwicklung anhand realer Daten: vorhandene Admin-/Debug-/Preview-Funktionen für gezielte lesende Analysen nutzen; neue Auswertungen zuerst ohne produktive fachliche Schreibzugriffe validieren. Admin-Rechte und Schreibschutz serverseitig durchsetzen, Provider-Verbrauch begrenzen. Neue ausführbare PROD-Funktionen vor Deployment gezielt prüfen. Kleine Anzeigeänderungen gezielt prüfen; SQL, RLS, Verschlüsselung, Worker, Cron und Datenkorrekturen risikogerecht in DEV testen. Keine weiteren künstlichen Datenwelten oder Installer-Erweiterungen ohne konkreten Bedarf; vollständige PROD-Datenkopie vorerst zurückgestellt. Bestehende Tests und DEV/PROD-Trennung, Backup/Restore, Migrationsschutz und Prüfsummen bleiben erhalten. Offen: PROD-Freigabe, produktive JWT-/Cron-Konfiguration, Edge-Build-HTTP-Nachweis, DeFi-Projektnavigation, unnötige Explorer-Abfragen und lokales apertum-nft-history HTTP 404 (DEV/PROD-Ursache getrennt prüfen), Trading-RLS, PROD-Verschlüsselung personenbezogener Daten inkl. Schlüsselverwaltung und Backup-Schutz. Bare-Mac-/vollständiger Disaster-Recovery-Nachweis inkl. Secrets/Storage/Login und absichtlich ausgelöster Live-DEV-Rückfall bleiben zurückgestellt, nicht als bestanden markieren. Alle übrigen fachlichen Pendenzen bleiben erhalten.
+
+### DAO · Projektnavigation und NFT-Abfragen im Browser
+
+**Offen** · DAO1 / APTMDAO · Priorität: high
+
+DEV 10.82: DeFi-Projektübersicht trotz Demo-Bestand zunächst leer; direkter showTab("dao1")-Aufruf zeigt DAO1 und Bot-Claim. Ursachenhypothese: Konfigurationsladefolge; nicht verifiziert. Offline-CSP blockiert externe NFT-Explorer-Aufrufe, lokale Edge-Funktion apertum-nft-history meldet HTTP 404. PROD mit realen Daten lesend reproduzieren; unnötige Abfragen und fehlende Schnittstelle getrennt untersuchen, keine CSP-Aufweichung. Team-/Referral-/Partner-Browser-Abnahme zurückgestellt, nicht bestanden. Keine Programmkorrektur in 10.83.
+
+### 10.79 · Trading-Zugriffsrechte und vollständige Wiederherstellung
+
+**In Umsetzung** · Caching & Daten · Priorität: high
+
+Logischer Restore 131/131 Tabellen korrekt; Secrets, physische Storage-Dateien, Login, LAN-Isolierung und anon-Lesezugriff auf tm-Tabellen separat prüfen.
 
 ### 10.78 · DAO-Worker Deno-Typprüfung und Edge-Abnahme
 

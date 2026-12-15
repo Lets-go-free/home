@@ -1,9 +1,12 @@
+import {runTlnReadOnlyMock} from "./helpers/tln-readonly-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {stripTypeScriptTypes} from 'node:module';
 const source=fs.readFileSync(new URL('../supabase/functions/tln-vow-reward-refresh/index.ts',import.meta.url),'utf8');
-assert.doesNotMatch(source,/\.upsert\(|\.insert\(|\.update\(|\.delete\(/);
+const readOnlyStart=source.indexOf("if(mode==='delta-preview' || mode==='delta-scan-preview'");
+assert.ok(readOnlyStart>=0);
+assert.doesNotMatch(source.slice(readOnlyStart),/\.upsert\(|\.insert\(|\.update\(|\.delete\(|\.rpc\(/);
 const script=stripTypeScriptTypes(source,{mode:'strip'}).replace(/^import .*;?$/gm,'');
 const wallet='0x'+'a'.repeat(40);
 const row={user_id:'u',wallet_id:'id',chain_key:'bsc',cache_key:'verified-discovery-results',updated_at:'2026-09-28T00:00:00Z',last_scanned_block:900,
@@ -20,8 +23,9 @@ async function run({maxBlocks=100,kind='http',secret='secret'}={}) {
     if(kind==='rpc')return new Response(JSON.stringify({jsonrpc:'2.0',error:{code:-32005,message:'private-provider-key'}}));
     return new Response(JSON.stringify({jsonrpc:'2.0',result:[]}));
   }};
- vm.runInNewContext(script,ctx);
+ const assertNoWrites=runTlnReadOnlyMock(script,ctx);
  const r=await handler(new Request('https://mock.test',{method:'POST',headers:{'x-tln-reward-secret':secret},body:JSON.stringify({mode:'rpc-diagnostic',maxBlocks})}));
+ assertNoWrites();
  return {status:r.status,body:await r.json(),requests};
 }
 let r=await run();
@@ -41,6 +45,6 @@ assert.doesNotMatch(JSON.stringify(r.body),/private-provider-key|SECRET|0xaaaaaa
 r=await run({kind:'ok',maxBlocks:5000});
 assert.equal(r.status,200);assert.equal(r.body.chunk.blocks,100);assert.equal(r.body.chunk.maxBlocks,100);
 assert.equal(r.body.diagnosis.probes[1].category,'ok');
-r=await run({kind:'rpc'});assert.equal(r.body.diagnosis.probes[2].rpcCode,-32005);
+r=await run({kind:'rpc'});assert.equal(r.body.diagnosis.probes[1].rpcCode,-32005);assert.equal(r.requests.length,3);assert.ok(r.body.diagnosis.probes.slice(2).every(p=>!p.ok&&p.category==='network_error'));assert.doesNotMatch(JSON.stringify(r.body),/private-provider-key/);
 r=await run({secret:'bad'});assert.equal(r.status,401);assert.equal(r.requests.length,0);
 console.log('PASS 9.14: bounded six-probe RPC filter diagnosis, HTTP 400, sanitized response, chain ID, read-only');

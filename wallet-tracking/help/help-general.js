@@ -1,6 +1,7 @@
 // Zentrale Benutzerhilfe: allgemeine und projektspezifische Ansichten nutzen dieselben Artikel.
 (() => {
 const articles = [
+  {"group": "Konto & Support", "title": "Support-Chat und Bestände laden", "answer": "Ein synchroner Fehler beim Verbindungsaufbau des optionalen Support-Chats darf das Laden der Wallet-Bestände nicht verhindern.", "steps": ["Bei fehlenden Chat-Echtzeitmeldungen Chat erneut öffnen oder Seite neu laden."], "note": "Im isolierten DEV-Modus ist Chat-Realtime bewusst deaktiviert. Die Bestandsprüfung ist davon getrennt. Bei Support-Anfragen den Versions- und Build-Stand aus der Fusszeile angeben und DEV und PROD unterscheiden. Der technische Edge-Build kann separat über den HTTP-Header x-wallettracking-edge-build geprüft werden, sofern die installierte Edge-Revision diesen Header liefert. Bei einem reinen Dokumentationsupdate kann der Edge-Build älter sein als der Frontend-Build.", "keywords": "support chat websocket realtime dashboard safari", "scope": "general"},
   {"group": "Konto & Support", "title": "Solana – tägliche Bestandsaktualisierung", "answer": "Manuelle Bestandsaktualisierung und der serverseitige Tagesjob verwenden ab 10.77 den unabhängigen Solana-RPC und bei temporären Fehlern einmalig Alchemy, sofern der Alchemy-Guard dies erlaubt.", "steps": ["Bestände im Zeitverlauf prüfen.", "Admin: Systemübersicht auf Fehler oder unvollständige Tagesläufe prüfen."], "note": "Bei einem Fehler bleiben der zuletzt bestätigte Bestand und dessen Zeitstempel erhalten. Historische Stichtagsabfragen sind davon getrennt.", "keywords": "solana spl token 2022 tagesbestand fallback", "scope": "general"},
   {"group": "Konto & Support", "title": "Alchemy – fehlende Verbrauchsdaten", "answer": "Fehlende oder veraltete CU-Verbrauchsdaten allein blockieren ab 10.75 keine Blockchain-Abfragen. Bestehende manuelle Sperren, Quota-Sperren und RPC-Cooldowns gelten weiter.", "steps": ["Admin: Alchemy · Guthaben oder Systemübersicht öffnen.", "Bei manueller Guthabenkontrolle den aktuellen Monatsverbrauch im Alchemy-Dashboard prüfen."], "note": "Angezeigte alte CU-Werte sind kein aktueller Guthabennachweis. Die Tagesbudgetbegrenzung ab 80 % ist noch nicht umgesetzt.", "keywords": "alchemy cu provider manuelle guthabenkontrolle", "scope": "general"},
   {
@@ -181,7 +182,7 @@ const articles = [
       "Aktualisiere die Daten bei Bedarf einmal. Bei einer Provider-Sperre bleiben gespeicherte Daten sichtbar; die automatische Verbrauchsprüfung versucht es später erneut.",
       "Öffne Support & Hilfe → Chat und nenne Funktion, Wallet-Bezeichnung, Fehlermeldung und gegebenenfalls Transaktionshash."
     ],
-    "note": "Niemals Seed-Phrase, Private Key oder Passwort weitergeben.",
+    "note": "Niemals Seed-Phrase, Private Key oder Passwort weitergeben. Bei fehlenden Projektansichten den Versionsstand, betroffenen Bereich und Datenstand nennen; Admin-Diagnosen können gespeicherte und neu ermittelte Daten vergleichen, sofern die betreffende Funktion dafür vorgesehen ist.",
     "keywords": "support problem fehler",
     "scope": "general"
   },

@@ -1,3 +1,4 @@
+import {runTlnEdgeMock} from "./helpers/tln-edge-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -61,7 +62,7 @@ const fetch=async (_url,req)=>{
  return {ok:true,json:async()=>({result:'0x30d40'})};
 };
 const ctx={fetch,Deno:{env:{get:k=>({SUPABASE_URL:'https://test.invalid',SUPABASE_SERVICE_ROLE_KEY:'service',TLN_REWARD_CRON_SECRET:'secret',ALCHEMY_API_KEY:'test_key',WALLET_ENCRYPTION_MASTER_KEY_V1:master.toString('hex')})[k]},serve:f=>handler=f},createClient:()=>db,crypto:webcrypto,TextEncoder,TextDecoder,atob,Response,Request,Date,Intl,Number,BigInt,AbortController,setTimeout,clearTimeout,JSON,Map,Set,Object,console};
-vm.runInNewContext(source,ctx);
+runTlnEdgeMock(source,ctx);
 const call=async(body)=>{const response=await handler(new Request('https://test.invalid',{method:'POST',headers:{'x-tln-reward-secret':'secret'},body:JSON.stringify({mode:'encrypted-wallet-scan-guarded-stage-preview',...body})}));return {status:response.status,value:await response.json()}};
 const mode='encrypted-wallet-scan-empty-prefix-preview';
 let r=await call({mode});

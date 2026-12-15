@@ -1,3 +1,4 @@
+import {runTlnEdgeMock} from "./helpers/tln-edge-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -33,7 +34,7 @@ const ctx={Deno:{env:{get:k=>({SUPABASE_URL:'https://mock.test',SUPABASE_SERVICE
       return new Response(JSON.stringify({result:'0x2'}));
     }
     throw Error('Unexpected RPC');}};
-vm.runInNewContext(source,ctx);
+runTlnEdgeMock(source,ctx);
 const res=await handler(new Request('https://mock.test',{method:'POST',headers:{'x-tln-reward-secret':'secret'},
   body:JSON.stringify({mode:'cached-topup-mint-rpc-preview',hash:'0x'+'f'.repeat(64)})}));
 const data=await res.json();

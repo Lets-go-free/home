@@ -1186,7 +1186,8 @@ async function onLoggedIn(session) {
   document.getElementById("feesTabBtn").style.display = "inline-block";
   document.getElementById("adminAddPredefinedTokenCard").style.display = isAdmin ? "block" : "none";
   if (isAdmin) document.getElementById("newPredefChain").innerHTML = Object.keys(CHAIN_META).map(c => `<option value="${c}">${CHAIN_META[c].label}</option>`).join("");
-  setupChatRealtime();
+  // Optionaler Support-Chat darf den Wallet-Start nicht blockieren.
+  try { setupChatRealtime(); } catch (e) { console.warn("Chat-Realtime nicht verfügbar", e); }
   // Badge ist für den Start nicht kritisch und blockiert den Dashboard-Aufbau nicht mehr.
   updateChatUnreadBadge().catch(e=>console.warn("Chat-Badge",e));
 

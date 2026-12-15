@@ -1,3 +1,4 @@
+import {runTlnEdgeMock} from "./helpers/tln-edge-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -28,7 +29,7 @@ async function simulate({mismatch=false,unauthorized=false}={}){
           topic(sender),topic(wallet)],data:mismatch?'0x65':'0x64',logIndex:'0x0'}]};
       return new Response(JSON.stringify({result:request.method==='eth_getTransactionByHash'?tx:receipt}));
     }};
-  vm.runInNewContext(edge,ctx);
+  runTlnEdgeMock(edge,ctx);
   const result=await handler(new Request('https://mock.test',{method:'POST',
     headers:{'x-tln-reward-secret':unauthorized?'wrong':'secret'},
     body:JSON.stringify({mode:'delta-receipt-verify'})}));

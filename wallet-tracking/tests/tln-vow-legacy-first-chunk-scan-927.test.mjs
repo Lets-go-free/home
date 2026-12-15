@@ -1,3 +1,4 @@
+import {runTlnEdgeMock} from "./helpers/tln-edge-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -30,7 +31,7 @@ const ctx={Deno:{env:{get:k=>({SUPABASE_URL:'https://mock.test',SUPABASE_SERVICE
     assert.equal(body.params[0].toAddress||body.params[0].fromAddress,first);
     return new Response(JSON.stringify({result:{transfers:[]}}));
   }};
-vm.runInNewContext(source,ctx);
+runTlnEdgeMock(source,ctx);
 const response=await handler(new Request('https://mock.test',{method:'POST',headers:{'x-tln-reward-secret':'secret'},
   body:JSON.stringify({mode:'legacy-first-chunk-scan-preview',maxBlocks:100,wallet:second})}));
 const data=await response.json();

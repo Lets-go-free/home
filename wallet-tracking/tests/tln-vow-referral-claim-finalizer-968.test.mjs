@@ -1,3 +1,4 @@
+import {runTlnEdgeMock} from "./helpers/tln-edge-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -36,7 +37,7 @@ async function run({commit=false,verified=true,previous=false,alterAmount=false}
       assert.equal(req.method,'eth_getBlockByNumber');
       return {ok:true,json:async()=>({result:{number:'0x7b',timestamp:'0x65800000'}})};
     }};
-  vm.runInNewContext(source,ctx);
+  runTlnEdgeMock(source,ctx);
   const response=await handler(new Request('https://mock.test',{method:'POST',
     headers:{'x-tln-reward-secret':'secret'},body:JSON.stringify({mode:'referral-claim-finalize',commit})}));
   return {status:response.status,result:await response.json(),writes};

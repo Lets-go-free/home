@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {createRequire} from 'node:module';
-const require=createRequire(import.meta.url);
-const ts=require('typescript');
+import {stripTypeScriptTypes} from 'node:module';
+import {runTlnReadOnlyMock} from './helpers/tln-readonly-mock-1079.mjs';
 const edge=fs.readFileSync(new URL('../supabase/functions/tln-vow-reward-refresh/index.ts',import.meta.url),'utf8');
 const sql=fs.readFileSync(new URL('../supabase/migrations/20261123074334_tln_vow_daily_all_rewards_preview_disabled_977.sql',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
@@ -14,9 +13,9 @@ assert.match(edge,/canEnableWritingCron:false/);
 assert.match(sql,/'tln-vow-all-rewards-preview-daily'/);
 assert.match(sql,/active := false/);
 assert.doesNotMatch(sql,/"commit":true/);
-assert.match(html,/window\.APP_VERSION="9\.77"/);
+const version=html.match(/window\.APP_VERSION="(\d+)\.(\d+)"/);assert.ok(version&&(Number(version[1])>9||(Number(version[1])===9&&Number(version[2])>=77)));
 const src=edge.replace(/^import\s+\{\s*createClient\s*\}\s+from\s+[^\n]+\n/m,'');
-const compiled=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}});
+const compiled=stripTypeScriptTypes(src,{mode:'strip'});
 let handler;
 let failReceipts=false;
 let writeCalls=0;
@@ -32,11 +31,12 @@ const context={Request,Response,TextEncoder,TextDecoder,AbortController,console,
  Deno:{env:{get(key){return env[key]||''}},serve(fn){handler=fn}},
  createClient(){return db},fetch(){throw new Error('Unexpected RPC')}};
 context.globalThis=context;
-vm.runInNewContext(compiled.outputText,context,{timeout:6000});
+const assertNoWrites=runTlnReadOnlyMock(compiled,context);
 assert.equal(typeof handler,'function');
 async function invoke(body){
  const response=await handler(new Request('https://example.supabase.co/functions/v1/tln-vow-reward-refresh',{
    method:'POST',headers:{'x-tln-reward-secret':'demo','Content-Type':'application/json'},body:JSON.stringify(body)}));
+ assertNoWrites();
  return {code:response.status,data:await response.json()};
 }
 const happy=await invoke({mode:'daily-all-rewards-preview'});

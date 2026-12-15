@@ -1,3 +1,4 @@
+import {runTlnEdgeMock} from "./helpers/tln-edge-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -39,7 +40,7 @@ async function run({incomplete=false}={}){
       if(incomplete)return new Response(JSON.stringify({result:{transfers:[],pageKey:'same'}}));
       return new Response(JSON.stringify({result:{transfers:[]}}));
     }};
-  vm.runInNewContext(script,ctx);
+  runTlnEdgeMock(script,ctx);
   const response=await handler(new Request('https://mock.test',{method:'POST',
     headers:{'x-tln-reward-secret':'secret'},body:JSON.stringify({mode:'delta-transfer-stage',maxBlocks:100})}));
   return {status:response.status,result:await response.json(),writes,rpc};

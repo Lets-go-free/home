@@ -1,3 +1,4 @@
+import {runTlnEdgeMock} from "./helpers/tln-edge-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -27,7 +28,7 @@ const ctx={Deno:{env:{get:k=>({SUPABASE_URL:'https://mock.test',SUPABASE_SERVICE
     if(body.method==='eth_getTransactionReceipt')return new Response(JSON.stringify({result:{transactionHash:hash,
       status:'0x1',logs:[{topics:['0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef']}]}}));
     throw Error('unexpected RPC');}};
-vm.runInNewContext(source,ctx);
+runTlnEdgeMock(source,ctx);
 const response=await handler(new Request('https://mock.test',{method:'POST',headers:{'x-tln-reward-secret':'secret'},
   body:JSON.stringify({mode:'staking-call-receipt-preview',maxBlocks:100})}));
 const data=await response.json();

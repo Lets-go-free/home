@@ -1,3 +1,4 @@
+import {runTlnEdgeMock} from "./helpers/tln-edge-mock-1079.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -19,7 +20,7 @@ const ctx={Deno:{env:{get:k=>({SUPABASE_URL:'https://mock.test',SUPABASE_SERVICE
   Date,Intl,Number,BigInt,AbortController,setTimeout,clearTimeout,JSON,Map,Set,Object,console,
   fetch:async(_url,opts)=>{rpcCalls++;assert.equal(JSON.parse(opts.body).method,'eth_blockNumber');
     return new Response(JSON.stringify({result:'0x20000'}),{status:200});}};
-vm.runInNewContext(source,ctx);
+runTlnEdgeMock(source,ctx);
 const response=await handler(new Request('https://mock.test',{method:'POST',headers:{'x-tln-reward-secret':'secret'},
   body:JSON.stringify({mode:'delta-bootstrap-preview',maxBlocks:100})}));
 const data=await response.json();

@@ -26,6 +26,7 @@ function json(data: unknown, status = 200): Response {
     status,
     headers: {
       'cache-control': 'no-store',
+      'x-wallettracking-edge-build': '20261214-200200',
     },
   })
 }
