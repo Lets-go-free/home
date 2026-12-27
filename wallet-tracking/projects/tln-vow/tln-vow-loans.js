@@ -2,6 +2,247 @@
 /* TLN/VOW Loans central engine · Phase 6.62 · 28.09.2026 13:35:30 CEST · Force-Refresh-Button nur Admin; normaler Tab-Ladevorgang bleibt inkrementell. Build 20260928-133530 */
 (function(global){
 'use strict';
+// BEGIN generated Options core (option-receipt-10110.mjs)
+const OPTIONS='0x82bf5fd4f64b8d9f3509723613abe1a6ae287bbd';
+const GOLD='0xaa90a8cdab8b8e902293a2817d1d286f66cbcec5';
+const PLUS='0x29280091fa7f3abe4739ad5f1f7c5287feaf7736';
+const VUSD='0x9c23942ca2c35e06d1d20747f33705983a18d2ab';
+const VOW='0xf585b5b4f22816baf7629aea55b701662630397b';
+const ZERO='0x'+'0'.repeat(40);
+const OPEN='0x10cebb184e9ed518f9b6155f4844e0b5057695ca0ad20470253cab1ea916de2c';
+const FUND='0x28f21ab6bfe5267031f4c540f8db085e26dca031';
+const FEE='0xeed7a67c139bbdd58f2b9b1354ac366b419985ea';
+const FUND_EVENT='0x8c773b6000b20307e3da5e144d9c730c4a79fb1512bfa18cfee722a332b0dc94';
+const TRANSFER='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const LEGACY_COLLATERAL=new Set(['0xf343195dfe90059ed9124620ac6f274e48788881','0x19b3f588bdc9a6f9ecb8255919b02f9adf053363','0x76a6047586084d9ec069d2fcfe53b571f73946f5']);
+const lower=x=>String(x??'').toLowerCase();
+const address=x=>/^0x[0-9a-f]{40}$/.test(x);
+const word=x=>/^0x[0-9a-f]{64}$/.test(lower(x));
+const topicAddr=x=>word(x)&&lower(x).slice(2,26)==='0'.repeat(24)?'0x'+lower(x).slice(-40):null;
+const logIndex=x=>{const n=Number(BigInt(x));if(!Number.isSafeInteger(n)||n<0)throw Error('Ungültiger Log-Index');return n;};
+// Pair each Options event with its own burn and mint in receipt order. No
+// aggregate max(), proportional splitting or inference from another position.
+function pairOptionEvents(wallet,transfers,events,funds=[]){
+  wallet=lower(wallet);
+  if(!address(wallet))throw Error('Ungültiges Wallet');
+  const seen=new Set(),ids=new Set(),out=[];
+  const indexed=transfers.map(t=>({...t,logIndex:logIndex(t.logIndex),raw:BigInt(t.raw??t.amountRaw??t.valueRaw)}));
+  for(const t of indexed){
+    if(seen.has(t.logIndex)||t.raw<0n)throw Error('Doppelte Transfer-Identität');
+    seen.add(t.logIndex);
+  }
+  let boundary=-1;
+  for(const e of [...events].sort((a,b)=>a.eventLogIndex-b.eventLogIndex)){
+    const idx=logIndex(e.eventLogIndex),id=String(e.creditId),raw=BigInt(e.raw);
+    if(!/^[1-9][0-9]{0,15}$/.test(id)||!Number.isSafeInteger(Number(id))||raw<=0n||
+       ids.has(id)||seen.has(idx)||(e.token??VUSD)!==VUSD||(e.recipient??OPTIONS)!==OPTIONS||idx<=boundary)throw Error('Widersprüchliche Options-Identität');
+    ids.add(id);seen.add(idx);
+    const section=indexed.filter(t=>t.logIndex>boundary&&t.logIndex<idx);
+    const burns=section.filter(t=>[GOLD,PLUS].includes(t.token)&&t.from===wallet&&t.to===ZERO&&t.raw>0n);
+    const mints=section.filter(t=>t.token===VUSD&&t.from===ZERO&&[OPTIONS,wallet].includes(t.to)&&t.raw>0n);
+    const routes=section.filter(t=>t.token===VUSD&&t.from===FUND&&t.to===OPTIONS&&t.raw>0n);
+    const fundEvents=funds.filter(f=>f.logIndex>boundary&&f.logIndex<idx);
+    const walletCredits=section.filter(t=>t.token===VUSD&&t.to===wallet&&[ZERO,OPTIONS].includes(t.from));
+    const walletDebits=section.filter(t=>t.token===VUSD&&t.from===wallet&&t.to===OPTIONS);
+    const collateral=section.filter(t=>t.token===VOW&&t.from===wallet&&t.to===OPTIONS&&t.raw>0n);
+    if(burns.length!==1)throw Error('Options-Burn nicht eindeutig');
+    const burn=burns[0],type=String(e.rawType);
+    let flow,fee=null;
+    if(routes.length||fundEvents.length){
+      // Contract funding is not a mint. Require the exact funding transfer, matching
+      // event, recipient, beneficiary, amount, sequence and known TLN+ type.
+      const f=fundEvents[0],t=routes[0];
+      const walletFlows=section.filter(t=>t.token===VUSD&&(t.from===wallet||t.to===wallet));
+      if(mints.length||routes.length!==1||fundEvents.length!==1||!f||!t||
+         f.wallet!==wallet||f.recipient!==OPTIONS||f.raw!==raw||t.raw!==raw||
+         !(burn.logIndex<t.logIndex&&t.logIndex<f.logIndex&&f.logIndex<idx)||
+         burn.token!==PLUS||e.mintLogIndex!=null||
+         !((type==='1'&&burn.raw*2n===raw)||(type==='2'&&burn.raw===raw*4n)))throw Error('Options-Contract-Transfer nicht eindeutig');
+      if(type==='1'){
+        fee=walletFlows[0];
+        if(walletFlows.length!==1||fee.from!==wallet||fee.to!==FEE||fee.raw*100n!==raw*18n||
+           fee.logIndex<=f.logIndex||fee.logIndex>=idx)throw Error('Options-Vorauszahlung nicht eindeutig');
+      }else if(walletFlows.length)throw Error('Unerwarteter Wallet-Fluss');
+      flow={mintLogIndex:null,mintRecipient:null,mintRaw:'0',contractTransferRaw:String(t.raw),
+        contractTransferLogIndex:t.logIndex,contractTransferFrom:FUND,contractTransferEventLogIndex:f.logIndex,
+        upfrontFeeRaw:String(fee?.raw??0n),upfrontFeeLogIndex:fee?.logIndex??null,upfrontFeeRecipient:fee?FEE:null};
+    }else{
+      // Legacy upfront interest: actual 82% mint, separate from the nominal event amount.
+      const reduced=mints.length===1&&['0','1'].includes(type)&&mints[0].raw===raw*82n/100n;
+      if(mints.length!==1||(!reduced&&mints[0].raw!==raw)||burn.logIndex>=mints[0].logIndex||
+         (e.mintLogIndex!=null&&mints[0].logIndex!==logIndex(e.mintLogIndex)))throw Error('Options-Burn und Mint nicht eindeutig zugeordnet');
+      flow={mintLogIndex:mints[0].logIndex,mintRecipient:mints[0].to,mintRaw:String(mints[0].raw)};
+    }
+    out.push({...e,creditId:id,raw:raw.toString(),eventLogIndex:idx,
+      burnToken:burn.token,burnRaw:burn.raw.toString(),burnLogIndex:burn.logIndex,...flow,
+      observedVowToOptionsRaw:collateral.reduce((n,t)=>n+t.raw,0n).toString(),
+      walletCreditRaw:walletCredits.reduce((n,t)=>n+t.raw,0n).toString(),
+      walletDebitRaw:(walletDebits.reduce((n,t)=>n+t.raw,0n)+(fee?.raw??0n)).toString()});
+    boundary=idx;
+  }
+  return out;
+}
+function optionReceipt(wallet,hash,receipt){
+  wallet=lower(wallet);hash=lower(hash);
+  if(!word(hash)||!address(wallet)||receipt?.status!=='0x1'||lower(receipt.transactionHash)!==hash||!Array.isArray(receipt.logs))throw Error('Options-Receipt nicht bestätigt');
+  if(LEGACY_COLLATERAL.has(lower(receipt.to)))return [];
+  const block=BigInt(receipt.blockNumber),events=[],transfers=[],funds=[],seen=new Set();
+  for(const l of receipt.logs){
+    const idx=logIndex(l.logIndex),contract=lower(l.address),topic=lower(l.topics?.[0]);
+    if(l.removed===true||lower(l.transactionHash)!==hash||BigInt(l.blockNumber)!==block||seen.has(idx))throw Error('Widersprüchlicher Receipt-Log');
+    seen.add(idx);
+    if(LEGACY_COLLATERAL.has(contract))return [];
+    if(contract===OPTIONS&&topic===OPEN){
+      if(l.topics.length!==2||!topicAddr(l.topics[1])||!/^0x[0-9a-f]{192}$/.test(lower(l.data)))throw Error('Ungültiges Options-Event');
+      if(topicAddr(l.topics[1])!==wallet)continue;
+      const words=lower(l.data).slice(2).match(/.{64}/g).map(x=>BigInt('0x'+x));
+      events.push({creditId:String(words[0]),raw:String(words[1]),rawType:String(words[2]),eventLogIndex:idx,recipient:OPTIONS});
+    }
+    if(contract===FUND&&topic===FUND_EVENT){
+      if(l.topics.length!==1||!/^0x[0-9a-f]{192}$/.test(lower(l.data)))throw Error('Ungültiges Options-Funding-Event');
+      const [recipient,raw,beneficiary]=lower(l.data).slice(2).match(/.{64}/g).map(x=>'0x'+x);
+      if(!topicAddr(recipient)||!topicAddr(beneficiary))throw Error('Ungültige Funding-Adresse');
+      funds.push({logIndex:idx,recipient:topicAddr(recipient),raw:BigInt(raw),wallet:topicAddr(beneficiary)});
+    }
+    if(topic!==TRANSFER)continue;
+    // ERC721 transfers and unrelated contracts are irrelevant.
+    if(![PLUS,GOLD,VUSD,VOW].includes(contract))continue;
+    if(l.topics.length!==3||!word(l.data)||!topicAddr(l.topics[1])||!topicAddr(l.topics[2]))throw Error('Ungültiger Token-Transfer');
+    transfers.push({token:contract,from:topicAddr(l.topics[1]),to:topicAddr(l.topics[2]),raw:BigInt(l.data).toString(),logIndex:idx});
+  }
+  if(funds.length&&(lower(receipt.to)!==OPTIONS||lower(receipt.from)!==wallet))throw Error("Options-Funding Scope");
+  return pairOptionEvents(wallet,transfers,events,funds);
+}
+const REPAY='0x702d8dab7fa48802b56e7047ccf8a2ff71842f9c39c22a64cb1da40d913a9c23';
+
+function optionCandidate(event){
+  const token=lower(event?.rawContract?.address),to=lower(event?.to),from=lower(event?.from);
+  return event?._direction!=='in'&&address(from)&&from!==ZERO&&
+    (([PLUS,GOLD].includes(token)&&to===ZERO)||(token===VUSD&&to===OPTIONS));
+}
+function optionRepayReceipt(wallet,hash,receipt,repayTopic=REPAY){
+  const w=lower(wallet), tx=lower(hash), block=BigInt(receipt.blockNumber);
+  if(!address(w)||!word(tx)||receipt.status!=='0x1'||lower(receipt.transactionHash)!==tx||!Array.isArray(receipt.logs))throw Error('invalid_repayment_receipt');
+  const seen=new Set(),used=new Set(),rows=[];
+  for(const l of receipt.logs){
+    const i=logIndex(l.logIndex);
+    if(l.removed===true||lower(l.transactionHash)!==tx||BigInt(l.blockNumber)!==block||seen.has(i))throw Error('invalid_repayment_log');
+    seen.add(i);
+  }
+  let boundary=-1;
+  const logs=receipt.logs.filter(l=>lower(l.address)===OPTIONS&&lower(l.topics?.[0])===repayTopic&&topicAddr(l.topics?.[1])===w).sort((a,b)=>logIndex(a.logIndex)-logIndex(b.logIndex));
+  for(const l of logs){
+    const idx=logIndex(l.logIndex);
+    if(l.topics.length!==2||!/^0x[0-9a-f]{192}$/.test(lower(l.data)))throw Error('invalid_repayment_event');
+    const [id,principal,release]=lower(l.data).slice(2).match(/.{64}/g).map(x=>BigInt('0x'+x));
+    if(id<=0n||id>BigInt(Number.MAX_SAFE_INTEGER)||principal<=0n||used.has(String(id)))throw Error('invalid_repayment_identity');
+    used.add(String(id));
+    const paid=receipt.logs.filter(t=>logIndex(t.logIndex)>boundary&&logIndex(t.logIndex)<idx&&lower(t.address)===VUSD&&lower(t.topics?.[0])===TRANSFER&&t.topics.length===3&&topicAddr(t.topics[1])===w&&topicAddr(t.topics[2])===OPTIONS&&word(t.data));
+    if(paid.length!==1||BigInt(paid[0].data)<=0n)throw Error('unmatched_repayment_transfer');
+    rows.push({creditId:String(id),principalRaw:String(principal),paidRaw:String(BigInt(paid[0].data)),vowReleasedRaw:String(release),eventLogIndex:idx,paidLogIndex:logIndex(paid[0].logIndex)});
+    boundary=idx;
+  }
+  return rows;
+}
+function optionProof(wallet,event,pair){
+  const r=pair.receipt,tx=event.hash,block=event.block;
+  const target=optionCandidate({from:event.from,to:event.to,rawContract:{address:event.token},_direction:event.direction==='incoming'?'in':'out'});
+  const observed=r.logs.some(l=>lower(l.address)===OPTIONS&&[OPEN,REPAY].includes(lower(l.topics?.[0]))&&topicAddr(l.topics?.[1])===wallet);
+  if(!target&&!observed)return null;
+  if(!word(pair.blockHash)||!Number.isFinite(Date.parse(pair.blockTimestamp)))throw Error('option_block_time_missing');
+  const base={wallet,tx,block,blockHash:pair.blockHash,date:pair.blockTimestamp};
+  const input=lower(pair.tx?.input),direct=lower(pair.tx?.to)===OPTIONS&&lower(pair.tx?.from)===wallet&&/^0x281e9649[0-9a-f]{128}$/.test(input);
+  try{
+    const openings=optionReceipt(wallet,tx,r),repayments=optionRepayReceipt(wallet,tx,r);
+    if(observed&&!openings.length&&!repayments.length)throw Error('option_event_unmatched');
+    const routed=openings.filter(o=>o.contractTransferRaw!==undefined);
+    if(routed.length&&(openings.length!==1||!direct||BigInt('0x'+input.slice(10,74))!==BigInt(routed[0].raw)||BigInt('0x'+input.slice(74))!==BigInt(routed[0].rawType)))throw Error('option_funding_input_mismatch');
+    // No own Options event is not an opening or repayment.
+    return {...base,...(routed.length?{parserVersion:'10111'}:{}),status:openings.length||repayments.length?'verified':'not_option',openings,repayments};
+  }catch{return {...base,...(direct?{parserVersion:'10111'}:{}),status:'unresolved',openings:[],repayments:[]};}
+}
+
+// 10.112: independent Extended predecessor evidence, never a repayment.
+const EXT_PROCESSOR='0x68e8e7d410997d3febcaab59f0ada250ca86c40f',EXT_RESERVE='0x26365f9ad9fe1db32f91686eaa596dafb96f62bc';
+const EXT_CLOSE='0x0647908505048913072204196c628dd9a447261a5d87e35590f72634a835e739',EXT_LEGACY_CLOSE='0xd8990a8cd1a44921e4c2ac4f4dda95b3d7e0459d28f9d6eba95549ce67ffff5a',EXT_CREDIT='0xf3c7434a1e8cf1dff16d4f653a2722d38bfd82f3ae0c0fb372870b7af1560ce9';
+const extRaw=x=>typeof x==='string'&&/^[1-9][0-9]{0,77}$/.test(x);
+const extId=x=>extRaw(x)&&Number.isSafeInteger(Number(x));
+const extIdx=x=>Number.isSafeInteger(x)&&x>=0;
+function validOptionExtended(p,e){
+  if(!e||!p||p.status!=='verified'||!Array.isArray(p.openings)||!Array.isArray(p.repayments)||
+    !p.openings.some(o=>o.rawType==='5')||['wallet','tx','block','blockHash','date'].some(k=>p[k]!==e[k])||
+    !['0xfcc36b43','0xe669c73d'].includes(e.selector)||!Array.isArray(e.links))return false;
+  if(e.status==='unresolved')return e.links.length===0;
+  if(e.status!=='verified'||e.links.length!==1||p.openings.length!==1||p.repayments.length!==0)return false;
+  const l=e.links[0],o=p.openings[0];
+  if(!l||o.rawType!=='5'||o.burnToken!==GOLD||o.mintRecipient!==OPTIONS||o.mintRaw!==o.raw||
+     o.walletCreditRaw!=='0'||o.walletDebitRaw!=='0'||!extId(l.oldId)||!extId(l.newId)||l.newId!==o.creditId||
+     l.newAmountRaw!==o.raw||l.goldRaw!==o.burnRaw||!extRaw(l.oldCollateralRaw)||!address(l.oldCollateralRecipient)||
+     ![l.oldCollateralLogIndex,l.oldEventLogIndex,l.goldInLogIndex,o.burnLogIndex,o.mintLogIndex,l.creditLogIndex,o.eventLogIndex].every(extIdx)||
+     !(l.oldCollateralLogIndex<l.oldEventLogIndex&&l.oldEventLogIndex<l.goldInLogIndex&&l.goldInLogIndex<o.burnLogIndex&&o.burnLogIndex<o.mintLogIndex&&o.mintLogIndex<l.creditLogIndex&&l.creditLogIndex<o.eventLogIndex))return false;
+  return e.selector==='0xfcc36b43'?l.oldContract===OPTIONS&&l.oldId!==l.newId&&l.oldCollateralRecipient===EXT_RESERVE
+    :l.oldContract===FUND&&l.oldCollateralRecipient!==ZERO&&l.oldCollateralRecipient!==p.wallet&&address(l.oldCollateralRecipient)&&
+      (l.legacyRecipient===ZERO?l.oldCollateralRecipient===FEE:l.legacyRecipient===l.oldCollateralRecipient);
+}
+function optionExtendedProof(p,pair){
+  if(p?.status!=='verified'||!p.openings.some(o=>o.rawType==='5'))return null;
+  const input=lower(pair.tx?.input),selector=input.slice(0,10);
+  if(!['0xfcc36b43','0xe669c73d'].includes(selector))return null;
+  const base={wallet:p.wallet,tx:p.tx,block:p.block,blockHash:p.blockHash,date:p.date,selector};
+  const check=(ok)=>{if(!ok)throw Error('extended_route');};
+  const one=a=>{check(a.length===1);return a[0];};
+  const logs=pair.receipt.logs,idx=l=>logIndex(l.logIndex),w=p.wallet;
+  const event=(l,c,t)=>lower(l.address)===c&&lower(l.topics?.[0])===t;
+  const words=(l,n)=>{check(new RegExp('^0x[0-9a-f]{'+64*n+'}$').test(lower(l.data)));return lower(l.data).slice(2).match(/.{64}/g).map(x=>'0x'+x);};
+  const transfers=(token,from,to)=>logs.filter(l=>event(l,token,TRANSFER)&&l.topics.length===3&&topicAddr(l.topics[1])===from&&topicAddr(l.topics[2])===to&&word(l.data));
+  const move=(token,from,to,raw)=>{const l=one(transfers(token,from,to));check(BigInt(l.data)===raw);return l;};
+  try{
+    check(lower(pair.tx.from)===w&&lower(pair.tx.to)===EXT_PROCESSOR&&lower(pair.receipt.from)===w&&lower(pair.receipt.to)===EXT_PROCESSOR&&p.openings.length===1&&p.repayments.length===0);
+    const o=p.openings[0],raw=BigInt(o.raw),gold=BigInt(o.burnRaw);
+    const gi=move(GOLD,EXT_PROCESSOR,w,gold),gb=move(GOLD,w,ZERO,gold),mint=move(VUSD,ZERO,OPTIONS,raw);
+    check(idx(gb)===o.burnLogIndex&&idx(mint)===o.mintLogIndex);
+    const cr=one(logs.filter(l=>event(l,EXT_RESERVE,EXT_CREDIT)&&l.topics.length===1));
+    const [beneficiary,credit]=words(cr,2);check(topicAddr(beneficiary)===w&&BigInt(credit)===raw);
+    let oldId,oldCollateral,oldContract,oldRecipient,legacyRecipient,close;
+    if(selector==='0xfcc36b43'){
+      check(/^0xfcc36b43[0-9a-f]{128}$/.test(input));
+      close=one(logs.filter(l=>event(l,OPTIONS,EXT_CLOSE)&&l.topics.length===2&&topicAddr(l.topics[1])===w));
+      [oldId,oldCollateral]=words(close,2).map(BigInt);
+      check(BigInt('0x'+input.slice(10,74))===oldId);
+      oldContract=OPTIONS;oldRecipient=EXT_RESERVE;
+    }else{
+      check(/^0xe669c73d[0-9a-f]{64}$/.test(input));
+      close=one(logs.filter(l=>event(l,FUND,EXT_LEGACY_CLOSE)&&l.topics.length===1));
+      const [owner,recipient,id,amount,vow]=words(close,5);
+      legacyRecipient=topicAddr(recipient);
+      check(topicAddr(owner)===w&&legacyRecipient!==null&&BigInt(amount)===raw);
+      // Nonzero recipient is explicitly emitted by the Legacy event; zero uses the known reserve.
+      oldId=BigInt(id);oldCollateral=BigInt(vow);oldContract=FUND;oldRecipient=legacyRecipient===ZERO?FEE:legacyRecipient;
+    }
+    const prior=move(VOW,oldContract,oldRecipient,oldCollateral);
+    check(logs.filter(l=>event(l,VOW,TRANSFER)).length===1&&logs.filter(l=>event(l,VUSD,TRANSFER)).length===1&&
+      logs.filter(l=>event(l,GOLD,TRANSFER)).length===2);
+    const e={...base,status:'verified',links:[{oldId:String(oldId),oldContract,oldCollateralRaw:String(oldCollateral),oldCollateralRecipient:oldRecipient,
+      ...(legacyRecipient!==undefined?{legacyRecipient}:{}),oldCollateralLogIndex:idx(prior),oldEventLogIndex:idx(close),goldInLogIndex:idx(gi),creditLogIndex:idx(cr),
+      newId:o.creditId,newAmountRaw:o.raw,goldRaw:o.burnRaw}]};
+    check(validOptionExtended(p,e));return e;
+  }catch{return {...base,status:'unresolved',links:[]};}
+}
+// END generated Options core
+function optionRowKey(r){
+  return lower(r.wallet)+'|'+OPTIONS+'|'+String(r.eventId??'');
+}
+function mergeOptionRows(rows,newRows){
+  const map=new Map();
+  for(const r of [...rows,...newRows]){
+    if(!r.openingProof||!Number.isSafeInteger(r.eventId)||r.eventId<=0)throw Error('Options-ID fehlt');
+    const key=optionRowKey(r),old=map.get(key);
+    if(old&&(lower(old.tx)!==lower(r.tx)||old.openingEventLogIndex!==r.openingEventLogIndex||['raw','rawType','burnRaw','burnLogIndex','mintRaw','mintLogIndex','contractTransferRaw','contractTransferLogIndex','upfrontFeeRaw','upfrontFeeLogIndex'].some(k=>old.openingProof[k]!==r.openingProof[k])))throw Error('Widersprüchliche Options-Eröffnung');
+    // Preserve lifecycle evidence on an overlapping opening.
+    map.set(key,old?{...r,...(old.repaymentDate?Object.fromEntries(['repayment','repaymentDate','interest','interestRate','interestModel','repaymentSource','collateralReturnedVow','collateralStatus','status','link','repaymentTx','repaymentProof'].map(k=>[k,old[k]])):{}),...(old.swapDate?{swapDate:old.swapDate,maturityDate:old.maturityDate,maturitySource:old.maturitySource}:{})}:r);
+  }
+  return [...map.values()];
+}
 function createLoanEngine(ctx={}){
   const ethers=ctx.ethers||global.ethers;
   const rpc=ctx.rpc;
@@ -29,7 +270,8 @@ const LOAN_RECEIPT_CACHE=new Map();
 const LOAN_TX_CACHE=new Map();
 const LOAN_META_CACHE=new Map();
 const LOAN_CACHE_KEY='loan-openings-lifecycle';
-const LOAN_CACHE_VERSION='loan-engine-v3-cashflow-collateral';
+const LOAN_CACHE_VERSION='loan-engine-v4-position-proof';
+const LOAN_CACHE_PREVIOUS='loan-engine-v3-cashflow-collateral';
 const LOAN_CACHE_OVERLAP_BLOCKS=24;
 const LOAN_TOKEN_CANONICAL=Object.freeze({'0x29280091fa7f3abe4739ad5f1f7c5287feaf7736':{symbol:'TLN+'},'0xaa90a8cdab8b8e902293a2817d1d286f66cbcec5':{symbol:'TLNGOLD'}});
 const LOAN_TRANSFER_TOPIC=ethers.id('Transfer(address,address,uint256)').toLowerCase();
@@ -48,6 +290,10 @@ const LOAN_BOOSTER_BY_EVENT_VALUE3=Object.freeze({
 });
 
 function loanNum(v,max=8){return v==null?'–':Number(v).toLocaleString('de-CH',{maximumFractionDigits:max});}
+function loanExact(raw){
+  const n=BigInt(raw),unit=10n**18n,dec=(n%unit).toString().padStart(18,'0').replace(/0+$/,'');
+  return (n/unit).toLocaleString('de-CH')+(dec?'.'+dec:'');
+}
 function loanWalletShort(addr){const a=String(addr||'').trim();return /^0x[0-9a-fA-F]{40}$/.test(a)?`${a.slice(0,6)}…${a.slice(-4)}`:a;}
 function loanDate(v){if(!v)return '–';return new Date(v).toLocaleDateString('de-CH',{day:'2-digit',month:'2-digit',year:'numeric'});}
 function loanEvidence(v){return v==='verified'?'<span class="loan-evidence-ok">on-chain bestätigt</span>':v==='likely'?'<span class="loan-evidence-likely">wahrscheinlich</span>':'<span class="loan-evidence-open">offen</span>';}
@@ -144,8 +390,8 @@ function loanClassify({tlnPlus,tlnGold,vusd,interest,rawType,eventAmount18}){
 
 function loanInterestModel({tlnPlus,tlnGold,vusd,interest,rawType,eventAmount18}){
   const ev3=String(rawType??'').trim();
-  if(ev3==='0'||ev3==='1')return 'im Voraus bezahlt · 18 % · on-chain bestätigt';
-  if(ev3==='2'||ev3==='3')return 'fällig bei Rückzahlung · 18 % · on-chain bestätigt';
+  if(ev3==='0'||ev3==='1')return 'Modell: im Voraus bezahlt · 18 %';
+  if(ev3==='2'||ev3==='3')return 'Modell: fällig bei Rückzahlung · 18 %';
   if(ev3==='4')return 'keine eigene Rückzahlung · TLN Gold Rebound';
   if(ev3==='5')return 'eigener Extended-Zins bei Rückzahlung · Betrag ausschließlich on-chain ermitteln';
   if(tlnPlus>0&&vusd>0&&loanClose(vusd,tlnPlus*.82,.01))
@@ -180,8 +426,8 @@ function loanDebtFields({tlnPlus,tlnGold,vusd,interest,rawType,eventAmount18}){
       interestDue,
       interestRate:18,
       repaymentSource:upfront
-        ?'Principal on-chain aus Options-Event · 18 % bei Eröffnung bezahlt · Rückzahlung 100 % Principal on-chain bestätigt'
-        :'Principal on-chain aus Options-Event · 18 % bei Rückzahlung · Rückzahlung 118 % Principal on-chain bestätigt'
+        ?'Principal on-chain aus Options-Event · Modell: 18 % bei Eröffnung · erwartete Rückzahlung 100 % Principal'
+        :'Principal on-chain aus Options-Event · Modell: 18 % bei Rückzahlung · erwartete Rückzahlung 118 % Principal'
     };
   }
 
@@ -200,11 +446,12 @@ async function loanReceipt(hash){
 }
 async function loanBurnCandidatesForWallet(wallet,{fromBlock=0}={}){
   const out=[];
-  const run=async qBase=>{let pageKey=null,pages=0;do{const q={fromBlock:'0x'+Math.max(0,Number(fromBlock||0)).toString(16),toBlock:'latest',fromAddress:wallet,category:['erc20'],excludeZeroValue:false,withMetadata:true,maxCount:'0x3e8',order:'asc',...qBase,...(pageKey?{pageKey}:{})};const r=await alchemy('alchemy_getAssetTransfers',[q]);pages++;for(const tr of (r?.transfers||[]))out.push(tr);pageKey=r?.pageKey||null;if(pages>250)throw new Error(`Loan-Transfer-Scan ${short(wallet)}: Pagination >250 Seiten abgebrochen.`)}while(pageKey)};
+  const run=async qBase=>{let pageKey=null,pages=0;do{const q={fromBlock:'0x'+Math.max(0,Number(fromBlock||0)).toString(16),toBlock:'latest',fromAddress:wallet,category:['erc20'],excludeZeroValue:false,withMetadata:true,maxCount:'0x3e8',order:'asc',contractAddresses:[PLUS,GOLD],...qBase,...(pageKey?{pageKey}:{})};const r=await alchemy('alchemy_getAssetTransfers',[q]);pages++;for(const tr of (r?.transfers||[]))out.push(tr);pageKey=r?.pageKey||null;if(pages>250)throw new Error(`Loan-Transfer-Scan ${short(wallet)}: Pagination >250 Seiten abgebrochen.`)}while(pageKey)};
   // Direkter Burn-Scan plus breiter ausgehender Scan: Second-Chance-Burns dürfen nicht vom Zero-Address-Index abhängen.
   await run({toAddress:LOAN_ZERO});await run({});
   const dedup=new Map();for(const tr of out){const k=`${String(tr?.hash||'').toLowerCase()}|${String(tr?.uniqueId||tr?.logIndex||'')}|${norm(tr?.rawContract?.address||'')}`;if(!dedup.has(k))dedup.set(k,tr)}
-  const filtered=[];for(const tr of dedup.values()){const addr=norm(tr?.rawContract?.address||'');let sym=LOAN_TOKEN_CANONICAL[addr]?.symbol||loanNormSymbol(tr?.asset);if(!['TLN+','TLNGOLD'].includes(loanNormSymbol(sym))&&addr){const m=await loanMeta(addr);sym=m?.symbol||sym}sym=loanNormSymbol(sym);if(['TLN+','TLNGOLD'].includes(sym))filtered.push({...tr,_loanSymbol:sym})}return filtered;
+  return [...dedup.values()].filter(tr=>[PLUS,GOLD].includes(norm(tr?.rawContract?.address||'')))
+    .map(tr=>({...tr,_loanSymbol:LOAN_TOKEN_CANONICAL[norm(tr.rawContract.address)].symbol}));
 }
 async function loanRepayCandidatesForWallet(wallet,{fromBlock=0}={}){
   const out=[];let pageKey=null,pages=0;
@@ -216,45 +463,31 @@ async function loanRepayCandidatesForWallet(wallet,{fromBlock=0}={}){
   }while(pageKey);
   return out;
 }
-async function loanBuildRepayment(wallet,tr){
-  const hash=String(tr?.hash||'').toLowerCase();if(!hash)return null;
-  const receipt=await loanReceipt(hash);if(!receipt||receipt.status==='0x0')return null;
-  const w=norm(wallet),wt='0x'+w.slice(2).padStart(64,'0');
-  const ev=(receipt.logs||[]).find(l=>String(l?.topics?.[0]||'').toLowerCase()===LOAN_REPAY_TOPIC&&String(l?.topics?.[1]||'').toLowerCase()===wt);
-  if(!ev)return null;
-  const words=loanDataWords(ev.data);if(words.length<3)return null;
-  const transfers=await loanDecodeTransfers(receipt);
-  const paid=transfers.filter(x=>x.token===LOAN_VUSD_ADDRESS&&x.from===w&&x.to===LOAN_OPTIONS_CONTRACT).reduce((n,x)=>n+Number(x.amount||0),0)||null;
-  let principal=null,vowReleased=null;
-  try{principal=Number(ethers.formatUnits(words[1],18))}catch{}
-  try{vowReleased=Number(ethers.formatUnits(words[2],18))}catch{}
+async function loanBuildRepayments(wallet,tr){
+  const hash=String(tr?.hash||'').toLowerCase();if(!hash)return [];
+  const receipt=await loanReceipt(hash);if(!receipt||receipt.status!=='0x1'||norm(receipt.transactionHash)!==hash||!Array.isArray(receipt.logs))throw Error('Rückzahlungs-Receipt nicht bestätigt');
+  const proofs=optionRepayReceipt(norm(wallet),hash,receipt,LOAN_REPAY_TOPIC);
   let date=tr?.metadata?.blockTimestamp||null;
   if(!date&&receipt.blockNumber){try{const b=await rpc('eth_getBlockByNumber',[receipt.blockNumber,false]);if(b?.timestamp)date=new Date(Number(BigInt(b.timestamp))*1000).toISOString()}catch{}}
-  const interest=(paid!=null&&principal!=null)?paid-principal:null;
-  const interestRate=(interest!=null&&principal>0)?interest/principal*100:null;
-  return {wallet:w,tx:hash,date,positionRef:Number(words[0]),principal,paid,interest,interestRate,vowReleased,rawEvent:words.map((x,i)=>`w${i+1}=${loanRawWord(x)}`).join(' · ')};
+  if(!date&&proofs.length)throw Error('Rückzahlungsdatum fehlt');
+  return proofs.map(p=>{
+    const amount=raw=>Number(ethers.formatUnits(BigInt(raw),18));
+    const principal=amount(p.principalRaw),paid=amount(p.paidRaw),interest=paid-principal;
+    return {wallet:norm(wallet),tx:hash,date,positionRef:Number(p.creditId),principal,principalRaw:p.principalRaw,paid,paidRaw:p.paidRaw,interest,interestRate:principal>0?interest/principal*100:null,vowReleased:amount(p.vowReleasedRaw)};
+  });
 }
 function loanApplyRepayments(rows,repayments){
   for(const rp of repayments){
-    if(rp.principal==null)continue;
+    if(rp.principal==null||rp.paidRaw==null||BigInt(rp.paidRaw)<=0n)continue;
     let candidates=rows.filter(r=>norm(r.wallet)===rp.wallet&&Number(r.eventId)===Number(rp.positionRef)&&!r.repaymentDate);
-    if(candidates.length!==1){
-      candidates=rows.filter(r=>norm(r.wallet)===rp.wallet&&r.principal!=null&&loanClose(r.principal,rp.principal,.0001)&&!r.repaymentDate);
-    }
     if(candidates.length!==1)continue;
     const r=candidates[0],ev3=String(r.rawType??'').trim();
-    r.repayment=rp.paid??rp.principal;r.repaymentDate=rp.date||null;
-    if(['0','1','2','3'].includes(ev3)){
-      r.interestRate=18;
-      r.interest=r.principal!=null?r.principal*.18:r.interest;
-      r.interestModel=(ev3==='0'||ev3==='1')
-        ?'im Voraus bezahlt · 18 % · on-chain bestätigt'
-        :'fällig bei Rückzahlung · 18 % · on-chain bestätigt';
-    }else{
-      r.interest=rp.interest??r.interest;
-      r.interestRate=rp.interestRate??r.interestRate;
-    }
-    r.repaymentSource=`LoanRepay on-chain · Position ${rp.positionRef} · Principal ${loanNum(rp.principal,8)} v$ · tatsächlich bezahlt ${rp.paid==null?'–':loanNum(rp.paid,8)+' v$'}`;
+    if(ev3==='4'||!r.openingProof||r.openingProof.raw!==rp.principalRaw)continue;
+    r.repayment=rp.paid;r.repaymentDate=rp.date||null;r.repaymentTx=rp.tx;r.repaymentProof=rp;
+    r.interest=null;
+    r.interestRate=null;
+    r.interestModel='Contract-Gutschrift belegt · Zins und Transferreduktion nicht separat belegt';
+    r.repaymentSource=`LoanRepay on-chain · Position ${rp.positionRef} · Principal ${loanNum(rp.principal,8)} v$ · beim Options-Contract ${rp.paid==null?'–':loanNum(rp.paid,8)+' v$'}`;
     r.collateralReturnedVow=rp.vowReleased??r.collateralReturnedVow??null;
     if(rp.vowReleased!=null&&rp.vowReleased>0){
       r.collateralStatus=`zurückgegeben · ${loanNum(rp.vowReleased,8)} VOW · LoanRepay on-chain`;
@@ -266,62 +499,50 @@ function loanApplyRepayments(rows,repayments){
     r.evidence='verified';
   }
 }
-function loanExtendedRelationCandidateIds(receipt,eventId){
-  const current=Number(eventId||0),out=[];
-  for(const l of (receipt?.logs||[])){
-    if(String(l?.topics?.[0]||'').toLowerCase()===LOAN_TRANSFER_TOPIC)continue;
-    for(const w of loanDataWords(l?.data)){
-      if(w<=50n||w>=1000000000n)continue;
-      const n=Number(w);
-      if(!Number.isSafeInteger(n)||n===current||out.includes(n))continue;
-      out.push(n);
-    }
-  }
-  return out;
-}
 async function loanResolveExtendedRelations(rows){
-  const byWalletPosition=new Map();
+  // Use only receipt-proven contract-scoped links. Never guess IDs from event words.
+  const groups=new Map(),successors=new Map();
   for(const r of rows){
-    const id=Number(r?.eventId||0),wallet=norm(r?.wallet||'');
-    if(wallet&&Number.isSafeInteger(id)&&id>0)byWalletPosition.set(`${wallet}|${id}`,r);
-    delete r.replacedByPositionId;delete r.replacedByDate;
-  }
-  for(const r of rows){
-    if(String(r?.rawType??'').trim()!=='5'&&r?.type!=='TLN Gold Extended')continue;
-    let ids=Array.isArray(r.extendedRelationCandidateIds)?r.extendedRelationCandidateIds.map(Number).filter(Number.isSafeInteger):[];
-    if(!ids.length&&r?.tx){
-      try{const receipt=await loanReceipt(r.tx);ids=loanExtendedRelationCandidateIds(receipt,r.eventId)}catch{}
-      r.extendedRelationCandidateIds=ids;
+    r.replacedByPositionId=null;r.replacedByDate=null;r.replacesPositionId=null;r.replacesDate=null;r.replacesContract=null;
+    const k=norm(r.wallet)+'|'+r.eventId;
+    groups.set(k,[...(groups.get(k)||[]),r]);
+    if(r.rawType!=='5')continue;
+    const l=r.extendedLink;
+    if(l){r.replacesPositionId=Number(l.oldId);r.replacesContract=l.oldContract;
+      r.link='Vorgängerbeleg · '+(l.oldContract===OPTIONS?'Options':'Legacy')+' #'+l.oldId;
+      r.collateralStatus='Vorgänger: '+loanExact(l.oldCollateralRaw)+' VOW an '+l.oldCollateralRecipient;
+      if(l.oldContract===OPTIONS){
+        const k=norm(r.wallet)+'|'+l.oldId;
+        successors.set(k,[...(successors.get(k)||[]),r]);
+      }
     }
-    const matches=ids.map(id=>byWalletPosition.get(`${norm(r.wallet)}|${id}`)).filter(Boolean)
-      .filter(old=>!r.date||!old.date||new Date(old.date)<=new Date(r.date));
-    if(matches.length!==1){
-      r.replacesPositionId=null;r.replacesDate=null;
-      continue;
+    if(!r.repaymentDate){
+      r.interest=null;r.interestRate=null;r.repayment=null;
+      r.interestModel='Eigener Extended-Zins · on-chain ungeklärt';
+      r.repaymentSource='Neue eigenständige Position · kein übertragener Altzins';
     }
-    const old=matches[0];
-    r.replacesPositionId=Number(old.eventId);r.replacesDate=old.date||null;
-    r.link=`Ersetzt Position ${r.replacesPositionId}`;
-    old.replacedByPositionId=Number(r.eventId);old.replacedByDate=r.date||null;
   }
-
-  // TLN Gold Extended / Second Chance:
-  // Alt→Neu bleibt ausschließlich als historische Beziehung bestehen.
-  // Der alte Loan ist verfallen; Zins/Schuld werden NICHT auf den neuen Extended-Loan übertragen.
-  // Solange Rückzahlungsbetrag/Zins der neuen Position nicht on-chain belegt sind, bleiben diese Felder leer.
-  for(const r of rows){
-    if(String(r?.rawType??'').trim()!=='5'&&r?.type!=='TLN Gold Extended')continue;
-    r.interest=null;
-    r.interestRate=null;
+  for(const [key,links] of successors){
+    const old=groups.get(key),next=links[0];
+    if(links.length!==1||old?.length!==1)continue;
+    const r=old[0];
+    if(r===next||!r.openingProof||r.rawType==='4'||r.repaymentDate||!(Number(r.blockNumber)<Number(next.blockNumber))||!(Date.parse(r.date)<=Date.parse(next.date)))continue;
+    r.replacedByPositionId=next.eventId;r.replacedByDate=next.date;
+    next.replacesDate=r.date;
+    r.status='Abgelöst durch Extended · on-chain bestätigt';
     r.repayment=null;
-    r.interestModel='eigener Extended-Zins bei Rückzahlung · on-chain noch nicht aufgelöst';
-    r.repaymentSource='TLN Gold Extended · neuer eigenständiger Second-Chance-Loan · Rückzahlungsbetrag und eigener Zins ausschließlich positionsbezogen on-chain ermitteln';
+    // Preserve amounts actually paid on opening, not estimated interest due.
+    if(!r.openingProof.upfrontFeeRaw||r.openingProof.upfrontFeeRaw==='0'){
+      if(!String(r.interestModel||'').includes('vom geminteten'))r.interest=null;
+    }
+    r.repaymentSource='Ablösung belegt, keine Rückzahlung durch Wallet belegt';
+    r.link='Abgelöst durch #'+next.eventId;
   }
 }
 function loanOptionCellHtml(r){
   const parts=[`<b>${esc(r.idLabel)}</b>`];
   if(r.replacesPositionId){
-    parts.push(`<span class="team-lifecycle-sub">↳ ersetzt #${esc(String(r.replacesPositionId))}</span>`);
+    parts.push(`<span class="team-lifecycle-sub">↳ ersetzt ${r.replacesContract===FUND?"Legacy ":""}#${esc(String(r.replacesPositionId))}</span>`);
     if(r.replacesDate)parts.push(`<span class="team-lifecycle-sub">Loan vom ${loanDate(r.replacesDate)}</span>`);
   }
   if(r.replacedByPositionId){
@@ -331,66 +552,41 @@ function loanOptionCellHtml(r){
   return parts.join('');
 }
 
-async function loanBuildRow(wallet,burns){
-  const hash=String(burns?.[0]?.hash||'').toLowerCase();if(!hash)return null;
-  const receipt=await loanReceipt(hash);if(!receipt||receipt.status==='0x0')return null;
-  const transfers=await loanDecodeTransfers(receipt);const w=norm(wallet);
-  const sum=(arr)=>arr.reduce((n,x)=>n+Number(x.amount||0),0);
-  const tlnPlus=sum(transfers.filter(x=>x.from===w&&x.to===LOAN_ZERO&&loanNormSymbol(x.symbol)==='TLN+'))||null;
-  const tlnGold=sum(transfers.filter(x=>x.from===w&&x.to===LOAN_ZERO&&loanNormSymbol(x.symbol)==='TLNGOLD'))||null;
-  if(!tlnPlus&&!tlnGold)return null;
-  const vs=transfers.filter(x=>loanNormSymbol(x.symbol)==='V$');
-  const principalCandidates=vs.filter(x=>x.from!==w||x.to===w).map(x=>x.amount).filter(x=>x>0);
-  const vusd=principalCandidates.length?Math.max(...principalCandidates):null;
-  const explicitInterest=sum(vs.filter(x=>x.from===w&&x.to!==LOAN_ZERO&&x.to!==w))||null;
-  const netVusdToWallet=sum(vs.filter(x=>x.to===w&&x.from!==w&&x.from!==LOAN_ZERO))||null;
-  const mintedFromZero=vs.filter(x=>x.from===LOAN_ZERO).map(x=>Number(x.amount||0)).filter(x=>x>0);
-  const grossMintFromTransfer=mintedFromZero.length?Math.max(...mintedFromZero):null;
-  const vows=transfers.filter(x=>loanNormSymbol(x.symbol)==='VOW'&&x.from!==LOAN_ZERO&&x.to!==LOAN_ZERO);
-  const walletCollateral=vows.filter(x=>x.from===w).map(x=>x.amount).filter(x=>x>0);
-  const inheritedCollateral=(tlnGold&&vows.length)?vows.map(x=>x.amount).filter(x=>x>0):[];
-  const collateralVow=walletCollateral.length?Math.max(...walletCollateral):(inheritedCollateral.length?Math.max(...inheritedCollateral):null);
-  const ev=loanFindEvent(receipt,wallet);let eventId=null,rawType='–',rawParams='–',rawContract='–',eventAmount18=null; // rawType = unveränderter dritter Data-Wert des Options-Events (Event-Wert 3)
-  if(ev){
-    if(ev.words[0]>0n&&ev.words[0]<1000000000n)eventId=Number(ev.words[0]);
-    const last=ev.words.at(-1);if(last>=0n&&last<=50n)rawType=String(last);
-    if(ev.words.length>=2){try{eventAmount18=Number(ethers.formatUnits(ev.words[1],18))}catch{}}
-    rawParams=ev.words.map((x,i)=>`w${i+1}=${loanRawWord(x)}`).join(' · ');
-    rawContract=`${ev.address} · log ${ev.index}`;
-  }
+async function loanBuildRows(wallet,burns){
+  const hash=String(burns?.[0]?.hash||'').toLowerCase();if(!hash)return [];
+  const receipt=await loanReceipt(hash);
+  const options=optionReceipt(wallet,hash,receipt);
+  if(!options.length)return [];
   let date=burns.find(x=>x?.metadata?.blockTimestamp)?.metadata?.blockTimestamp||null;
   if(!date&&receipt.blockNumber){try{const b=await rpc('eth_getBlockByNumber',[receipt.blockNumber,false]);if(b?.timestamp)date=new Date(Number(BigInt(b.timestamp))*1000).toISOString()}catch{}}
-  const grossMintVusd=(eventAmount18>0)?eventAmount18:(grossMintFromTransfer||vusd||null);
-  const deductedInterest=(grossMintVusd>0&&netVusdToWallet>0&&grossMintVusd>netVusdToWallet&&loanClose(netVusdToWallet,grossMintVusd*.82,.01))
-    ?grossMintVusd-netVusdToWallet:null;
-  const interest=explicitInterest||deductedInterest||null;
-  const type=loanClassify({tlnPlus,tlnGold,vusd:grossMintVusd||vusd,interest,rawType,eventAmount18});
-  let interestModel=loanInterestModel({tlnPlus,tlnGold,vusd:grossMintVusd||vusd,interest,rawType,eventAmount18});
-  const debt=loanDebtFields({tlnPlus,tlnGold,vusd:grossMintVusd||vusd,interest,rawType,eventAmount18});
-  if(String(rawType)==='5'&&deductedInterest!=null){
-    interestModel='vom geminteten v$-Betrag abgezogen · 18 % · on-chain aus Brutto-/Netto-v$-Flow bestätigt';
-  }
-  const collateralSource=walletCollateral.length
-    ?'eigene VOW aus Wallet'
-    :(['0','1','2','3'].includes(String(rawType))?'aus geminteten v$ gekauft / Swap':'noch zu bestimmen');
-  const collateralStatus=walletCollateral.length
-    ?'eigene VOW gebunden · Rückgabe bei Repay / Verfall bei Nicht-Rückzahlung noch live zu prüfen'
-    :((collateralVow!=null)?'Collateral erkannt · Herkunft/Lifecycle weiter prüfen':'noch zu bestimmen');
-  const evidence=vusd?'verified':'likely';
-  const idLabel=eventId?`Option #${eventId}`:'Option # noch nicht erkannt';
-  return {date,wallet:w,idLabel,eventId,type,tlnPlus,tlnGold,
-    vusd:grossMintVusd||vusd,grossMintVusd:grossMintVusd||vusd,netVusdToWallet,
-    principal:debt.principal,repayment:debt.repayment,interest:(deductedInterest??debt.interestDue??interest??null),
-    interestRate:(debt.interestRate??((grossMintVusd>0&&deductedInterest!=null)?deductedInterest/grossMintVusd*100:null)),
-    interestModel,repaymentSource:debt.repaymentSource,collateralVow,collateralSource,collateralStatus,collateralReturnedVow:null,
-    status:'Eröffnung on-chain erkannt · Lifecycle wird bei jedem Laden live geprüft',swapDate:null,
-    maturityDate:null,repaymentDate:null,
-    maturitySource:'offen · Fälligkeit beginnt erst mit v$→VOW-Swap / Marktstart',
-    link:'Lifecycle-Verknüpfung noch zu ermitteln',tx:hash,evidence,rawType,rawParams,rawContract,
-    extendedRelationCandidateIds:String(rawType)==='5'?loanExtendedRelationCandidateIds(receipt,eventId):[],
-    replacesPositionId:null,replacesDate:null,replacedByPositionId:null,replacedByDate:null,
-    blockNumber:receipt.blockNumber||null,receiptTo:norm(receipt.to||''),transferCount:transfers.length};
+  return loanRowsFromProof(wallet,hash,date,receipt.blockNumber,options,receipt);
 }
+function loanRowsFromProof(wallet,hash,date,block,options,receipt=null,extended=null){
+  const w=norm(wallet),amount=raw=>Number(ethers.formatUnits(BigInt(raw),18));
+  if(!date||!Number.isFinite(Date.parse(date)))throw Error('Options-Datum fehlt');
+  return options.map(pos=>{
+    const tlnPlus=pos.burnToken===PLUS?amount(pos.burnRaw):null,tlnGold=pos.burnToken===GOLD?amount(pos.burnRaw):null,
+      grossMintVusd=amount(pos.mintRaw),contractTransferVusd=amount(pos.contractTransferRaw??"0"),fundingVusd=grossMintVusd+contractTransferVusd,eventAmount18=amount(pos.raw),eventId=Number(pos.creditId),rawType=pos.rawType;
+    const netVusdToWallet=amount(pos.walletCreditRaw),explicitInterest=pos.upfrontFeeRaw!=null&&BigInt(pos.upfrontFeeRaw)>0n?amount(pos.upfrontFeeRaw):null;
+    const deductedInterest=grossMintVusd>0&&netVusdToWallet>0&&grossMintVusd>netVusdToWallet&&loanClose(netVusdToWallet,grossMintVusd*.82,.01)
+      ?grossMintVusd-netVusdToWallet:null;
+    const interest=explicitInterest??deductedInterest;
+    const type=loanClassify({tlnPlus,tlnGold,vusd:fundingVusd,interest,rawType,eventAmount18});
+    const interestModel=explicitInterest!=null?"Belegt: im Voraus bezahlt · 18 %":loanInterestModel({tlnPlus,tlnGold,vusd:fundingVusd,interest,rawType,eventAmount18});
+    const debt=loanDebtFields({tlnPlus,tlnGold,vusd:fundingVusd,interest,rawType,eventAmount18});
+    return {date,wallet:w,idLabel:`Option #${eventId}`,eventId,type,tlnPlus,tlnGold,
+      vusd:fundingVusd,grossMintVusd,contractTransferVusd,netVusdToWallet,principal:debt.principal,repayment:debt.repayment,interest:explicitInterest??deductedInterest??debt.interestDue??interest,
+      interestRate:debt.interestRate,interestModel,repaymentSource:debt.repaymentSource,
+      collateralVow:null,collateralSource:BigInt(pos.observedVowToOptionsRaw)>0n?'VOW-Abgang an Options beobachtet':'Zuordnung offen',collateralStatus:'Sicherheitenzuordnung nicht belegt',collateralReturnedVow:null,
+      status:rawType==='4'?'Rebound · keine eigene Rückzahlung':'Options-Eröffnung belegt · Lifecycle offen',swapDate:null,maturityDate:null,repaymentDate:null,
+      maturitySource:'offen · Fälligkeit aus positionsbezogenem Marktstart',link:'Lifecycle-Verknüpfung noch zu ermitteln',
+      tx:hash,evidence:'verified',rawType,rawParams:`w1=${pos.creditId} · w2=${pos.raw} · w3=${rawType}`,
+      rawContract:`${OPTIONS} · log ${pos.eventLogIndex}`,openingEventLogIndex:pos.eventLogIndex,
+      openingProof:pos,extendedLink:extended?.status==='verified'?extended.links.find(l=>l.newId===pos.creditId)??null:null,replacesPositionId:null,replacesDate:null,replacedByPositionId:null,replacedByDate:null,
+      blockNumber:block||null,receiptTo:norm(receipt?.to||''),transferCount:receipt?.logs?.length??null};
+  });
+}
+
 
 
 const LOAN_TLNGOLD_ADDRESS=Object.keys(LOAN_TOKEN_CANONICAL).find(a=>loanNormSymbol(LOAN_TOKEN_CANONICAL[a]?.symbol)==='TLNGOLD')||'0xaa90a8cdab8b8e902293a2817d1d286f66cbcec5';
@@ -487,68 +683,16 @@ async function loanGoldGlobalBurns(limit=250){
 }
 
 async function loanGoldAnalyzeBurnTransfer(tr){
-  const hash=String(tr?.hash||'').toLowerCase();if(!hash)return null;
-  const receipt=await loanReceipt(hash);if(!receipt||receipt.status==='0x0')return null;
-  const transfers=await loanDecodeTransfers(receipt);
   const wallet=norm(tr?.from||'');
-  if(!/^0x[0-9a-f]{40}$/.test(wallet))return null;
-
-  const sum=arr=>arr.reduce((n,x)=>n+Number(x.amount||0),0);
-  const goldBurn=sum(transfers.filter(x=>x.from===wallet&&x.to===LOAN_ZERO&&loanNormSymbol(x.symbol)==='TLNGOLD'))||null;
-  if(!(goldBurn>0))return null;
-
-  const vs=transfers.filter(x=>loanNormSymbol(x.symbol)==='V$');
-  const mintedCandidates=vs.filter(x=>x.from===LOAN_ZERO||x.to===LOAN_OPTIONS_CONTRACT||x.to===wallet).map(x=>Number(x.amount||0)).filter(x=>x>0);
-  const vusd=mintedCandidates.length?Math.max(...mintedCandidates):null;
-  const interest=sum(vs.filter(x=>x.from===wallet&&x.to!==wallet&&x.to!==LOAN_ZERO))||null;
-
-  const ev=loanFindEvent(receipt,wallet);
-  let optionId=null,eventValue3='–',eventAmount18=null,eventContract='–',raw='–',logIndex=null;
-  if(ev){
-    if(ev.words?.[0]>0n&&ev.words[0]<1000000000n)optionId=Number(ev.words[0]);
-    if(ev.words?.length>=2){try{eventAmount18=Number(ethers.formatUnits(ev.words[1],18))}catch{}}
-    const last=ev.words?.at(-1);
-    if(last!=null&&last>=0n&&last<=50n)eventValue3=String(last);
-    eventContract=ev.address||'–';logIndex=ev.index;
-    raw=ev.words.map((x,i)=>`w${i+1}=${x.toString()}`).join(' · ');
-  }
-
-  let date=tr?.metadata?.blockTimestamp||null;
-  if(!date&&receipt.blockNumber){
-    try{const b=await rpc('eth_getBlockByNumber',[receipt.blockNumber,false]);if(b?.timestamp)date=new Date(Number(BigInt(b.timestamp))*1000).toISOString()}catch{}
-  }
-
-  const ratioMint=(goldBurn&&vusd)?vusd/goldBurn:null;
-  const ratioEvent=(goldBurn&&eventAmount18)?eventAmount18/goldBurn:null;
-
-  let candidate='offen';
-  let confidence='offen';
-
-  // ×2 working model: nominal ≈ GOLD*2 and mint ≈ 82% of nominal
-  const nominal2=eventAmount18>0?eventAmount18:(goldBurn*2);
-  const is2=((eventAmount18>0&&loanClose(eventAmount18,goldBurn*2,.02))||!(eventAmount18>0))
-    && vusd>0 && loanClose(vusd,nominal2*.82,.02);
-  if(is2){
-    candidate='TLN GOLD ×2 · Kandidat';
-    confidence=eventAmount18>0?'stark':'mittel';
-  }
-
-  // ×4 working model: principal ≈ GOLD*4 and separate 18% interest at opening
-  const nominal4=eventAmount18>0?eventAmount18:vusd;
-  const is4=(((eventAmount18>0&&loanClose(eventAmount18,goldBurn*4,.02))||loanClose(vusd,goldBurn*4,.02)))
-    && interest>0 && loanClose(interest,nominal4*.18,.02);
-  if(is4){
-    candidate='TLN GOLD ×4 · Kandidat';
-    confidence=eventAmount18>0?'stark':'mittel';
-  }
-
-  const knownBooster=LOAN_BOOSTER_BY_EVENT_VALUE3[String(eventValue3||'')]||null;
-
-  return {
-    date,wallet,hash,optionId,eventValue3,eventAmount18,eventContract,logIndex,raw,
-    goldBurn,vusd,interest,ratioMint,ratioEvent,candidate,confidence,knownBooster,
-    blockNumber:receipt.blockNumber||null
-  };
+  const rows=await loanBuildRows(wallet,[tr]);
+  return rows.filter(r=>r.openingProof.burnToken===GOLD).map(r=>{
+    const p=r.openingProof,nominal=Number(ethers.formatUnits(BigInt(p.raw),18));
+    return {date:r.date,wallet,hash:r.tx,optionId:r.eventId,eventValue3:r.rawType,eventAmount18:nominal,
+      eventContract:OPTIONS,logIndex:p.eventLogIndex,raw:r.rawParams,goldBurn:r.tlnGold,vusd:r.grossMintVusd,
+      interest:null,ratioMint:r.grossMintVusd/r.tlnGold,ratioEvent:nominal/r.tlnGold,
+      candidate:r.type,confidence:'Options-Event / Burn / Mint belegt',knownBooster:LOAN_BOOSTER_BY_EVENT_VALUE3[r.rawType]||null,
+      blockNumber:r.blockNumber};
+  });
 }
 
 async function loanSearchGoldVariantsGlobal(){
@@ -567,13 +711,13 @@ async function loanSearchGoldVariantsGlobal(){
     for(let i=0;i<burns.length;i++){
       if(i===0||i%10===0)loanGoldGlobalSetState(`Analysiere ${i+1}/${burns.length} TLN-GOLD-Burn-Txs …`);
       try{
-        const row=await loanGoldAnalyzeBurnTransfer(burns[i]);
-        if(row)analyzed.push(row);
+        const rows=await loanGoldAnalyzeBurnTransfer(burns[i]);
+        analyzed.push(...rows);
       }catch(e){console.warn('[TLN GOLD global candidate]',e)}
     }
 
     const knownValues=new Set(Object.keys(LOAN_BOOSTER_BY_EVENT_VALUE3));
-    let rows=analyzed.slice();
+    let rows=[...new Map(analyzed.map(r=>[r.wallet+'|'+r.optionId,r])).values()];
     if(unknownOnly){
       rows=rows.filter(r=>!knownValues.has(String(r.eventValue3)));
     }
@@ -694,26 +838,14 @@ async function loanGlobalRepayTransfers(limit=25,startToBlock=null){
 }
 
 async function loanFindOpeningByPosition(wallet,positionRef){
-  const burns=await loanBurnCandidatesForWallet(wallet);
-  const byHash=new Map();
-  for(const tr of burns){const h=String(tr?.hash||'').toLowerCase();if(!h)continue;if(!byHash.has(h))byHash.set(h,[]);byHash.get(h).push(tr)}
-  const wt='0x'+norm(wallet).slice(2).padStart(64,'0');
-  for(const [hash,items] of byHash){
-    const receipt=await loanReceipt(hash);if(!receipt||receipt.status==='0x0')continue;
-    for(const [logIndex,l] of (receipt.logs||[]).entries()){
-      if(String(l?.topics?.[0]||'').toLowerCase()===LOAN_TRANSFER_TOPIC)continue;
-      if(!(l?.topics||[]).some(t=>String(t||'').toLowerCase()===wt))continue;
-      const words=loanDataWords(l.data);if(words.length<2)continue;
-      if(words[0]!==BigInt(positionRef))continue;
-      let eventValue3='–',principal=null;
-      const last=words.at(-1);if(last>=0n&&last<=50n)eventValue3=String(last);
-      try{principal=Number(ethers.formatUnits(words[1],18))}catch{}
-      let date=items.find(x=>x?.metadata?.blockTimestamp)?.metadata?.blockTimestamp||null;
-      if(!date&&receipt.blockNumber){try{const b=await rpc('eth_getBlockByNumber',[receipt.blockNumber,false]);if(b?.timestamp)date=new Date(Number(BigInt(b.timestamp))*1000).toISOString()}catch{}}
-      return {hash,date,logIndex,eventValue3,principal,eventContract:norm(l.address),raw:words.map(x=>x.toString()).join(' | ')};
-    }
+  const burns=await loanBurnCandidatesForWallet(wallet),hits=[];
+  for(const tr of new Map(burns.map(t=>[norm(t.hash),t])).values()){
+    const rows=await loanBuildRows(wallet,[tr]);
+    for(const r of rows)if(r.eventId===Number(positionRef))hits.push({hash:r.tx,date:r.date,
+      logIndex:r.openingEventLogIndex,eventValue3:r.rawType,principal:Number(ethers.formatUnits(BigInt(r.openingProof.raw),18)),
+      eventContract:OPTIONS,raw:r.rawParams});
   }
-  return null;
+  return hits.length===1?hits[0]:null;
 }
 
 async function loanVerifyRepaymentModels(continueOlder=false){
@@ -748,8 +880,7 @@ async function loanVerifyRepaymentModels(continueOlder=false){
     const maxRows=(target==='all'||target==='unknown')?100:5;
     for(const tr of trs){
       checked++;if(checked===1||checked%25===0)loanRepayVerifySetState(`Prüfe Repay ${checked}/${trs.length} · ${rows.length} Treffer …`);
-      const rp=await loanBuildRepayment(norm(tr?.from||''),tr);
-      if(!rp)continue;
+      for(const rp of await loanBuildRepayments(norm(tr?.from||''),tr)){
       loanRepayVerifySetState(`Repay Position ${rp.positionRef}: suche Eröffnung …`);
       let opening=null;
       try{opening=await loanFindOpeningByPosition(rp.wallet,rp.positionRef)}catch(e){console.warn('[Repay opening lookup]',e)}
@@ -763,6 +894,7 @@ async function loanVerifyRepaymentModels(continueOlder=false){
         if(!allowed.has(resolvedType))continue;
       }
       if(rows.length<maxRows)rows.push({rp,opening});
+      }
     }
 
     const html=rows.map(({rp,opening})=>{
@@ -1223,10 +1355,6 @@ function loanLifecycleFindRowByPosition(position){
   const id=Number(position);
   const matches=(LOAN_DISCOVERY_ROWS||[]).filter(r=>Number(r?.eventId)===id&&r?.wallet);
   if(matches.length===1)return matches[0];
-  if(matches.length>1){
-    // Prefer exact option row with known type/date; position ids should be unique per current universe.
-    return matches.sort((a,b)=>String(b?.date||'').localeCompare(String(a?.date||'')))[0];
-  }
   return null;
 }
 async function loanLifecycleRelevantTransfers(receipt,wallet){
@@ -1421,7 +1549,8 @@ async function loanGlobalReferenceCandidates(limit,startToBlock=null){
 async function loanGlobalResolveOpening(position,wallet,seedRow,seedTransfer){
   if(seedRow)return seedRow;
   if(seedTransfer){
-    return await loanBuildRow(wallet,[seedTransfer]).catch(()=>null);
+    const rows=await loanBuildRows(wallet,[seedTransfer]).catch(()=>[]);
+    return position!=null?rows.find(r=>r.eventId===Number(position))||null:rows.length===1?rows[0]:null;
   }
   if(position==null)return null;
   const trs=await loanBurnCandidatesForWallet(wallet).catch(()=>[]);
@@ -1432,11 +1561,7 @@ async function loanGlobalResolveOpening(position,wallet,seedRow,seedTransfer){
   }
   for(const [hash,items] of byHash){
     const receipt=await loanReceipt(hash);if(!receipt||receipt.status==='0x0')continue;
-    const ev=loanFindEvent(receipt,wallet);
-    if(!ev||!ev.words?.length)continue;
-    const eventId=(ev.words[0]>0n&&ev.words[0]<1000000000n)?Number(ev.words[0]):null;
-    if(eventId!==Number(position))continue;
-    const built=await loanBuildRow(wallet,items).catch(()=>null);
+    const built=(await loanBuildRows(wallet,items).catch(()=>[])).find(r=>r.eventId===Number(position));
     if(built)return built;
   }
   return null;
@@ -1521,13 +1646,15 @@ async function loanSearchGlobalReferenceLoans(){
     for(const seed of seeds){
       done++;
       if(done===1||done%20===0)loanGlobalRefSetState(`Prüfe ${done}/${seeds.length} Kandidaten · ${found.length} passende Referenzen …`);
-      const row=await loanGlobalResolveOpening(seed.position??null,seed.wallet,seed.row,seed.transfer).catch(()=>null);
+      const resolved=seed.transfer?await loanBuildRows(seed.wallet,[seed.transfer]).catch(()=>[]):[await loanGlobalResolveOpening(seed.position??null,seed.wallet,seed.row,seed.transfer).catch(()=>null)];
+      for(const row of resolved){
       if(!row)continue;
       const typ=loanGlobalRefType(row.rawType,row.type);
       if(!typ||!targetTypes.has(typ))continue;
       const state=await loanReadPositionStructRaw(row.eventId,row.wallet).catch(()=>null);
       const score=loanGlobalRefLifecycleScore(state?.words||[]);
       found.push({typ,row,state,score,seedSource:seed.source});
+      }
       // Stop once we have enough usable candidates per type.
       const counts={};
       for(const f of found)counts[f.typ]=(counts[f.typ]||0)+1;
@@ -1592,6 +1719,7 @@ function loanRefreshFilterOptions(){
   if([...typeSel.options].some(o=>o.value===keepType))typeSel.value=keepType;
 }
 function renderLoanDiscovery(){
+  if(ctx.loadOptions&&storedScopeKey!==ctx.getOptionsScope().key)LOAN_DISCOVERY_ROWS=[];
   const body=document.getElementById('loanDiscoveryRows'),reboundBody=document.getElementById('loanReboundRows');if(!body||!reboundBody)return;
   const val=id=>document.getElementById(id)?.value??'';
   const from=val('loanFilterFrom'),to=val('loanFilterTo'),walletFilter=document.getElementById('projectWalletFilter')?.value||'all',typ=val('loanFilterType')||'all';
@@ -1600,54 +1728,100 @@ function renderLoanDiscovery(){
   const rows=LOAN_DISCOVERY_ROWS.filter(r=>{const day=String(r.date||'').slice(0,10);if(from&&day<from)return false;if(to&&day>to)return false;if(htmin&&(r.tlnPlus==null||r.tlnPlus<tmin))return false;if(htmax&&(r.tlnPlus==null||r.tlnPlus>tmax))return false;if(hgmin&&(r.tlnGold==null||r.tlnGold<gmin))return false;if(hgmax&&(r.tlnGold==null||r.tlnGold>gmax))return false;if(walletFilter!=='all'&&norm(r.wallet)!==walletFilter)return false;if(typ!=='all'&&r.type!==typ)return false;return true;}).sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
   const reboundRows=rows.filter(r=>r.type==='TLN Gold Rebound');
   const loanRows=rows.filter(r=>r.type!=='TLN Gold Rebound');
-  const rowHtml=r=>`<tr><td>${loanDate(r.date)}</td><td><span class="team-lifecycle-name">${esc(projectOwnWalletLabel(r.wallet)||'Wallet')}</span><span class="team-lifecycle-sub mono loan-wallet-short" title="${esc(r.wallet)}">${esc(loanWalletShort(r.wallet))}</span></td><td>${loanOptionCellHtml(r)}</td><td>${esc(r.type)}</td><td class="num">${loanNum(r.tlnPlus)}</td><td class="num">${loanNum(r.tlnGold)}</td><td class="num">${r.grossMintVusd==null?'–':loanNum(r.grossMintVusd,8)+' v$'}</td><td class="num">${r.netVusdToWallet==null?'0 v$':loanNum(r.netVusdToWallet,8)+' v$'}</td><td class="num">${r.principal==null?'–':loanNum(r.principal,8)+' v$'}</td><td class="num">${r.repayment==null?'–':loanNum(r.repayment,8)+' v$'}</td><td class="num">${r.interest==null?'–':loanNum(r.interest,8)+' v$'}</td><td class="num">${r.interestRate==null?'–':loanNum(r.interestRate,4)+' %'}</td><td>${esc(r.interestModel)}</td><td>${esc(r.repaymentSource||'–')}</td><td>${esc(r.collateralSource||'–')}</td><td class="num">${r.collateralVow==null?'–':loanNum(r.collateralVow,8)+' VOW'}</td><td>${esc(r.collateralStatus||'–')}</td><td>${esc(r.status)}</td><td>${loanDate(r.swapDate)}</td><td>${r.maturityDate?`${loanDate(r.maturityDate)}<span class="team-lifecycle-sub">${esc(r.maturitySource||'')}</span>`:'–'}</td><td>${r.repaymentDate?loanDate(r.repaymentDate):'–'}</td><td>${esc(r.link)}</td><td class="loan-link"><a href="https://bscscan.com/tx/${encodeURIComponent(r.tx)}" target="_blank" rel="noopener">${esc(r.tx.slice(0,10))}…${esc(r.tx.slice(-8))}</a></td><td>${loanEvidence(r.evidence)}</td><td class="loan-raw">${esc(r.rawType)}</td><td class="loan-raw">${esc(r.rawParams)}</td><td class="loan-raw">${esc(r.rawContract)}</td></tr>`;
-  body.innerHTML=loanRows.length?loanRows.map(rowHtml).join(''):`<tr><td colspan="27">${LOAN_DISCOVERY_LOADING?'Loans werden on-chain geladen …':'Keine Loans entsprechen den Filtern.'}</td></tr>`;
-  reboundBody.innerHTML=reboundRows.length?reboundRows.map(rowHtml).join(''):`<tr><td colspan="27">${LOAN_DISCOVERY_LOADING?'Rebound-Optionen werden on-chain geladen …':'Keine TLN Gold Rebound Optionen entsprechen den Filtern.'}</td></tr>`;
+  const rowHtml=r=>`<tr><td>${loanDate(r.date)}</td><td><span class="team-lifecycle-name">${esc(projectOwnWalletLabel(r.wallet)||'Wallet')}</span><span class="team-lifecycle-sub mono loan-wallet-short" title="${esc(r.wallet)}">${esc(loanWalletShort(r.wallet))}</span></td><td>${loanOptionCellHtml(r)}</td><td>${esc(r.type)}</td><td class="num">${r.openingProof?.burnToken===PLUS?loanExact(r.openingProof.burnRaw):loanNum(r.tlnPlus)}</td><td class="num">${r.openingProof?.burnToken===GOLD?loanExact(r.openingProof.burnRaw):loanNum(r.tlnGold)}</td><td class="num">${r.openingProof?(r.openingProof.contractTransferRaw?loanExact(r.openingProof.contractTransferRaw)+' v$<span class="team-lifecycle-sub">Contract-Transfer · kein Mint</span>':loanExact(r.openingProof.mintRaw)+' v$<span class="team-lifecycle-sub">Mint</span>'):r.grossMintVusd==null?'–':loanNum(r.grossMintVusd,8)+' v$'}</td><td class="num">${r.openingProof?loanExact(r.openingProof.walletCreditRaw)+' v$'+(BigInt(r.openingProof.upfrontFeeRaw??'0')>0n?'<span class="team-lifecycle-sub">Abgang '+loanExact(r.openingProof.upfrontFeeRaw)+' v$ (18 % belegt)</span>':''):r.netVusdToWallet==null?'–':loanNum(r.netVusdToWallet,8)+' v$'}</td><td class="num">${r.principal==null?'–':loanNum(r.principal,8)+' v$'}</td><td class="num">${r.repayment==null?'–':loanNum(r.repayment,8)+' v$'}</td><td class="num">${r.interest==null?'–':loanNum(r.interest,8)+' v$'}</td><td class="num">${r.interestRate==null?'–':loanNum(r.interestRate,4)+' %'}</td><td>${esc(r.interestModel)}</td><td>${esc(r.repaymentSource||'–')}</td><td>${esc(r.collateralSource||'–')}</td><td class="num">${r.collateralVow==null?'–':loanNum(r.collateralVow,8)+' VOW'}</td><td>${esc(r.collateralStatus||'–')}</td><td>${esc(r.status)}</td><td>${loanDate(r.swapDate)}</td><td>${r.maturityDate?`${loanDate(r.maturityDate)}<span class="team-lifecycle-sub">${esc(r.maturitySource||'')}</span>`:'–'}</td><td>${r.repaymentDate?loanDate(r.repaymentDate):'–'}</td><td>${esc(r.link)}</td><td class="loan-link"><a href="https://bscscan.com/tx/${encodeURIComponent(r.tx)}" target="_blank" rel="noopener">${esc(r.tx.slice(0,10))}…${esc(r.tx.slice(-8))}</a></td><td>${loanEvidence(r.evidence)}</td><td class="loan-raw">${esc(r.rawType)}</td><td class="loan-raw">${esc(r.rawParams)}</td><td class="loan-raw">${esc(r.rawContract)}</td></tr>`;
+  body.innerHTML=loanRows.length?loanRows.map(rowHtml).join(''):`<tr><td colspan="27">${LOAN_DISCOVERY_LOADING?'Loans werden geladen …':ctx.loadOptions?'Keine belegten Loans im Filter; Historie nicht vollständig geprüft.':'Keine Loans entsprechen den Filtern.'}</td></tr>`;
+  reboundBody.innerHTML=reboundRows.length?reboundRows.map(rowHtml).join(''):`<tr><td colspan="27">${LOAN_DISCOVERY_LOADING?'Rebound-Optionen werden geladen …':ctx.loadOptions?'Keine belegten Rebounds im Filter; Historie nicht vollständig geprüft.':'Keine TLN Gold Rebound Optionen entsprechen den Filtern.'}</td></tr>`;
   const sumVal=(subset,key)=>subset.reduce((a,r)=>a+(Number(r?.[key])||0),0);
   const summaryRows=(subset,kind)=>{
     const cell=(v,d=2)=>loanNum(v,d);
+    const rawSum=(key,token)=>loanExact(subset.reduce((n,r)=>n+((!token||r.openingProof.burnToken===token)?BigInt(r.openingProof[key]??0):0n),0n));
     const isRebound=kind==='rebound';
     const repaidRows=subset.filter(r=>!!r.repaymentDate || /^Zurückbezahlt/i.test(String(r.status||'')));
-    const openRows=subset.filter(r=>!r.repaymentDate && !/^Zurückbezahlt/i.test(String(r.status||'')));
+    const replacedRows=subset.filter(r=>r.replacedByPositionId!=null);
+    const openRows=subset.filter(r=>!r.replacedByPositionId&&!r.repaymentDate && !/^Zurückbezahlt/i.test(String(r.status||'')));
     const extendedCount=subset.filter(r=>r.type==='TLN Gold Extended').length;
     const repaymentTotal=sumVal(subset,'repayment');
     const repaymentOpen=sumVal(openRows,'repayment');
     const repaymentPaid=sumVal(repaidRows,'repayment');
     const interestTotal=sumVal(subset,'interest');
-    const upfrontInterest=sumVal(subset.filter(r=>String(r.interestModel||'').startsWith('im Voraus bezahlt')),'interest');
-    const repayInterest=sumVal(subset.filter(r=>String(r.interestModel||'').startsWith('fällig bei Rückzahlung')),'interest');
+    const upfrontInterest=sumVal(subset.filter(r=>String(r.interestModel||'').includes('im Voraus bezahlt')),'interest');
+    const repayInterest=sumVal(subset.filter(r=>String(r.interestModel||'').includes('fällig bei Rückzahlung')),'interest');
     const deductedInterest=sumVal(subset.filter(r=>String(r.interestModel||'').startsWith('vom geminteten')),'interest');
     const unresolvedExtendedInterest=subset.filter(r=>(String(r?.rawType??'').trim()==='5'||r?.type==='TLN Gold Extended')&&r.interest==null).length;
     const valueWithBreakdown=(main,parts)=>`${cell(main,2)}<span class="team-lifecycle-sub">${parts.filter(Boolean).join(' · ')}</span>`;
     const rows=[
       [isRebound?'Anzahl Rebounds':'Anzahl Loans / Optionen', String(subset.length)],
-      ['davon offen', String(openRows.length)]
+      ...(isRebound?[]:[['davon ohne Rückzahlungsbeleg', String(openRows.length)]])
     ];
     if(!isRebound)rows.push(
       ['davon zurückbezahlt', String(repaidRows.length)],
+      ['davon durch Extended abgelöst', String(replacedRows.length)],
       ['davon TLN Gold Extended', String(extendedCount)]
     );
     rows.push(
-      ['TLN+ Burn gesamt', cell(sumVal(subset,'tlnPlus'),4)],
-      ['TLN GOLD Burn gesamt', cell(sumVal(subset,'tlnGold'),8)],
-      ['v$ Brutto-Mint / Option gesamt', cell(sumVal(subset,'grossMintVusd'),2)],
-      ['v$ netto an Wallets ausgezahlt', cell(sumVal(subset,'netVusdToWallet'),2)]
+      ['TLN+ Burn gesamt', rawSum('burnRaw',PLUS)],
+      ['TLN GOLD Burn gesamt', rawSum('burnRaw',GOLD)],
+      ['v$ Mint gesamt', rawSum('mintRaw')],
+      ['v$ Contract-Transfer gesamt (kein Mint)', rawSum('contractTransferRaw')],
+      ['v$ separate Vorauszahlung belegt', rawSum('upfrontFeeRaw')],
+      ['v$ netto an Wallets ausgezahlt', rawSum('walletCreditRaw')]
     );
     if(!isRebound){
       rows.push(
-        ['Principal / Schuld gesamt', cell(sumVal(subset,'principal'),2)],
-        ['Rückzahlung gesamt', valueWithBreakdown(repaymentTotal,[`davon offen ${cell(repaymentOpen,2)} v$`,`zurückbezahlt ${cell(repaymentPaid,2)} v$`])],
-        ['Zinsen gesamt', valueWithBreakdown(interestTotal,[`vorausbezahlt ${cell(upfrontInterest,2)} v$`,`bei Rückzahlung fällig ${cell(repayInterest,2)} v$`,`vom Mint abgezogen ${cell(deductedInterest,2)} v$`,unresolvedExtendedInterest?`Extended on-chain offen ${unresolvedExtendedInterest}`:''])]
+        ['Principal (ohne abgelöste Positionen)', subset.some(r=>!r.replacedByPositionId&&r.principal!=null)?cell(sumVal(subset.filter(r=>!r.replacedByPositionId),'principal'),2):'–'],
+        ['Rückzahlung (Modell / Beleg)', !subset.some(r=>r.repayment!=null)?'–':valueWithBreakdown(repaymentTotal,[`davon ohne Rückzahlungsbeleg ${cell(repaymentOpen,2)} v$`,`zurückbezahlt ${cell(repaymentPaid,2)} v$`])],
+        ['Zinsen (Modell / Beleg)', !subset.some(r=>r.interest!=null)?'–':valueWithBreakdown(interestTotal,[`vorausbezahlt (Modell / Beleg) ${cell(upfrontInterest,2)} v$`,`bei Rückzahlung fällig ${cell(repayInterest,2)} v$`,`vom Mint abgezogen ${cell(deductedInterest,2)} v$`,unresolvedExtendedInterest?`Extended on-chain offen ${unresolvedExtendedInterest}`:''])]
       );
     }
-    return rows.map(([label,value],i)=>`<tr><td${i===0?' style="font-weight:700"':''}>${label}</td><td class="loan-num"${i===0?' style="font-weight:700"':''}>${value}</td></tr>`).join('');
+    return rows.map(([label,value],i)=>`<tr><td${i===0?' style="font-weight:700"':''}>${label}</td><td class="loan-num"${i===0?' style="font-weight:700"':''}>${ctx.loadOptions&&!subset.length?'–':value}</td></tr>`).join('');
   };
   const loanSummary=document.getElementById('loanSummaryLoansRows');
   if(loanSummary)loanSummary.innerHTML=summaryRows(loanRows,'loan');
   const reboundSummary=document.getElementById('loanSummaryReboundsRows');
   if(reboundSummary)reboundSummary.innerHTML=summaryRows(reboundRows,'rebound');
 }
+let storedGeneration=0,storedScopeKey=null;
+async function discoverStoredOptions(){
+  const scope=ctx.getOptionsScope(),generation=++storedGeneration;
+  storedScopeKey=scope.key;LOAN_DISCOVERY_ROWS=[];LOAN_DISCOVERY_LOADING=true;
+  loanSetState('Gespeicherte Options-Belege werden geladen …');loanRefreshFilterOptions();renderLoanDiscovery();
+  let rows=[],repays=[],pending=0,unresolved=0,reviewed=0,loaded=0,errors=scope.invalid.length;
+  for(const w of scope.wallets){
+    if(generation!==storedGeneration||ctx.getOptionsScope().key!==scope.key)return;
+    try{
+      const d=await ctx.loadOptions(w);
+      if(d?.ok!==true||d.action!=='tln_options_read_10110'||d.userId!==scope.userId||d.walletId!==w.walletId||d.wallet!==w.wallet||d.historyComplete!==false||!Array.isArray(d.proofs)||d.proofs.length>5000||
+        !Number.isSafeInteger(d.candidates)||!Number.isSafeInteger(d.reviewed)||d.candidates<0||d.reviewed<0||d.reviewed>d.candidates)throw Error('Options-Scope');
+      let walletRows=[],walletRepays=[],walletUnresolved=0;const seen=new Set();
+      for(const p of d.proofs){
+        if(p.wallet!==w.wallet||!word(p.tx)||!word(p.blockHash)||!Number.isSafeInteger(p.block)||p.block<1||!Number.isFinite(Date.parse(p.date))||seen.has(p.tx)||
+          !['verified','not_option','unresolved'].includes(p.status)||!Array.isArray(p.openings)||!Array.isArray(p.repayments))throw Error('Options-Beleg');
+        seen.add(p.tx);
+        if(p.status==='unresolved'){walletUnresolved++;continue;}
+        if(p.status!=='verified')continue;
+        if(p.extended10112!==undefined&&!validOptionExtended(p,p.extended10112))throw Error('Extended-Beleg');
+        walletRows=mergeOptionRows(walletRows,loanRowsFromProof(w.wallet,p.tx,p.date,p.block,p.openings,null,p.extended10112));
+        for(const rp of p.repayments){
+          const amount=raw=>Number(ethers.formatUnits(BigInt(raw),18));
+          walletRepays.push({wallet:w.wallet,tx:p.tx,date:p.date,positionRef:Number(rp.creditId),principal:amount(rp.principalRaw),principalRaw:rp.principalRaw,paid:amount(rp.paidRaw),paidRaw:rp.paidRaw,vowReleased:amount(rp.vowReleasedRaw)});
+        }
+      }
+      rows=mergeOptionRows(rows,walletRows);repays.push(...walletRepays);pending+=d.candidates-d.reviewed;reviewed+=d.reviewed;unresolved+=walletUnresolved;loaded++;
+    }catch(e){errors++;}
+  }
+  if(generation!==storedGeneration||ctx.getOptionsScope().key!==scope.key)return;
+  // Conflicting repayment identities are not allocated.
+  const groups=new Map();
+  for(const rp of repays){const k=rp.wallet+'|'+rp.positionRef;groups.set(k,[...(groups.get(k)||[]),rp]);}
+  loanApplyRepayments(rows,[...groups.values()].filter(a=>a.length===1).map(a=>a[0]));
+  await loanResolveExtendedRelations(rows);
+  if(generation!==storedGeneration||ctx.getOptionsScope().key!==scope.key)return;
+  LOAN_DISCOVERY_ROWS=rows;LOAN_DISCOVERY_LOADING=false;
+  loanSetState(loaded+' / '+scope.wallets.length+' Wallets geladen · '+rows.length+' belegte Options-Eröffnungen · '+rows.filter(r=>r.extendedLink).length+' Extended-Vorgänger belegt · '+rows.filter(r=>r.rawType==='5'&&!r.extendedLink).length+' Extended-Vorgänger ungeklärt · '+reviewed+' Cache-Kandidaten geprüft · '+pending+' ausstehend · '+unresolved+' nicht eindeutig'+(errors?' · '+errors+' Lade-/Scopefehler':'')+' · Historie und Lifecycle nicht vollständig verifiziert.',errors||pending||unresolved?'warn':'muted');
+  loanRefreshFilterOptions();renderLoanDiscovery();
+}
 async function discoverLoansOnchain({force=false}={}){
+  if(ctx.loadOptions)return discoverStoredOptions();
   if(LOAN_DISCOVERY_LOADING)return;
   const wallets=[...new Set((getWallets()||[]).map(x=>norm(x?.evm_address||'')).filter(x=>/^0x[0-9a-f]{40}$/.test(x)))];
   if(!wallets.length){loanSetState('Keine TLN/VOW-Wallets verfügbar.','warn');return;}
@@ -1667,7 +1841,7 @@ async function discoverLoansOnchain({force=false}={}){
   try{
     const caches=await Promise.all(wallets.map(async wallet=>{
       try{
-        return loadCache?await loadCache(wallet,LOAN_CACHE_KEY,LOAN_CACHE_VERSION):null;
+        return loadCache?(await loadCache(wallet,LOAN_CACHE_KEY,LOAN_CACHE_VERSION)||await loadCache(wallet,LOAN_CACHE_KEY,LOAN_CACHE_PREVIOUS)):null;
       }catch(e){
         log(`Loan-Cache ${short(wallet)}: ${e.message||e}`,'warn');
         return null;
@@ -1676,9 +1850,8 @@ async function discoverLoansOnchain({force=false}={}){
     const cacheByWallet=new Map(wallets.map((wallet,i)=>[wallet,caches[i]]));
     for(const [wallet,cached] of cacheByWallet){
       if(!Array.isArray(cached?.rows))continue;
-      const merged=new Map(cached.rows.map(row=>[row.tx,{...row,wallet}]));
-      for(const row of rowsByWallet.get(wallet))merged.set(row.tx,row);
-      rowsByWallet.set(wallet,[...merged.values()]);
+      if(cached.schemaVersion!==4)continue; // old single-row-per-tx cache must be re-proven
+      rowsByWallet.set(wallet,mergeOptionRows(cached.rows.map(row=>({...row,wallet,replacesPositionId:null,replacesDate:null,replacedByPositionId:null,replacedByDate:null,extendedLink:null,link:'Lifecycle-Verknüpfung noch zu ermitteln'})),rowsByWallet.get(wallet)));
     }
     renderRows();
     if(!hasAlchemy())throw new Error('Keine Alchemy Discovery-API für BSC konfiguriert.');
@@ -1690,8 +1863,18 @@ async function discoverLoansOnchain({force=false}={}){
       await Promise.all(group.map(async wallet=>{
         let walletErrors=0;
         try{
-          const cached=cacheByWallet.get(wallet);
-          let rows=force?[]:rowsByWallet.get(wallet).map(row=>({...row}));
+          const cached=cacheByWallet.get(wallet),legacy=cached&&cached.schemaVersion!==4;
+          let rows=force||legacy?[]:rowsByWallet.get(wallet).map(row=>({...row}));
+          // Re-read the known opening transactions once, using existing cached
+          // tx hashes. A failed repair never advances the cache cursor.
+          if(legacy&&!force){
+            const old=new Map((cached.rows||[]).map(r=>[norm(r.tx),r]));
+            for(const [tx,r] of old){
+              try{rows.push(...await loanBuildRows(wallet,[{hash:tx,metadata:{blockTimestamp:r.date}}]))}
+              catch(e){walletErrors++;log(`Loan-Cache-Neubeleg ${short(wallet)} ${tx.slice(0,12)}: ${e.message||e}`,'warn')}
+            }
+            rows=mergeOptionRows([],rows);
+          }
 
           // Immutable Eröffnungs-Fakten inkrementell ergänzen.
           const openingFrom=force||!cached?0:Math.max(0,Number(cached.lastOpeningBlock||0)-LOAN_CACHE_OVERLAP_BLOCKS);
@@ -1701,21 +1884,19 @@ async function discoverLoansOnchain({force=false}={}){
           for(const b of burns){const h=String(b?.hash||'').toLowerCase();if(!h)continue;if(!byTx.has(h))byTx.set(h,[]);byTx.get(h).push(b)}
           const newRows=[];
           for(const bs of byTx.values()){
-            try{const row=await loanBuildRow(wallet,bs);if(row)newRows.push(row)}
+            try{newRows.push(...await loanBuildRows(wallet,bs))}
             catch(e){walletErrors++;log(`Loan-Discovery ${short(wallet)} ${String(bs?.[0]?.hash||'').slice(0,12)}: ${e.message||e}`,'warn')}
           }
-          const merged=new Map();
-          for(const r of [...rows,...newRows])merged.set(`${norm(r.wallet)}|${String(r.tx).toLowerCase()}`,r);
-          rows=[...merged.values()];
+          rows=mergeOptionRows(rows,newRows);
 
           // Mutable Lifecycle-Fakten IMMER live nachprüfen. Nur der bereits geprüfte Block
           // wird gecacht; jeder Aufruf liest die neue Kette mit 24-Block-Overlap.
-          const lifecycleFrom=force||!cached?0:Math.max(0,Number(cached.lastLifecycleBlock||0)-LOAN_CACHE_OVERLAP_BLOCKS);
+          const lifecycleFrom=force||!cached||legacy?0:Math.max(0,Number(cached.lastLifecycleBlock||0)-LOAN_CACHE_OVERLAP_BLOCKS);
           loanSetState(`Lifecycle live ${short(wallet)} ab Block ${lifecycleFrom.toLocaleString('de-CH')} …`);
           const repayTransfers=await loanRepayCandidatesForWallet(wallet,{fromBlock:lifecycleFrom});
           const repaymentRows=[];
-          for(const tr of repayTransfers){
-            try{const rp=await loanBuildRepayment(wallet,tr);if(rp)repaymentRows.push(rp)}
+          for(const tr of new Map(repayTransfers.map(t=>[norm(t.hash),t])).values()){
+            try{repaymentRows.push(...await loanBuildRepayments(wallet,tr))}
             catch(e){walletErrors++;log(`Loan-Repay-Discovery ${short(wallet)} ${String(tr?.hash||'').slice(0,12)}: ${e.message||e}`,'warn')}
           }
           loanApplyRepayments(rows,repaymentRows);
@@ -1725,20 +1906,22 @@ async function discoverLoansOnchain({force=false}={}){
           // verifiziert ist. Die Architektur prüft den Lifecycle bei jedem Laden neu.
           for(const r of rows){
             if(!r.repaymentDate && !r.swapDate){
-              r.status='Offen · Swap/Fälligkeit wird bei jedem Laden live geprüft';
+              r.status=r.rawType==='4'?'Rebound · keine eigene Rückzahlung':'Rückzahlungsbeleg offen · Lifecycle nicht vollständig nachgewiesen';
               r.maturityDate=null;
               r.maturitySource='offen · 372 Tage starten erst mit verifiziertem v$→VOW-Swap / Marktstart';
             }
           }
 
+          // Already verified positions remain visible even when another candidate fails.
+          // Do not persist a new cursor or replace the older durable cache on a partial scan.
+          rowsByWallet.set(wallet,rows);
           if(walletErrors){
             errors+=walletErrors;
             return;
           }
-          rowsByWallet.set(wallet,rows);
           if(saveCache)await saveCache(wallet,LOAN_CACHE_KEY,LOAN_CACHE_VERSION,{
             kind:'tln_vow_loans',
-            schemaVersion:3,
+            schemaVersion:4,
             rows:rows.map(r=>{const x={...r};delete x.wallet;return x;}),
             lastOpeningBlock:latestBlock,
             lastLifecycleBlock:latestBlock,
@@ -1782,7 +1965,7 @@ function initLoanDiscovery(){
   loanShowInnerPanel('loans');
   ['loanFilterFrom','loanFilterTo','loanFilterTlnMin','loanFilterTlnMax','loanFilterGoldMin','loanFilterGoldMax','loanFilterType'].forEach(id=>document.getElementById(id)?.addEventListener('input',renderLoanDiscovery));
   document.getElementById('loanFilterReset')?.addEventListener('click',()=>{['loanFilterFrom','loanFilterTo','loanFilterTlnMin','loanFilterTlnMax','loanFilterGoldMin','loanFilterGoldMax'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});sel.value='all';renderLoanDiscovery();});
-  const loanReload=document.getElementById('loanDiscoveryReload');if(loanReload){loanReload.title=loanReload.title||'Admin/Retry: vollständigen On-Chain-Neulauf erzwingen. Der normale Loan-Tab aktualisiert inkrementell und prüft Lifecycle-Daten automatisch.';loanReload.addEventListener('click',()=>void discoverLoansOnchain({force:true}));}
+  const loanReload=document.getElementById('loanDiscoveryReload');if(loanReload){loanReload.title=ctx.loadOptions?'Gespeicherten Belegstand laden; keine Blockchain-Abfrage.':loanReload.title||'Technische Diagnose: On-Chain-Neulauf';loanReload.addEventListener('click',()=>void discoverLoansOnchain({force:true}));}
   document.getElementById('loanDiagRun')?.addEventListener('click',()=>void loanSearchPositionBackwards());
   document.getElementById('loanStateRun')?.addEventListener('click',()=>void loanReadPositionState());
   document.getElementById('loanStatusCompareRun')?.addEventListener('click',()=>void loanComparePositionStatusFields());
@@ -1799,10 +1982,10 @@ function initLoanDiscovery(){
     init:initLoanDiscovery,
     discover:discoverLoansOnchain,
     render:renderLoanDiscovery,
-    getRows:()=>LOAN_DISCOVERY_ROWS.map(r=>({...r})),
+    getRows:()=>ctx.loadOptions&&storedScopeKey!==ctx.getOptionsScope().key?[]:LOAN_DISCOVERY_ROWS.map(r=>({...r})),
     refreshLifecycle:()=>discoverLoansOnchain({force:false}),
     constants:{optionsContract:LOAN_OPTIONS_CONTRACT,vusd:LOAN_VUSD_ADDRESS,boosterByEventValue3:LOAN_BOOSTER_BY_EVENT_VALUE3}
   };
 }
-global.TLNVOWLoanEngine=Object.freeze({create:createLoanEngine,version:'20260914-182500'});
+global.TLNVOWLoanEngine=Object.freeze({create:createLoanEngine,pairOptionEvents,optionReceipt,mergeOptionRows,version:'20261224-140000'});
 })(window);

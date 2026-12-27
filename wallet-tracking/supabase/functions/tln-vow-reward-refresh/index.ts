@@ -1,3 +1,8 @@
+// 10.97: separate reward discovery and independent receipt proof; prior RAW caches unchanged.
+// 10.95: use 1000-row NodeReal pages within unchanged dual-index proof budgets.
+// 10.94: accept fully dual-index verified positive windows in dense historical RAW scans.
+// 10.93: shared historical TLN+ price-route absence proof; no zero-price substitution.
+// Phase 10.90 · Build 20261218-232944: begrenzte, unabhängig bestätigte RAW-Fenster für eigene EVM-Wallets.
 // WalletTracking 9.80 – read-only encrypted wallet coverage including current balanceOf gate.
 // Uses configured archive-state RPC for storage, Alchemy for transfers. No verified reward cursor.
 import { createClient } from 'npm:@supabase/supabase-js@^2'
@@ -81,6 +86,67 @@ async function fetch(input:RequestInfo|URL,init?:RequestInit):Promise<Response>{
     return {stakeEvidence,stakingRecognized,
       strong:foreignSender&&stakingRecognized&&stakeEvidence,
       candidate:foreignSender&&stakingRecognized};
+  }
+  // One walker. The caller supplies either current evidence or a block-pinned reader.
+  async function referralPath(child,target,read,limit=20,visit){
+    const path=[child],seen=new Set(path),proofs=[];
+    const valid=a=>/^0x[0-9a-f]{40}$/.test(a)&&a!=='0x'+'0'.repeat(40);
+    const fail=(reason,source='unresolved')=>({verified:false,level:null,path,reason,source});
+    if(!valid(child)||!valid(target)||child===target)return fail('invalid_or_self');
+    for(let depth=1;depth<=20&&depth<=limit;depth++){
+      const edge=await read(child,depth),parent=edge?.parent;
+      if(!valid(parent))return fail(edge?.reason||'parent_unresolved',edge?.source);
+      if(seen.has(parent))return fail('cycle',edge.source);
+      seen.add(parent);path.push(parent);proofs.push({child,parent,source:edge.source,hash:edge.hash||null});
+      if(visit)await visit(child,parent,edge);
+      if(parent===target)return {verified:true,level:depth,path,proofs,source:edge.source||'SmartNode'};
+      child=parent;
+    }
+    return fail('max_depth','SmartNode');
+  }
+  function referralParent(child,direct,pair){
+    const address=x=>typeof x==='string'&&/^0x0{24}[0-9a-f]{40}$/i.test(x)?'0x'+x.slice(-40).toLowerCase():null;
+    if(typeof pair!=='string'||!/^0x[0-9a-f]{128}$/i.test(pair))return null;
+    const parent=address(direct);
+    return parent&&parent!==child&&parent!=='0x'+'0'.repeat(40)&&address(pair.slice(0,66))===child&&
+      address('0x'+pair.slice(66))===parent?parent:null;
+  }
+  function referralMint(transfers,token,wallet){
+    if(!Array.isArray(transfers))return null;
+    const indexes=[],zero='0x'+'0'.repeat(40);
+    let minted=0n,net=0n;
+    for(const t of transfers){
+      if(t?.token!==token||t.to!==wallet&&t.from!==wallet)continue;
+      if(!/^(0x[0-9a-f]{1,64}|[0-9]{1,78})$/i.test(String(t.amountRaw)))return null;
+      const raw=BigInt(t.amountRaw);
+      net+=(t.to===wallet?raw:0n)-(t.from===wallet?raw:0n);
+      if(t.from!==zero||t.to!==wallet)continue;
+      if(!Number.isSafeInteger(t.logIndex)||t.logIndex<0||raw===0n)return null;
+      indexes.push(t.logIndex);minted+=raw;
+    }
+    if(!indexes.length||indexes.length>400||new Set(indexes).size!==indexes.length||net<=0n)return null;
+    return {token,kind:'referral_mint_strong',mintAmountRaw:minted.toString(),walletNetRaw:net.toString(),
+      mintLogIndexes:indexes.sort((a,b)=>a-b),receiptVerified:true,storedEvidenceOnly:true};
+  }
+  function archiveReferralRoute(contract,selector){
+    if(selector==='0xa694fc3a'){
+      if(contract==='0x9a9e97a015ca65f48973835b45d4e28a99f89191')return 'legacy';
+      if(contract==='0x85f82230883693f1bbff65be1f7663ee5f0aa5f8')return 'direct';
+    }
+    return contract==='0x98e2c67a060441eda304b960d06e12048e8f3703'&&selector==='0xa7d545db'?'wrapper':null;
+  }
+  function needsArchiveReferral(receipt,token){
+    return token==='0xf7d142a354322c7560250caa0e2a06c89649e4c2'&&!!archiveReferralRoute(receipt?.calledContract,receipt?.selector);
+  }
+  function referralClaim(mint,proof,sender,owner,contract,hash,block){
+    const path=proof?.path;
+    if(!mint||!proof?.verified||!Number.isInteger(proof.level)||proof.level<1||proof.level>20||
+       !Array.isArray(path)||path.length!==proof.level+1||path[0]!==sender||path.at(-1)!==owner||
+       new Set(path).size!==path.length||path.some(x=>!/^0x[0-9a-f]{40}$/.test(x)||x==='0x'+'0'.repeat(40)))return null;
+    const net=BigInt(mint.walletNetRaw);
+    return {chain_key:'bsc',tx_hash:hash,block_number:block,partner_wallet:sender,staking_contract:contract,
+      token_address:mint.token,amount_raw:mint.mintAmountRaw,wallet_net_raw:net.toString(),
+      mint_log_indexes:mint.mintLogIndexes,referral_level:proof.level,proof_kind:'manual_step5_strong_verified_receipt_and_parent_path'};
   }
   function scanBlockEvidence(input){
     const lastEventBlock=nonnegativeInteger(input?.lastEventBlock);
@@ -918,7 +984,7 @@ async function fetch(input:RequestInfo|URL,init?:RequestInit):Promise<Response>{
       principalReturnedFromContract:trusted&&intent==='unstake'?incoming.length:0,
       uniqueUnstakeLotIndex,candidateOnly:true,positionCreated:false,durationVerified:false};
   }
-  root.WT_TLN_REWARD_VERIFICATION_CORE=Object.freeze({rewardCoverageVerdict,referralVerdict,manualReferralMintVerdict,scanBlockEvidence,auditSnapshot,legacySnapshotEvidence,verifiedTopUpMintCandidates,verifiedStakeTxRewardClaims,reconcileVerifiedStakeReceipt,legacyUnmatchedProofRows,legacyStakeLifecycleEvidence,classifyRewardTransferFlow,reconcileVerifiedTopUpReceipt,discoverNewMintRewardCandidates,keccakSelector,keccak256Hex,manualWalletMappingSlot,knownClaimMethodIntent,manualBonusEvidenceForClaim,classifyExplicitClaimReceipt,rewardStateProbeSignatures,classifyStateDeltaReceipt,assignReceiptCandidatesToUniqueLots,verifiedDirectStakingClaim,verifiedIndirectStakingClaim,manualPositionCallIntent,manualPositionReceiptEvidence,manualBuildDiagnosticLots,manualMergeProvenTopUpPosition,manualReplayRecordedTopUps,manualReconcileUnstakeContractCalls,manualUniqueUnstakeLotIndex,manualTopUpStorageContinuity});
+  root.WT_TLN_REWARD_VERIFICATION_CORE=Object.freeze({referralPath,referralParent,referralMint,referralClaim,archiveReferralRoute,needsArchiveReferral,rewardCoverageVerdict,referralVerdict,manualReferralMintVerdict,scanBlockEvidence,auditSnapshot,legacySnapshotEvidence,verifiedTopUpMintCandidates,verifiedStakeTxRewardClaims,reconcileVerifiedStakeReceipt,legacyUnmatchedProofRows,legacyStakeLifecycleEvidence,classifyRewardTransferFlow,reconcileVerifiedTopUpReceipt,discoverNewMintRewardCandidates,keccakSelector,keccak256Hex,manualWalletMappingSlot,knownClaimMethodIntent,manualBonusEvidenceForClaim,classifyExplicitClaimReceipt,rewardStateProbeSignatures,classifyStateDeltaReceipt,assignReceiptCandidatesToUniqueLots,verifiedDirectStakingClaim,verifiedIndirectStakingClaim,manualPositionCallIntent,manualPositionReceiptEvidence,manualBuildDiagnosticLots,manualMergeProvenTopUpPosition,manualReplayRecordedTopUps,manualReconcileUnstakeContractCalls,manualUniqueUnstakeLotIndex,manualTopUpStorageContinuity});
 })(globalThis);
 // END GENERATED TLN VERIFICATION CORE
 // Phase 9.78: protected, read-only own-wallet coverage inventory.
@@ -940,7 +1006,7 @@ async function walletUserDecryptionKey(user:string):Promise<CryptoKey> {
     info:walletTextEncoder.encode(`wallet-tracking:user:${user}:key-version:1`)},
     base,{name:'AES-GCM',length:256},false,['decrypt'])
 }
-async function decryptOwnEvmAddress(key:CryptoKey,user:string,id:string,ciphertext:unknown):Promise<string> {
+async function decryptOwnEvmAddress(key:CryptoKey,user:string,id:string,ciphertext:unknown,allowEmpty=false):Promise<string> {
   if(typeof ciphertext!=='string')throw Error('Invalid encrypted EVM address')
   const parts=ciphertext.split('.')
   if(parts.length!==4||parts[0]!=='wt1'||parts[1]!=='k1')throw Error('Unsupported wallet ciphertext')
@@ -950,6 +1016,7 @@ async function decryptOwnEvmAddress(key:CryptoKey,user:string,id:string,cipherte
         iv:walletB64url(parts[2]),additionalData:walletTextEncoder.encode(
           `wallet-tracking|enc=1|key=1|user=${user}|record=${id}|field=${field}`),
         tagLength:128},key,walletB64url(parts[3]))).toLowerCase()
+      if(allowEmpty&&clear==='')return ''
       if(!/^0x[0-9a-f]{40}$/.test(clear))throw Error('Invalid decrypted address')
       return clear
     }catch{/* Old AAD naming may be in use; try the other documented variant. */}
@@ -1649,6 +1716,7 @@ const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
 const SECRET = Deno.env.get('TLN_REWARD_CRON_SECRET') || ''
 const ALCHEMY_API_KEY = Deno.env.get('ALCHEMY_API_KEY') || ''
 // Separate archive-state RPC. Never embed the Browser's historical public URL/key.
+const TLN_LPT_ETH_ARCHIVE_RPC_URL = Deno.env.get('TLN_LPT_ETH_ARCHIVE_RPC_URL') || ''
 const NODEREAL_BSC_RPC_URL = Deno.env.get('NODEREAL_BSC_RPC_URL') || ''
 const DELTA_OVERLAP_BLOCKS = 128
 // Fixed historical verification target from the independently inspected BscScan transaction.
@@ -1901,7 +1969,7 @@ async function inspectWalletTransfers(wallet:string, fromBlock:number, toBlock:n
       const timer=setTimeout(()=>controller.abort(),Math.min(15000,remaining))
       try {
         const q:Record<string,unknown>={fromBlock:hexBlock(fromBlock),toBlock:hexBlock(toBlock),
-          category:['erc20'],withMetadata:true,excludeZeroValue:false,maxCount:'0x3e8',
+          category:['erc20'],withMetadata:true,excludeZeroValue:false,maxCount:deadline!==undefined&&captureCacheRows&&rawParity&&!collectEvents?'0xfa':'0x3e8',
           [direction==='incoming'?'toAddress':'fromAddress']:address}
         if(pageKey)q.pageKey=pageKey
         const res=await fetch(rpcUrl,{method:'POST',headers:{'content-type':'application/json'},signal:controller.signal,
@@ -2373,14 +2441,14 @@ function stagedReceiptRpc(hash:string){
 }
 // Receipt proof for previously staged transfers. No new wallet discovery and
 // no reward allocation: all original transfer rows must match on-chain logs.
-async function verifyStagedReceipt(wallet:string,hash:string,block:number,events:any[],lots:any[],memo:ReturnType<typeof stagedReceiptMemo1035>){
+async function verifyStagedReceipt(wallet:string,hash:string,block:number,events:any[],lots:any[],memo:ReturnType<typeof stagedReceiptMemo1035>,stakingContracts:string[]=[],independentPair?:{tx:any,receipt:any}){
   const address=evmAddress(wallet)
   if(!address||!/^0x[0-9a-f]{64}$/.test(hash)||!Number.isSafeInteger(block)||block<1||
     events.length<1||events.length>250||events.some(e=>num(e?.block)!==block||
-      String(e?.hash||'').toLowerCase()!==hash)||!ALCHEMY_API_KEY)
+      String(e?.hash||'').toLowerCase()!==hash)||(!independentPair&&!ALCHEMY_API_KEY))
     throw new RpcDiagnosticError('staged_receipt','invalid_evidence')
   const call=stagedReceiptRpc(hash)
-  const {tx,receipt}=await memo.get(hash,block,call)
+  const {tx,receipt}=independentPair??await memo.get(hash,block,call)
   if(String(tx?.hash||'').toLowerCase()!==hash||String(receipt?.transactionHash||'').toLowerCase()!==hash||
     Number(BigInt(tx?.blockNumber||0))!==block||Number(BigInt(receipt?.blockNumber||0))!==block||
     receipt?.status!=='0x1'||!Array.isArray(receipt?.logs))
@@ -2435,7 +2503,45 @@ async function verifyStagedReceipt(wallet:string,hash:string,block:number,events
     '0x'+String(l.topics[1]).slice(-40).toLowerCase()===evmAddress(tx?.from))
   const principalTransfers=transferLogs.filter((l:any)=>l.from===evmAddress(tx?.from)&&
     l.to===evmAddress(tx?.to)&&BigInt(l.amountRaw)>0n)
+  // 10.85: use the already fetched receipt; only the observed Cave payout variant.
+  // A failed optional proof is never a failure of the existing raw receipt stage.
+  let claimProof1085:any=undefined
+  if(evmAddress(tx.to)==='0x8ab468a067983e617c37f2ee15419395caba73fb'&&
+    String(tx.input||'').slice(0,10).toLowerCase()==='0xdb3367ed'){
+    try{const {classifyCaveGoldPayout}=await import('./claim-valuation.mjs')
+      claimProof1085=classifyCaveGoldPayout({wallet:address,tx,receipt})
+    }catch{claimProof1085={status:'unverified',reason:'optional_proof_unavailable'}}
+  }
+  if(!claimProof1085&&transferLogs.some((t:any)=>
+    (t.token==='0x29280091fa7f3abe4739ad5f1f7c5287feaf7736'&&t.to===address)||
+    (t.token==='0x3dda9ea88136ecede768cd374a2af37219da55e7'&&t.from===address)||
+    (t.token==='0xf7d142a354322c7560250caa0e2a06c89649e4c2'&&t.from===address&&['0xaa59575f','0xdd467064','0x94b918de'].includes(String(tx.input||'').slice(0,10).toLowerCase()))||
+    (t.token==='0xaa90a8cdab8b8e902293a2817d1d286f66cbcec5'&&t.to===address)||
+    (t.token==='0xf7d142a354322c7560250caa0e2a06c89649e4c2'&&t.to===address&&
+      ['0x9a9e97a015ca65f48973835b45d4e28a99f89191','0xeae7ed373a00fae1dd8b88f1b97033938e0d0cdf'].includes(evmAddress(tx.to)||''))||
+    (t.to===address&&['0x30812dbe89b40b5b7ac1bc9134e82ebbc0b57995','0x72dcf845ae36401e82e681b0e063d0703bac0bba','0xc51c99af9d5c31d0c37d028500b2b344debdf188'].includes(t.token)))){
+    try{const {classifyAdditionalClaim}=await import('./claim-valuation.mjs')
+      claimProof1085=classifyAdditionalClaim({wallet:address,tx,receipt,core:verificationCore,lots,stakingContracts,
+        receiptEvidence:{receiptVerified:true,knownBridge:bridge,lifecycleLotMatches:relatedLots.length,
+          transactionSender:evmAddress(tx.from),calledContract:evmAddress(tx.to),
+          selector:String(tx.input||'').slice(0,10).toLowerCase(),transfers:transferLogs}})
+    }catch{claimProof1085={status:'unverified',reason:'optional_proof_unavailable'}}
+  }
+  // Record additional payment evidence even when the strict claim proof fails.
+  // No new RPC, no change to old finalizers, no inference of collateral from a transfer.
+  let claimPayments1085:any=undefined
+  if(transferLogs.some((t:any)=>
+    (t.to===address&&['0xf7d142a354322c7560250caa0e2a06c89649e4c2',
+      '0x29280091fa7f3abe4739ad5f1f7c5287feaf7736','0xaa90a8cdab8b8e902293a2817d1d286f66cbcec5',
+      '0x3dda9ea88136ecede768cd374a2af37219da55e7','0x30812dbe89b40b5b7ac1bc9134e82ebbc0b57995','0x72dcf845ae36401e82e681b0e063d0703bac0bba','0xc51c99af9d5c31d0c37d028500b2b344debdf188'].includes(t.token))||
+    (t.from===address&&['0xf7d142a354322c7560250caa0e2a06c89649e4c2','0x3dda9ea88136ecede768cd374a2af37219da55e7'].includes(t.token)))){
+    try{const {reviewClaimPayments}=await import('./claim-valuation.mjs')
+      claimPayments1085=reviewClaimPayments({wallet:address,tx,receipt,claim:claimProof1085})
+    }catch{claimPayments1085={status:'unverified',reason:'optional_payment_review_unavailable'}}
+  }
   return {receiptVerified:true,transferLogsMatched:matchedIndexes.size,receiptTransfers:transferLogs.length,
+    ...(claimProof1085?{claimProof1085}:{}),
+    ...(claimPayments1085?{claimPayments1085}:{}),
     transfers:transferLogs,
     referralMintTokens:[...new Set(referralMints.map((l:any)=>l.token))],
     referralPrincipalTransfers:principalTransfers.length,
@@ -2620,14 +2726,8 @@ async function onchainSmartNodeParent(wallet:string,deadline:number):Promise<{
 // Cache-first part of the manual SmartNode Upline traversal (max 20 levels).
 // Missing global edges/identities do not establish a negative or positive level.
 async function cachedReferralPathEvidence(sb:any,sender:string,owner:string){
-  const child=evmAddress(sender),target=evmAddress(owner),path:string[]=[]
-  if(!child||!target||child===target)return {verified:false,level:null,reason:'invalid_or_self'}
-  const seen=new Set<string>(),proofs:any[]=[]
   const deadline=Date.now()+16000
-  let cursor=child
-  for(let depth=1;depth<=20;depth++){
-    if(seen.has(cursor))return {verified:false,level:null,reason:'cycle'}
-    seen.add(cursor);path.push(cursor)
+  const result=await verificationCore.referralPath(evmAddress(sender),evmAddress(owner),async(cursor:string)=>{
     const {data,error}=await sb.from('tln_vow_smartnode_graph_cache')
       .select('parent_wallet,join_tx_hash,verified_at')
       .eq('chain_key','bsc').eq('child_wallet',cursor).limit(2)
@@ -2642,45 +2742,41 @@ async function cachedReferralPathEvidence(sb:any,sender:string,owner:string){
       parent=onchain.parent||null;source=onchain.source||'onchain_unavailable';hash=onchain.hash||null
       if(!parent)return {verified:false,level:null,reason:onchain.reason||'parent_unresolved'}
     }
-    proofs.push({child:cursor,parent,source,hash})
-    if(parent===target){
-      path.push(parent)
-      const {data:identities,error:identityError}=await sb.from('tln_vow_identity_global_cache')
-        .select('wallet_address,node_id,verified_at').eq('chain_key','bsc')
-        .in('wallet_address',path)
-      if(identityError)return {verified:false,level:null,reason:'identity_cache_unavailable'}
-      const byWallet=new Map<string,Set<string>>()
-      for(const item of identities||[]){
-        const address=evmAddress(item.wallet_address),node=String(item.node_id||'')
-        if(!address||!item.verified_at||!/^\d+$/.test(node)||node==='0')continue
-        if(!byWallet.has(address))byWallet.set(address,new Set())
-        byWallet.get(address)!.add(node)
-      }
-      if(path.some(w=>(byWallet.get(w)?.size||0)>1))
-        return {verified:false,level:null,reason:'identity_ambiguous'}
-      let onchainIdentities=0
-      for(const address of path){
-        if(byWallet.get(address)?.size===1)continue
-        if(Date.now()>deadline)return {verified:false,level:null,reason:'identity_time_budget'}
-        let raw:any
-        try{raw=await smartNodeRpc('eth_call',[{to:SMARTNODE_CONTRACT,
-          data:verificationCore.keccakSelector('nodeIdOf(address)')+address.slice(2).padStart(64,'0')},'latest'])}
-        catch{return {verified:false,level:null,reason:'identity_getter_unavailable'}}
-        if(typeof raw!=='string'||!/^0x[0-9a-f]{64}$/i.test(raw)||BigInt(raw)===0n)
-          return {verified:false,level:null,reason:'identity_unresolved'}
-        byWallet.set(address,new Set([BigInt(raw).toString()]));onchainIdentities++
-      }
-      return {verified:true,level:depth,source:proofs.some(p=>p.source!=='verified_global_graph')
-        ?'cache_plus_onchain':'verified_global_graph',path,proofs,
-        identityProof:onchainIdentities?'global_cache_plus_onchain_getter':'verified_global_identity_cache',
-        onchainIdentities}
-    }
-    if(seen.has(parent))return {verified:false,level:null,reason:'cycle'}
-    cursor=parent
+    return {parent,source,hash}
+  })
+  if(!result.verified)return result
+  const {path,proofs,level}=result
+  const {data:identities,error:identityError}=await sb.from('tln_vow_identity_global_cache')
+    .select('wallet_address,node_id,verified_at').eq('chain_key','bsc')
+    .in('wallet_address',path)
+  if(identityError)return {verified:false,level:null,reason:'identity_cache_unavailable'}
+  const byWallet=new Map<string,Set<string>>()
+  for(const item of identities||[]){
+    const address=evmAddress(item.wallet_address),node=String(item.node_id||'')
+    if(!address||!item.verified_at||!/^\d+$/.test(node)||node==='0')continue
+    if(!byWallet.has(address))byWallet.set(address,new Set())
+    byWallet.get(address)!.add(node)
   }
-  return {verified:false,level:null,reason:'max_depth'}
+  if(path.some((w:string)=>(byWallet.get(w)?.size||0)>1))
+    return {verified:false,level:null,reason:'identity_ambiguous'}
+  let onchainIdentities=0
+  for(const address of path){
+    if(byWallet.get(address)?.size===1)continue
+    if(Date.now()>deadline)return {verified:false,level:null,reason:'identity_time_budget'}
+    let raw:any
+    try{raw=await smartNodeRpc('eth_call',[{to:SMARTNODE_CONTRACT,
+      data:verificationCore.keccakSelector('nodeIdOf(address)')+address.slice(2).padStart(64,'0')},'latest'])}
+    catch{return {verified:false,level:null,reason:'identity_getter_unavailable'}}
+    if(typeof raw!=='string'||!/^0x[0-9a-f]{64}$/i.test(raw)||BigInt(raw)===0n)
+      return {verified:false,level:null,reason:'identity_unresolved'}
+    byWallet.set(address,new Set([BigInt(raw).toString()]));onchainIdentities++
+  }
+  return {verified:true,level,source:proofs.some((p:any)=>p.source!=='verified_global_graph')
+    ?'cache_plus_onchain':'verified_global_graph',path,proofs,
+    identityProof:onchainIdentities?'global_cache_plus_onchain_getter':'verified_global_identity_cache',
+    onchainIdentities}
 }
-async function attachManualRewardProofMatches(wallet:string,hash:string,receipt:any,snapshot:any,stakingContracts:string[],block:number,sb?:any){
+async function attachManualRewardProofMatches(wallet:string,hash:string,receipt:any,snapshot:any,stakingContracts:string[],block:number,sb?:any,historicalReplay=false){
   const referralFinal=verificationCore.manualReferralMintVerdict({
     sender:receipt?.transactionSender,
     staking:stakingContracts.includes(receipt?.calledContract)?{address:receipt.calledContract}:null,
@@ -2692,33 +2788,21 @@ async function attachManualRewardProofMatches(wallet:string,hash:string,receipt:
   // receipts, before the manual Step-5 strong/path decision. This is proof
   // metadata, NOT an additional reward classification or canonical claim.
   const referralMintCandidates:any[]=[]
-  const zero='0x'+'0'.repeat(40)
-  if(referralFinal.strong&&Array.isArray(receipt?.referralMintTokens)&&
-      Array.isArray(receipt?.transfers)&&receipt.receiptVerified===true){
-    for(const token of receipt.referralMintTokens){
-      const mintLogs=receipt.transfers.filter((t:any)=>t?.token===token&&
-        t?.from===zero&&t?.to===wallet&&/^0x[0-9a-f]+$/i.test(String(t?.amountRaw||''))&&
-        Number.isSafeInteger(t?.logIndex)&&t.logIndex>=0)
-      if(!mintLogs.length||mintLogs.length>400)continue
-      const logIndexes=mintLogs.map((t:any)=>t.logIndex)
-      if(new Set(logIndexes).size!==logIndexes.length)continue
-      const mintAmountRaw=mintLogs.reduce((n:bigint,t:any)=>n+BigInt(t.amountRaw),0n)
-      if(mintAmountRaw<=0n)continue
-      const allTokenLogs=receipt.transfers.filter((t:any)=>t?.token===token)
-      const walletNetRaw=allTokenLogs.reduce((n:bigint,t:any)=>n+
-        (t.to===wallet?BigInt(t.amountRaw):0n)-
-        (t.from===wallet?BigInt(t.amountRaw):0n),0n)
-      if(walletNetRaw<=0n)continue
-      referralMintCandidates.push({token,kind:'referral_mint_strong',
-        mintAmountRaw:mintAmountRaw.toString(),mintLogIndexes:logIndexes,
-        walletNetRaw:walletNetRaw.toString(),receiptVerified:true,
-        storedEvidenceOnly:true})
+  if(referralFinal.strong&&receipt.receiptVerified===true&&Array.isArray(receipt.referralMintTokens)){
+    for(const token of new Set(receipt.referralMintTokens)){
+      const mint=verificationCore.referralMint(receipt.transfers,token,wallet)
+      if(mint)referralMintCandidates.push(mint)
     }
   }
-  const referralPath=referralMintCandidates.length&&sb
+  // The existing live referral path can use latest-state getters. It must not
+  // be used as proof of a historical referral relationship during backfill.
+  const pending={verified:false,level:null,reason:'historical_referral_path_pending'}
+  const needsArchive=(c:any)=>historicalReplay||verificationCore.needsArchiveReferral(receipt,c.token)
+  const live=referralMintCandidates.some(c=>!needsArchive(c))&&sb
     ?await cachedReferralPathEvidence(sb,receipt.transactionSender,wallet)
     :{verified:false,level:null,reason:'no_candidate_or_cache'}
   for(const candidate of referralMintCandidates){
+    const referralPath=needsArchive(candidate)?pending:live
     candidate.referralPathVerified=referralPath.verified===true
     candidate.referralLevel=referralPath.level
     candidate.referralPathEvidence=referralPath
@@ -3303,7 +3387,7 @@ async function storedRawProjectionPreview1036(sb:any,liveRange?:{from:number,to:
 }
 
 function reply(body: unknown, code = 200) {
-  return new Response(JSON.stringify(body), {status:code,headers:{'content-type':'application/json','cache-control':'no-store'}})
+  return new Response(JSON.stringify(body), {status:code,headers:{'content-type':'application/json','cache-control':'no-store','x-wallettracking-edge-build':'20261218-232944'}})
 }
 function dayCH() { return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Zurich',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()) }
 // 10.38: inventory only. Legacy cache objects are not trusted RPC proofs.
@@ -3379,6 +3463,96 @@ async function rawCadencePreview1039(sb:any,now=Date.now()){
   const statuses:Record<string,number>={};const results=data.map((r:any,i:number)=>{const status=rawCadenceClass1039(r,reference,now);statuses[status]=(statuses[status]||0)+1;return {walletNr:i+1,status,cursor:Number.isSafeInteger(r.last_scanned_block)?r.last_scanned_block:null,gapBlocks:status==='invalid_metadata'||status==='ahead_of_reference'?null:reference-r.last_scanned_block}})
   return {...base,ok:true,executed:true,referenceBlock:reference,referenceSource:'maximum_stored_raw_cursor',walletsSampled:data.length,catchupThresholdBlocks:100000,proposedRefreshHours:24,statuses,results}
 }
+async function runClaimRaw1085(sb:any,head:number,commit:boolean,selectedTarget?:any,leaseId?:string){
+  const {scanOneHistoricalRawWindow}=await import('./claim-history-raw.mjs')
+        return await scanOneHistoricalRawWindow({sb,head,commit,selectedTarget,leaseId,
+          probePrefix:leaseId&&NODEREAL_BSC_RPC_URL&&ALCHEMY_API_KEY?async(options:any)=>{
+            const {verifyInitialRawPrefix}=await import('./claim-prefix-1085.mjs')
+            return await verifyInitialRawPrefix({...options,
+              alchemyUrl:`https://bnb-mainnet.g.alchemy.com/v2/${encodeURIComponent(ALCHEMY_API_KEY)}`,
+              nodeUrl:NODEREAL_BSC_RPC_URL,fetchFn:fetch})
+          }:undefined,
+          probeIndexed:leaseId&&selectedTarget?.raw_cursor!=null&&NODEREAL_BSC_RPC_URL&&ALCHEMY_API_KEY?async(options:any)=>{
+            const {verifyIndexedRawWindow}=await import('./claim-indexed-raw-1090.mjs')
+            return await verifyIndexedRawWindow({...options,
+              alchemyUrl:`https://bnb-mainnet.g.alchemy.com/v2/${encodeURIComponent(ALCHEMY_API_KEY)}`,
+              nodeUrl:NODEREAL_BSC_RPC_URL,fetchFn:fetch})
+          }:undefined,
+          resolveWallet:async(row:any)=>await decryptOwnEvmAddress(await walletUserDecryptionKey(row.user_id),
+            row.user_id,row.wallet_id,row.ciphertext),
+          inspect:async(wallet:string,from:number,to:number,deadline:number)=>
+            await inspectWalletTransfers(wallet,from,to,to-from+1,
+              Object.keys(SCAN_CONTRACTS),false,true,false,0,true,deadline,1),
+          retryable:(error:any)=>['raw_cache_row_budget_exceeded','too_many_transfers','incomplete_pagination','timeout','network_or_validation_failure','adaptive_deadline'].includes(safeRpcDiagnostic(error).category)||
+            error?.message==='incomplete_raw_scan'})
+}
+
+// Daily candidate discovery has its own cache; generic and dual-index data remain separate.
+async function runClaimDiscovery1097(sb:any,head:number,target:any,leaseId:string){
+  const {scanOneDiscoveryRawWindow1097,discoverRewardWindow1097}=await import('./claim-discovery-raw-1097.mjs')
+  return await scanOneDiscoveryRawWindow1097({sb,head,target,leaseId,
+    resolveWallet:async(row:any)=>await decryptOwnEvmAddress(await walletUserDecryptionKey(row.user_id),row.user_id,row.wallet_id,row.ciphertext),
+    probe:async(options:any)=>await discoverRewardWindow1097({...options,
+      alchemyUrl:`https://bnb-mainnet.g.alchemy.com/v2/${encodeURIComponent(ALCHEMY_API_KEY)}`,fetchFn:fetch})})
+}
+
+async function runClaimReplay1085(sb:any,optionsOnly=false){
+  const {replayOneHistoricalCandidate}=await import('./claim-history-replay.mjs')
+        return await replayOneHistoricalCandidate({sb,leaseId:crypto.randomUUID(),requireIndependentReceipt:true,optionsOnly,
+          resolveWallet:async(row:any)=>{
+            const owner=await sb.from('wallets').select('id,user_id,is_own_wallet,evm_address_ciphertext,encryption_version,key_version')
+              .eq('id',row.wallet_id).eq('user_id',row.user_id).maybeSingle()
+            if(owner.error||!owner.data||owner.data.id!==row.wallet_id||owner.data.user_id!==row.user_id||
+              owner.data.is_own_wallet===false||owner.data.encryption_version!==1||owner.data.key_version!==1)throw Error('wallet_scope')
+            const wallet=await decryptOwnEvmAddress(await walletUserDecryptionKey(row.user_id),row.user_id,row.wallet_id,owner.data.evm_address_ciphertext)
+            const snapshot=await sb.from('tln_vow_staking_scan_cache').select('payload').eq('project_key','tln_vow')
+              .eq('chain_key','bsc').eq('cache_key','verified-discovery-results').eq('user_id',row.user_id).eq('wallet_id',row.wallet_id).maybeSingle()
+            if(snapshot.error)throw Error('snapshot_unavailable')
+            if(snapshot.data&&(snapshot.data.payload?.kind!=='verified_discovery_results'||evmAddress(snapshot.data.payload?.wallet)!==wallet))throw Error('snapshot_scope')
+            return {userId:row.user_id,walletId:row.wallet_id,ciphertext:owner.data.evm_address_ciphertext,wallet,snapshot:snapshot.data?.payload||null}
+          },
+          verifyReceipt:async({scope,event}:any)=>{
+            const registry=await sb.from('defi_staking_contracts').select('contract_address')
+              .eq('project_key','tln_vow').eq('chain_key','bsc').eq('enabled',true).limit(101)
+            if(registry.error||!Array.isArray(registry.data)||registry.data.length>100||registry.data.some((r:any)=>!evmAddress(r.contract_address)))throw Error('registry_unavailable')
+            const stakingContracts=registry.data.map((r:any)=>evmAddress(r.contract_address)!)
+            const lots=Array.isArray(scope.snapshot?.process?.lots)?scope.snapshot.process.lots:[]
+            const {fetchIndependentReceipt1097}=await import('./claim-independent-receipt-1097.mjs')
+            const pair=await fetchIndependentReceipt1097({txHash:event.hash,block:event.block,rpcUrl:NODEREAL_BSC_RPC_URL,fetchFn:fetch})
+            const receipt=await verifyStagedReceipt(scope.wallet,event.hash,event.block,[event],lots,stagedReceiptMemo1035(),stakingContracts,pair)
+            // Full existing receipt enrichment for new stage rows; no price RPC here.
+            const {optionProof,optionExtendedProof}=await import('./option-receipt-10110.mjs')
+            const options=optionProof(scope.wallet,event,pair)
+            const extended=optionExtendedProof(options,pair)
+            return {...await attachManualRewardProofMatches(scope.wallet,event.hash,receipt,scope.snapshot,stakingContracts,event.block,sb,true),claimReceiptSource1097:pair.source,claimReceiptBlockHash1097:pair.blockHash,...(options?{optionProof10110:options}:{}),...(extended?{optionExtended10112:extended}:{})}
+          }})
+}
+
+async function runReferral10105(sb:any){
+  if(!WALLET_MASTER_V1||!NODEREAL_BSC_RPC_URL)throw Error('referral_services_unavailable')
+  const {runHistoricalReferral}=await import('./legacy-referral-10105.mjs')
+  return await runHistoricalReferral({sb,url:NODEREAL_BSC_RPC_URL,fetchFn:fetch,
+    selector:(s:string)=>verificationCore.keccakSelector(s),
+    decrypt:async(w:any)=>await decryptOwnEvmAddress(await walletUserDecryptionKey(w.user_id),w.user_id,w.wallet_id,w.cipher)})
+}
+async function runLoan10104(sb:any){
+  if(!WALLET_MASTER_V1||!NODEREAL_BSC_RPC_URL)throw Error('loan_services_unavailable')
+  const {runLoanReturn}=await import('./loan-return-10104.mjs')
+  return await runLoanReturn({sb,rpcUrl:NODEREAL_BSC_RPC_URL,fetchFn:fetch,loadEthers:async()=>await import('npm:ethers@6.6.0'),
+    decrypt:async(w:any)=>await decryptOwnEvmAddress(await walletUserDecryptionKey(w.user_id),w.user_id,w.wallet_id,w.evm_address_ciphertext)})
+}
+
+async function runClaimFacts1085(sb:any){
+  const {enrichOneHistoricalClaim}=await import('./claim-historical-facts.mjs')
+        return await enrichOneHistoricalClaim({sb,leaseId:crypto.randomUUID(),rpcUrl:NODEREAL_BSC_RPC_URL,ethRpcUrl:TLN_LPT_ETH_ARCHIVE_RPC_URL,
+          loadEthers:async()=>await import('npm:ethers@6.6.0'),fetchFn:fetch})
+}
+
+async function runClaimCost1085(sb:any){
+  const {retryOneStagedClaim}=await import('./claim-price-retry.mjs')
+        return await retryOneStagedClaim({sb,loadEthers:async()=>await import('npm:ethers@6.6.0'),rpcUrl:NODEREAL_BSC_RPC_URL,fetchFn:fetch,leaseId:crypto.randomUUID()})
+}
+
 async function handleRewardRequest(req: Request): Promise<Response> {
   if(req.method !== 'POST') return reply({ok:false,error:'Method not allowed'},405)
   if(!SECRET || !SUPABASE_URL || !SERVICE) return reply({ok:false,error:'Worker not configured'},503)
@@ -3391,6 +3565,121 @@ async function handleRewardRequest(req: Request): Promise<Response> {
   try {
     const sb=createClient(SUPABASE_URL,SERVICE,{auth:{persistSession:false,autoRefreshToken:false}})
     const body=await req.json().catch(()=>({}))
+    // Daily bounded join-event catch-up, no externally supplied registry/window.
+    if(body?.mode==='team-graph-delta-1085'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Graph mode accepts no options'},400)
+      if(!NODEREAL_BSC_RPC_URL)return reply({ok:false,error:'Graph RPC unavailable'},503)
+      try{
+        const {runGraphDelta}=await import('./team-graph-delta-1085.mjs')
+        const result=await runGraphDelta({sb,rpcUrl:NODEREAL_BSC_RPC_URL,fetchFn:fetch,
+          loadEthers:async()=>await import('npm:ethers@6.6.0')})
+        return reply({mode:body.mode,...result},result.ok?200:503)
+      }catch{return reply({ok:false,mode:body.mode,error:'Team event window unavailable'},503)}
+    }
+    // Verified partner vUSD check, no user/client-supplied addresses.
+    // Existing secret-protected entry point; this branch does not run other jobs.
+    if(body?.mode==='partner-vusd-daily-1085'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Partner mode accepts no options'},400)
+      if(!WALLET_MASTER_V1||!ALCHEMY_API_KEY)return reply({ok:false,error:'Partner balance services unavailable'},503)
+      try{
+        const {runPartnerVusdCheck}=await import('./partner-vusd-1085.mjs')
+        const result=await runPartnerVusdCheck({sb,apiKey:ALCHEMY_API_KEY,fetchFn:fetch,
+          loadEthers:async()=>await import('npm:ethers@6.6.0'),
+          loadRoots:async()=>{
+            const roots=await coverageRows(sb,'wallets','id,user_id,is_own_wallet,encryption_version,key_version,evm_address_ciphertext,evm_address',
+              q=>q.order('id').or('is_own_wallet.is.null,is_own_wallet.eq.true'))
+            const addresses:string[]=[],keys=new Map<string,CryptoKey>()
+            for(const row of roots){
+              if(!row.evm_address_ciphertext){
+                if(row.evm_address)throw Error('unencrypted_wallet_root')
+                continue
+              }
+              if(row.encryption_version!==1||row.key_version!==1||!row.id||!row.user_id)throw Error('root_encryption')
+              let key=keys.get(row.user_id)
+              if(!key){key=await walletUserDecryptionKey(row.user_id);keys.set(row.user_id,key)}
+              const address=await decryptOwnEvmAddress(key,row.user_id,row.id,row.evm_address_ciphertext,true)
+              if(address)addresses.push(address)
+            }
+            return addresses
+          }})
+        return reply({mode:body.mode,...result})
+      }catch{return reply({ok:false,mode:body.mode,error:'Partner vUSD check unavailable'},503)}
+    }
+    // Canonical read projection of persisted evidence, aggregate only.
+    if(body?.mode==='claim-ledger-preview-1085'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Read-only mode accepts no options'},400)
+      if(!WALLET_MASTER_V1)return reply({ok:false,error:'Wallet decryption unavailable'},503)
+      try{
+        const {previewClaimLedgers}=await import('./claim-ledger.mjs')
+        const result=await previewClaimLedgers({sb,resolveWallet:async(w:any)=>
+          await decryptOwnEvmAddress(await walletUserDecryptionKey(w.user_id),w.user_id,w.id,w.evm_address_ciphertext)})
+        return reply(result,result.ok?200:503)
+      }catch{return reply({ok:false,mode:body.mode,error:'Claim source projection unavailable'},503)}
+    }
+    // Daily history: bounded server-only phase, no externally chosen wallet or range.
+    if(body?.mode==='historical-referral-10105'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'No options'},400)
+      try{return reply(await runReferral10105(sb),200)}catch{return reply({ok:false,status:'referral_unavailable'},503)}
+    }
+    if(body?.mode==='loan-return-10104'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'No options'},400)
+      try{return reply(await runLoan10104(sb),200)}catch{return reply({ok:false,status:'loan_unavailable'},503)}
+    }
+    if(body?.mode==='claim-daily-1085'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Daily mode accepts no options'},400)
+      try{
+        const {runClaimDailyStep}=await import('./claim-daily-1085.mjs')
+        const result=await runClaimDailyStep({sb,leaseId:crypto.randomUUID(),rawTargetRpc:'wallettracking_tln_claim_daily_discovery_target_1097',
+          headFn:async()=>{if(!ALCHEMY_API_KEY||!WALLET_MASTER_V1)throw Error('raw_services_unavailable');return await bscHead()},
+          scanRaw:async(head:number,target:any,leaseId:string)=>{if(!WALLET_MASTER_V1||!ALCHEMY_API_KEY)throw Error('raw_services_unavailable');return await runClaimDiscovery1097(sb,head,target,leaseId)},
+          runReplay:async()=>{if(!WALLET_MASTER_V1||!NODEREAL_BSC_RPC_URL)throw Error('receipt_services_unavailable');return await runClaimReplay1085(sb)},
+          runFacts:()=>runClaimFacts1085(sb),runCost:()=>runClaimCost1085(sb)})
+        // Only after the phase lease has been released. Never change the claim outcome.
+        if(result.attempted===1&&result.phase==='facts'){
+          const referral=await runReferral10105(sb).catch(()=>({ok:false,status:'referral_unavailable'}))
+          return reply({mode:body.mode,...result,referral},result.ok?200:503)
+        }
+        const loan=result.attempted===1&&result.phase==='replay'?await runLoan10104(sb).catch(()=>({ok:false,status:'loan_unavailable'})):null
+        if(loan)return reply({mode:body.mode,...result,loan},result.ok?200:503)
+        return reply({mode:body.mode,...result},result.ok?200:503)
+      }catch{return reply({ok:false,mode:body.mode,error:'Daily claim phase unavailable'},503)}
+    }
+    // All-wallet raw history, separate from the existing relevance-filtered cron.
+    if(body?.mode==='claim-history-raw-scan-1085'){
+      const commit=body?.commit===true
+      if(Object.keys(body).some(k=>!['mode','commit','confirm'].includes(k))||
+        (commit?body.confirm!=='single-all-wallet-raw-window':('commit' in body||'confirm' in body)))
+        return reply({ok:false,error:'Preview accepts only mode; write requires explicit single-window confirmation'},400)
+      if(!WALLET_MASTER_V1||!ALCHEMY_API_KEY)return reply({ok:false,error:'Historical raw services unavailable'},503)
+      try{
+        const result=await runClaimRaw1085(sb,await bscHead(),commit)
+        return reply({mode:body.mode,...result})
+      }catch{return reply({ok:false,mode:body.mode,error:'Historical raw scan unavailable or changed; no confirmed progress'},503)}
+    }
+    // 10.85 historical replay: all cached wallet scopes, never client-supplied addresses.
+    if(body?.mode==='claim-history-replay-1085'||body?.mode==='options-proof-10110'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'History mode accepts no options'},400)
+      if(!WALLET_MASTER_V1||!NODEREAL_BSC_RPC_URL)return reply({ok:false,mode:body.mode,error:'Historical receipt services unavailable'},503)
+      try{
+        const result=body.mode==='options-proof-10110'?await runClaimReplay1085(sb,true):await runClaimReplay1085(sb)
+        return reply({mode:body.mode,...result})
+      }catch{return reply({ok:false,mode:body.mode,error:'Historical receipt replay unavailable'},503)}
+    }
+    // One historical fact from persisted legacy/staged claim evidence.
+    if(body?.mode==='claim-historical-facts-1085'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Historical fact mode accepts no options'},400)
+      try{
+        const result=await runClaimFacts1085(sb)
+        return reply({mode:body.mode,...result})
+      }catch{return reply({ok:false,mode:body.mode,error:'Historical claim facts unavailable'},503)}
+    }
+    // Server-only retry for proven staged claims; no receipt or raw scan replay.
+    if(body?.mode==='claim-price-retry-1085'){
+      if(Object.keys(body).some(k=>k!=='mode'))return reply({ok:false,error:'Retry mode accepts no options'},400)
+      try{const result=await runClaimCost1085(sb)
+        return reply({mode:body.mode,...result})
+      }catch{return reply({ok:false,mode:body.mode,error:'Historical claim price retry unavailable'},503)}
+    }
     if(body?.mode==='stored-raw-evidence-cost-live-preview'){
       if(body.confirm!=='single-live-stored-raw-evidence-cost'||Object.keys(body).some(k=>!['mode','confirm'].includes(k)))
         return reply({ok:false,error:'Explicit fixed-window confirmation required'},400)
@@ -4059,7 +4348,6 @@ async function handleRewardRequest(req: Request): Promise<Response> {
       if(contracts.error)return reply({ok:false,mode,error:'Staking registry unavailable; nothing saved',persisted:false},503)
       const registry=new Set((contracts.data||[]).map((x:any)=>evmAddress(x.contract_address)).filter(Boolean))
       const eligible:any[]=[];let skippedExisting=0,skippedIncomplete=0
-      const zero='0x'+'0'.repeat(40)
       for(const row of staging){
         const owner=String(row.user_id)+'|'+String(row.wallet_id)
         const snapshot=byWallet.get(owner)?.payload,receipt=row.evidence
@@ -4086,19 +4374,13 @@ async function handleRewardRequest(req: Request): Promise<Response> {
             !Array.isArray(candidate.mintLogIndexes)||!candidate.mintLogIndexes.length){
             skippedIncomplete++;continue
           }
-          const mints=receipt.transfers.filter((t:any)=>t.token===token&&t.from===zero&&t.to===wallet)
-          const indices=mints.map((t:any)=>t.logIndex)
-          if(!mints.length||indices.length!==new Set(indices).size||
-            indices.length!==candidate.mintLogIndexes.length||
-            !indices.every((n:number)=>candidate.mintLogIndexes.includes(n))){
-            skippedIncomplete++;continue
-          }
-          const minted=mints.reduce((n:bigint,t:any)=>n+BigInt(t.amountRaw),0n)
-          const net=receipt.transfers.filter((t:any)=>t.token===token)
-            .reduce((n:bigint,t:any)=>n+(t.to===wallet?BigInt(t.amountRaw):0n)-
-              (t.from===wallet?BigInt(t.amountRaw):0n),0n)
-          if(minted<=0n||net<=0n||candidate.mintAmountRaw!==minted.toString()||
-            candidate.walletNetRaw!==net.toString()){
+          // These TLN routes require the archived block and the atomic SQL writer.
+          if(verificationCore.needsArchiveReferral(receipt,token)){skippedIncomplete++;continue}
+          const mint=verificationCore.referralMint(receipt.transfers,token,wallet)
+          const claim=verificationCore.referralClaim(mint,path,sender,wallet,receipt.calledContract,hash,block)
+          if(!claim||candidate.mintAmountRaw!==claim.amount_raw||candidate.walletNetRaw!==claim.wallet_net_raw||
+             candidate.mintLogIndexes.length!==claim.mint_log_indexes.length||
+             !claim.mint_log_indexes.every((n:number)=>candidate.mintLogIndexes.includes(n))){
             skippedIncomplete++;continue
           }
           const existing=(Array.isArray(snapshot?.globals?.claimReferenceResult?.strong)?
@@ -4106,12 +4388,7 @@ async function handleRewardRequest(req: Request): Promise<Response> {
             .some((r:any)=>String(r?.hash||'').toLowerCase()===hash&&
               (r?.mints||[]).some((m:any)=>evmAddress(m?.token)===token))
           if(existing){skippedExisting++;continue}
-          eligible.push({user_id:row.user_id,wallet_id:row.wallet_id,chain_key:'bsc',
-            tx_hash:hash,token_address:token,block_number:block,amount_raw:minted.toString(),
-            wallet_net_raw:net.toString(),staking_contract:evmAddress(receipt.calledContract),
-            mint_log_indexes:[...indices].sort((a:number,b:number)=>a-b),partner_wallet:sender,
-            referral_level:candidate.referralLevel,
-            proof_kind:'manual_step5_strong_verified_receipt_and_parent_path'})
+          eligible.push({user_id:row.user_id,wallet_id:row.wallet_id,...claim})
         }
       }
       if(commit&&eligible.length){
@@ -4278,10 +4555,19 @@ async function handleRewardRequest(req: Request): Promise<Response> {
       const evidence:any[]=[]
       try{
         for(const item of batch)evidence.push(await attachManualRewardProofMatches(item.wallet,item.hash,
-          await verifyStagedReceipt(item.wallet,item.hash,item.block,item.events,item.lots,receiptMemo),item.snapshot,stakingContracts,item.block,sb))
+          await verifyStagedReceipt(item.wallet,item.hash,item.block,item.events,item.lots,receiptMemo,stakingContracts),item.snapshot,stakingContracts,item.block,sb))
       }catch(e){console.error('TLN receipt evidence failed',safeRpcDiagnostic(e))
         return reply({ok:false,mode,error:'Receipt or staged transfer mismatch; no receipt evidence saved',
           rpcDiagnostic:safeRpcDiagnostic(e),persisted:false},503)}
+      // Optional valuation, isolated from canonical ledgers and raw progression.
+      // At most one proven claim per batch; no extra price RPC for unrelated receipts.
+      if(evidence.some(e=>e.claimProof1085?.status==='proven')){
+        try{const {enrichOneStagedClaim}=await import('./claim-price-adapter.mjs')
+          await enrichOneStagedClaim({evidence,sb,loadEthers:async()=>await import('npm:ethers@6.6.0'),
+            rpcUrl:NODEREAL_BSC_RPC_URL,fetchFn:fetch})
+        }catch{for(const e of evidence)if(e.claimProof1085?.status==='proven')
+          e.claimValuation1085={status:'pending',reason:'optional_price_module_unavailable'}}
+      }
       const insertRows=batch.map((item,i)=>({user_id:item.userId,wallet_id:item.walletId,
         chain_key:'bsc',tx_hash:item.hash,block_number:item.block,evidence:evidence[i],
         reward_classification_verified:false}))
@@ -4526,7 +4812,7 @@ async function handleRewardRequest(req: Request): Promise<Response> {
           try{
             for(const [hash,events] of txs)receipts.push({hash,block:events[0].block,
               evidence:await attachManualRewardProofMatches(target.wallet,hash,
-                await verifyStagedReceipt(target.wallet,hash,events[0].block,events,matchingLots,receiptMemo),targetSnapshot,stakingContracts,events[0].block,sb)})
+                await verifyStagedReceipt(target.wallet,hash,events[0].block,events,matchingLots,receiptMemo,stakingContracts),targetSnapshot,stakingContracts,events[0].block,sb)})
           }catch(e){
             console.error('TLN immediate receipt verification failed',safeRpcDiagnostic(e))
             return reply({ok:false,mode,error:'Transfer chunk staged; receipt proof failed and is retryable',

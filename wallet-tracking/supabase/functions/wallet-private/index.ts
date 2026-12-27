@@ -1,3 +1,5 @@
+// 10.93: shared historical TLN+ price-route absence proof; no zero-price substitution.
+// Phase 10.89 · Build 20261218-221419: eigener EVM-Claims-Scope, kein Partner oder verschlüsseltes Leerfeld.
 // Phase 7.43 · 08.10.2026 00:52:11 CEST: DAO1-Metadaten-404 sauber behandeln und Abrufe deduplizieren; Recovery nur für bestehende Konten. Build 20261008-005211.
 // Phase 7.42 · 06.10.2026 13:54:49 CEST: Endgültige Kontolöschung mit serverseitiger Admin-Sperre; Datenreset erhält Adminrechte; neutrale Registrierungsmeldung. Build 20261006-135449.
 // Phase 7.33 · 05.10.2026 02:00:33 CEST: Partnernamen DAO1/APTMDAO/TLN-VOW mit nutzerbegrenztem Service-Zugriff; TLN-Sammelspeicherung bewahrt DAO-Aliase. Build 20261005-020033.
@@ -26,7 +28,7 @@ function json(data: unknown, status = 200): Response {
     status,
     headers: {
       'cache-control': 'no-store',
-      'x-wallettracking-edge-build': '20261214-200200',
+      'x-wallettracking-edge-build': '20261218-104507',
     },
   })
 }
@@ -1516,6 +1518,63 @@ export default {
 
       // Migration 087: Tabellenzugriff nur serverseitig. userId stammt ausschliesslich
       // aus verifizierten Claims; Alias-Helper begrenzen jede Operation auf diesen User.
+      // Server-derived scope only; the browser cannot supply roots, user IDs
+      // or partner addresses. Read only confirmed facts from the global cache.
+      if (action === 'tln_claims_read_1085') {
+        if (Object.keys(body).some(k => !['action','wallet_id'].includes(k)) ||
+            typeof body.wallet_id!=='string') return json({ok:false,error:'Ungültiger Wallet-Parameter.'},400)
+        // The independent cron-secret endpoint remains unchanged. Here the
+        // existing withSupabase user authentication is the only entry point.
+        const {readOwnTlnClaims}=await import('./tln-claim-read-1085.mjs')
+        const r=await readOwnTlnClaims({service:serviceSupabaseClient(),userId,walletId:body.wallet_id,
+          decryptAddress:async(w:any)=>(await decryptKnownField(key,userId,w.id,w.evm_address_ciphertext,
+            ['wallets.evm_address_ciphertext','wallets.evm_address'])).toLowerCase()})
+        if(r.code!==200)return json({ok:false,status:r.status},r.code)
+        return json({ok:true,action,...r.data})
+      }
+
+      if (action === 'tln_options_read_10110') {
+        if (Object.keys(body).some(k => !['action','wallet_id'].includes(k)) ||
+            typeof body.wallet_id!=='string') return json({ok:false,error:'Ungültiger Wallet-Parameter.'},400)
+        // The independent cron-secret endpoint remains unchanged. Here the
+        // existing withSupabase user authentication is the only entry point.
+        const {readOwnTlnOptions}=await import('./tln-options-read-10110.mjs')
+        const r=await readOwnTlnOptions({service:serviceSupabaseClient(),userId,walletId:body.wallet_id,
+          decryptAddress:async(w:any)=>(await decryptKnownField(key,userId,w.id,w.evm_address_ciphertext,
+            ['wallets.evm_address_ciphertext','wallets.evm_address'])).toLowerCase()})
+        if(r.code!==200)return json({ok:false,status:r.status},r.code)
+        return json({ok:true,action,...r.data})
+      }
+
+      if (action === 'team_vusd_balances_1085') {
+        if (Object.keys(body).some(k => k !== 'action')) return json({ ok: false, error: 'Keine Adressparameter erlaubt.' }, 400)
+        const service = serviceSupabaseClient(), roots = new Set<string>(), tracked = new Set<string>()
+        let complete = false
+        for (let page = 0; page < 20; page++) {
+          const { data, error } = await service.from('wallets')
+            .select('id,user_id,is_own_wallet,encryption_version,key_version,evm_address_ciphertext,evm_address')
+            .eq('user_id', userId).order('id', { ascending: true }).range(page*500, page*500+499)
+          if (error || !Array.isArray(data)) throw new Error('Partner-Wallet-Scope nicht verfügbar.')
+          for (const row of data) {
+            if (row.user_id !== userId || Number(row.encryption_version)!==ENCRYPTION_VERSION || Number(row.key_version)!==KEY_VERSION)
+              throw new Error('Ungültiger Partner-Wallet-Scope.')
+            if (!row.evm_address_ciphertext && row.evm_address) throw new Error('Unverschlüsselte Wallet-Adresse.')
+            const address = (await decryptKnownField(key,userId,String(row.id),row.evm_address_ciphertext,
+              ['wallets.evm_address_ciphertext','wallets.evm_address'])).toLowerCase()
+            if (!address) continue
+            if (!/^0x[0-9a-f]{40}$/.test(address)) throw new Error('Ungültige Wallet-Adresse.')
+            tracked.add(address)
+            if (row.is_own_wallet!==false) roots.add(address)
+          }
+          if (data.length<500) { complete=true; break }
+        }
+        if (!complete) throw new Error('Wallet-Scope unvollständig.')
+        const { data, error } = await service.rpc('wallettracking_tln_partner_vusd_read_1085',
+          {p_roots:[...roots],p_tracked:[...tracked]})
+        if (error||!data||!Array.isArray(data.rows)) throw new Error('Partner-vUSD-Bestände nicht verfügbar.')
+        return json({ok:true,action,summary:data})
+      }
+
       if (action === 'team_alias_list') {
         const aliases = await listAliases(serviceSupabaseClient(), key, userId)
         return json({ ok: true, action, aliases })

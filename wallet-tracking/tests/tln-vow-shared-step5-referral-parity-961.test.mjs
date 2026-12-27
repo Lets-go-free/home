@@ -15,7 +15,7 @@ assert.equal(candidate.strong,false);assert.equal(candidate.candidate,true);
 assert.equal(shared({sender:own,staking:{},principalTransfers:[{}],stakeEvents:[]},own).strong,false);
 assert.equal(shared({sender:foreign,staking:null,principalTransfers:[],stakeEvents:[{}]},own).strong,true);
 assert.equal(shared({sender:foreign,staking:null,principalTransfers:[{}],stakeEvents:[]},own).candidate,false);
-assert.ok(browser.includes('WT_TLN_REWARD_VERIFICATION_CORE.manualReferralMintVerdict(r,wallet)'));
+assert.ok(browser.includes('WT_TLN_REWARD_VERIFICATION_CORE.manualReferralMintVerdict('));
 assert.ok(edge.includes("mode==='historical-referral-step5-parity'"));
 assert.ok(edge.includes('verificationCore.manualReferralMintVerdict(x,wallet)'));
 console.log('9.61 manual Step-5 final referral evidence shared and auditable');

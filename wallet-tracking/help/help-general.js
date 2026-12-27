@@ -78,7 +78,7 @@ const articles = [
       "Prüfe die angezeigte Wallet und die Angaben.",
       "Bestätige oder ignoriere einen Treffer nur, wenn du ihn nachvollziehen kannst."
     ],
-    "note": "Eine neue Wallet kann noch im ersten Datenaufbau sein.",
+    "note": "Eine neue Wallet kann noch im ersten Datenaufbau sein. Ein vUSD-Hinweis erscheint pro eigenen oder Partner-Wallet (auch Partner im verifizierten TLN-Team-Baum) bei einem bewertbaren gespeicherten vUSD-Bestand von mehr als 1 USD (Ethereum und BSC zusammen, v$ ausgenommen), unabhängig vom Personenfilter. Die Team-Bestände werden separat täglich geprüft; unvollständige oder noch nicht aktualisierte Bestände sind als offen gekennzeichnet. Neu verifizierte Team-Beziehungen ergänzen den laufenden Tagesplan, ohne erfolgreich geprüfte Bestände desselben Tages erneut abzufragen. Ein aktueller Event-Scan allein bedeutet nicht, dass sämtliche migrierten Team-Beziehungen nachgewiesen sind. Ein veralteter Team-Graph wird separat gemeldet, da neue Partner in diesem Fall noch fehlen können. Fehlende Kurse oder Bestände werden nicht als Null oder Dollar-Parität angenommen. Der Hinweis führt keine Transaktion aus.",
     "keywords": "aufgaben fehler",
     "scope": "general"
   },
@@ -191,10 +191,10 @@ const articles = [
     "title": "DAO1 / APTMDAO öffnen",
     "answer": "Die DAO1/APTMDAO-Projektansicht fasst deine Miner-Bots, Auszahlungen, Empfehlungsvergütungen und Partneraktivitäten zusammen. Du kannst einzelne Wallets oder die angebotene Gesamtansicht verwenden, um deine Aktivitäten nachzuvollziehen.",
     "steps": [
-      "Öffne Dashboard → DeFi-Projekte → DAO1, sofern das Projekt angezeigt wird.",
+      "Öffne Dashboard → DeFi-Projekte → DAO1.",
       "Wähle den gewünschten Untertab oder Hilfe."
     ],
-    "note": "Die DAO-Hilfe ist auch hier in der zentralen Hilfe verfügbar.",
+    "note": "Die DAO-Hilfe ist auch hier in der zentralen Hilfe verfügbar. Seit 10.86 sind TLN / VOW und DAO1 bereits mit mindestens einem gespeicherten eigenen EVM-Wallet zugänglich, auch ohne Bestände, Kurse oder Projektcache. Bisherige bestandsbasierte Zugänge bleiben erhalten. Die Anzeige ist kein Beteiligungsnachweis und startet keine zusätzlichen Blockchain-Abfragen.",
     "keywords": "miner aptm",
     "scope": "general"
   },
@@ -206,7 +206,7 @@ const articles = [
       "Öffne Dashboard → DeFi-Projekte → TLN / VOW.",
       "Wähle den gewünschten Untertab oder Hilfe."
     ],
-    "note": "Die TLN/VOW-Hilfe ist auch hier in der zentralen Hilfe verfügbar.",
+    "note": "Die TLN/VOW-Hilfe ist auch hier in der zentralen Hilfe verfügbar. Seit 10.86 sind TLN / VOW und DAO1 bereits mit mindestens einem gespeicherten eigenen EVM-Wallet zugänglich, auch ohne Bestände, Kurse oder Projektcache. Bisherige bestandsbasierte Zugänge bleiben erhalten. Die Anzeige ist kein Beteiligungsnachweis und startet keine zusätzlichen Blockchain-Abfragen.",
     "keywords": "tln vow member rewards",
     "scope": "general"
   },
@@ -245,7 +245,7 @@ const articles = [
       "Öffne Partneraktivitäten, um Käufe zu prüfen.",
       "Nutze bei fehlenden Käufen Partnerkäufe aktualisieren."
     ],
-    "note": "Die serverseitige automatische Partnerkaufprüfung ist noch offen.",
+    "note": "Bot-Namen werden unabhängig vom Kaufpreis aus bekannten NFT-Namen und verfügbaren Instanz-Metadaten ermittelt. Die NFT-ID bleibt immer sichtbar; Name nicht ermittelt bedeutet fehlende Namen-Evidenz, nicht fehlender Besitz. Ein Mint ohne Zahlung in dieser TX belegt keinen kostenlosen Kauf. Die serverseitige automatische Partnerkaufprüfung ist noch offen.",
     "keywords": "baum did bot kauf",
     "scope": "dao1"
   },
@@ -308,8 +308,22 @@ const articles = [
       "Wähle die Wallet und prüfe Laufzeit, gebundenen Bestand und Rewards.",
       "Vergleiche bei abgeschlossenen Positionen die tatsächliche Auszahlung."
     ],
-    "note": "Vertragsende bedeutet nicht automatisch Unstake.",
+    "note": "Vertragsende bedeutet nicht automatisch Unstake. Historische Claim-Bewertung (10.85): ursprüngliche TLN-Rewards (auch Bonus und Referral) erst bei nachgewiesener Einlösung in TLN+, LPT, PCLP oder vUSD zum historischen Kurs des erhaltenen Assets bewerten; TLNx erst bei Einlösung in v$. Direkte Auszahlungen von TLN+ und TLNGOLD werden am Auszahlungsblock bewertet. Nicht nachgewiesene Einlösungen und fehlende historische Kurse bleiben offen. Gas (inklusive belegter zusätzlicher 0,001 BNB Servicezahlung) wird pro Transaktion nur einmal berücksichtigt. VOW-Claim-Gebühren und ggf. nachgewiesene Collateral-Deposits werden getrennt ausgewiesen. Der Nettoertrag nach Kosten bleibt bei fehlenden Belegen offen; ein bekannter Bruttowert ist kein vollständiger Nettoertrag.",
     "keywords": "lpt pclp stake",
+    "scope": "tlnvow"
+  },
+  {"group": "TLN / VOW", "title": "Darlehen & Collateral", "answer": "Hier siehst du besicherte TLN-Darlehen getrennt von den Erträgen. Die bisherige Ansicht Loans für Optionen und Rebounds bleibt erhalten.", "steps": ["Wähle deine eigene Wallet oder alle eigenen EVM-Wallets.", "Vergleiche Bezug, Rückzahlung und die beiden VOW-Bewegungen. Über die Transaktionslinks kannst du die Belege prüfen.", "Lies den offenen Bestand zum 31. Dezember in Schweizer Zeit ab. Fehlt die Bestätigung einer vollständigen Rückgabe, ist der angezeigte Stand vorläufig."], "note": "Bei der Rückzahlung gehen 98,4 % an den Contract und 1,6 % an den Reduktionsempfänger. Beides zusammen ist der Wallet-Abgang. Beim Bezug trägt der Contract den separaten Abgang. BNB-Gas wird je Transaktion bewertet. Fehlende Kurse sind keine Nullwerte. Belegstand neu laden liest gespeicherte Daten. Für frühere Staking-Rewards siehe Staking/Rewards und Claims. Die Darstellung legt keine steuerliche Behandlung fest.", "keywords": "Darlehen Rückzahlung VOW Sicherheiten vUSD Collateral", "scope": "tlnvow"},
+  {
+    "group": "TLN / VOW",
+    "title": "Historische Claims",
+    "answer": "TLN-Referral-Eingänge erscheinen mit dem bestätigten Level. Für bekannte Rewards ist keine Erst-Discovery nötig. Die Positionsermittlung bleibt separat. Käufe und Wallet-Transfers zählen nicht als Rewards. Der TLN-Eingang erzeugt keinen zusätzlichen USD-Ertrag. Ein bereits bestätigter Referral erscheint auch unter Claims. Das ist dieselbe Auszahlung. Die TLN-Bewertung erfolgt erst bei Einlösung. Überweisungen und eigene Käufe oder Swaps sind keine Referral-Rewards. Überweisungen anderer Wallets und eigene Käufe oder Swaps wie VOW → TLN+ bleiben ausserhalb der Claims und Ertragssummen. Sie bleiben für die Mengenbilanz erhalten. Ein Mint allein belegt keinen Reward. Bei Referral-Prüfung offen ist die erhaltene Menge belegt, die Zuordnung noch offen. Wähle Gesamte Historie und Alle für die Bewertung bei Einlösung, um auch aufgeschobene Beträge zu sehen. Vergleiche bei einer Einlösung den bisherigen Saldo einschliesslich früherer Restbeträge. Filtere zusätzlich nach Bewertung bei Einlösung (alle, aufgeschobene oder nicht aufgeschobene Einträge) und im lokalen DEV nach technischem Claim-Typ. Beide Filter gelten zusammen mit Wallet und Zeitraum. Bei mehreren Einträgen umfasst die gefilterte Anzeige immer die vollständige passende Transaktion samt belegter Kosten. Filterwechsel erfolgt lokal ohne neue Provider-Abfrage. Im lokalen DEV-Webserver erscheint unter der Bezeichnung der gespeicherte technische Claim-Typ (interne Klassifizierung, nicht Smartcontract-Originaltext). Fehlt ein Typ, wird dies ausdrücklich angezeigt. In der normalen Ansicht ist die Diagnosezeile ausgeblendet. Der Claims-Tab zeigt die gespeicherten, nachgewiesenen historischen Auszahlungen und Einlösungen deiner eigenen EVM-Wallets. Wallets ohne EVM-Adresse und Partner-Wallets werden nicht in persönlichen Claims verarbeitet. Partner bleiben im separaten Team-/vUSD-Bereich. Bekannte Brutto- und Netto-USD-Teilbeträge bleiben von den bisherigen Reward-Mengen getrennt.",
+    "steps": [
+      "Öffne Dashboard → DeFi-Projekte → TLN / VOW → Claims in der sichtbaren Projektnavigation neben Staking/Rewards.",
+      "Wähle alle eigenen EVM-Wallets oder eine einzelne Wallet und den Zeitraum.",
+      "Prüfe die Transaktionen, erhaltenen Token, historischen Kurse, Claim-Gebühren, Gas- und Servicekosten. Nutze Claims neu laden, um die gespeicherten Nachweise erneut zu lesen."
+    ],
+    "note": "TLN wird erst bei der nachgewiesenen Einlösung in TLN+, LPT, PCLP oder vUSD bewertet, TLNx erst bei Einlösung in v$. Bei vUSD zählt die tatsächlich erhaltene Menge nach einer Transferreduktion; keine zusätzliche Gebühr. Besicherte Darlehen sind aus den Claims und Erträgen ausgeklammert. Folge dem Link zu Darlehen & Collateral. Ein fehlender Preis, Zeitnachweis oder Kostennachweis ist kein Nullwert. Bei TLN+ kann der Archivnachweis zeigen, dass in der konfigurierten V2-Preisroute am Claim-Block kein Pool vorhanden war. Dann steht Historischer Kurs nicht verfügbar; Menge und belegter Zeitpunkt bleiben sichtbar, Brutto und Netto bleiben offen. Belegte Gebühren sowie Gas- und Servicekosten werden trotzdem als bekannte Teilbeträge angezeigt. Gas- und Servicekosten enthalten das Netzwerkgas (BNB-Netzwerkgebühr) und den belegten zusätzlichen BNB-Servicebetrag (Native-Call-Zahlung an den aufgerufenen Smartcontract). Beide Teilbeträge werden getrennt und zum historischen BNB-Kurs am Transaktionsblock ausgewiesen; der obere Betrag ist ihre Summe, soweit belegt. Die Claim-Gebühr wird separat ausgewiesen. Bewertung bei Einlösung beschreibt die Bewertungsregel für TLN/TLNx und nicht den tatsächlichen Einlösungsstand. Die Zahl offener Nachweise/Kurse bezieht sich nur auf die angezeigten Claims, nicht auf die vollständige Kandidatenliste. Providerfehler werden weiterhin erneut geprüft. Die Summen zeigen bekannte USD-Teilbeträge gerundet auf zwei Nachkommastellen; historische Stückkurse können mehr Stellen zeigen. Der Netto-Teilbetrag umfasst nur vollständig kostenbewertete Transaktionen. Eine unvollständige Historie ist ausdrücklich gekennzeichnet. Der vorbereitete Tagesjob ergänzt neue und ältere Nachweise schrittweise, nach seiner Freigabe; er ist noch nicht aktiviert. Pro neuem Kalendertag setzt er nur seine vier Verarbeitungsphasen zurück und übernimmt die bisher gespeicherten Rohdaten. Der Claim-Tagesjob sucht gezielt Transfers der bekannten Reward-Token (TLN, TLN+, TLNGOLD, LPT, PCLP, TLNx, bestehender Legacy-LP und v$), unabhängig vom auszahlenden Smartcontract. SIS oder andere fremde Token werden nicht für den Claim-Scan abgefragt. MR ist noch nicht enthalten, solange die Token-Adresse nicht nachgewiesen ist. Die separate Token-Historie beginnt bei Block 0, während alte gespeicherte Nachweise erhalten bleiben. Alchemy sucht die Reward-Transfers. NodeReal prüft anschliessend jeden neuen historischen Claim-Kandidaten mit Transaktion, Receipt und Blockhash. Auch TLN- und TLNx-Ausgänge werden geprüft; die Receipt-Prüfung allein belegt weder eine Einlösung noch den Reward-Ursprung. Ein Token-Eingang allein ist noch kein Claim; die bisherige fachliche Prüfung bleibt zwingend. Ein abgeschlossener Alchemy-Suchlauf ist kein unabhängiger Nachweis der vollständigen Wallet-Historie. Unvollständige Suchfenster und fehlende Einzelbelege bleiben offen. Historische Claims werden erst nach anschliessender Klassifikation und Bewertung sichtbar. Fliesst bei einem belegten Stake-Vorgang tatsächlich ein separater TLN+-Reward ins Wallet, zählt nur dieser Reward. Anlagebetrag und gestakte LP-Token sind kein Claim; gemischte Stake-/Claim-Kosten werden erst bei belegter Zuordnung netto bewertet. Bei einem Widerspruch bleibt die betreffende Historie zur Prüfung offen. Die Ansicht startet keine Blockchain-Abfrage und führt keine Claims aus. Bei den nachgewiesenen TLNGOLD-Cave-Auszahlungen wird die zusätzliche Zahlung von 0,001 BNB einmal als Servicebetrag innerhalb der Gas- und Servicekosten erfasst (zusätzlich zum Netzwerkgas), die tatsächlich abgegebene VOW-Menge separat als Gebühr. Historische USD-Bewertung zum Claim-Block; fehlende Belege bleiben offen.",
+    "keywords": "claims historisch netto gas gebühr fee collateral einlösung",
     "scope": "tlnvow"
   },
   {
@@ -317,11 +331,11 @@ const articles = [
     "title": "Loans verstehen",
     "answer": "Die Loan-Ansicht hilft dir, deine Kreditpositionen nachzuvollziehen: ausgegebene Beträge, Sicherheiten, Zinsen und den verfügbaren Status. Damit kannst du zwischen einem Kreditbetrag und dem tatsächlich erhaltenen Betrag unterscheiden.",
     "steps": [
-      "Öffne Loans und wähle die Wallet.",
-      "Prüfe Brutto-Mint, Nettoauszahlung, Collateral und Status.",
-      "Beachte Rückzahlung und Freigabe oder Verlust der Sicherheit."
+      "Öffne Loans und wähle die Wallet. Belegstand neu laden liest nur gespeicherte Daten; der bestehende serverseitige Worker prüft die Historie bei freigegebenem Tagesjob.",
+      "Prüfe die einzelne Options-ID, Mint oder Contract-Transfer, tatsächlichen Wallet-Zufluss und separat belegte Vorauszahlungen, Collateral und Status. Ein Hash kann mehrere Positionen enthalten. Die Detailtabellen sind horizontal und vertikal scrollbar (auch per Tastatur nach Fokus). Beim vertikalen Scrollen innerhalb der Tabelle bleibt die Kopfzeile sichtbar und scrollt horizontal mit den Spalten. Weitere Beleg- und Rohspalten stehen rechts.",
+      "Beachte Rückzahlung, Ablösung durch Extended und Freigabe oder Verwertung der Sicherheit. Ein Extended-Vorgänger wird mit seinem ursprünglichen Contract verknüpft."
     ],
-    "note": "Eine vollständige Gewinn-/Verlustrechnung ist noch nicht fachlich definiert.",
+    "note": "Contract-Transfer ist kein Mint und kein Wallet-Ertrag. Separate 18-%-Vorauszahlung wird nur als belegt angezeigt, wenn der exakt passende Wallet-Abgang nachgewiesen ist. Rebounds haben keine eigene Rückzahlung. Extended-Ablösung ist keine Wallet-Rückzahlung; Alt- und Neu-Position bleiben getrennt, der abgelöste Principal wird nicht erneut in der Principal-Summe gezählt. Ohne belegte Vorgängerbeziehung bleibt diese offen. Besicherte TLN-Darlehen stehen separat unter Darlehen & Collateral. Ein fehlender Lifecycle-Nachweis ist kein Beweis eines offenen Darlehens. Fehlende Belege und ausstehende Cache-Kandidaten werden getrennt angezeigt; die Historie ist nicht als vollständig verifiziert. Eine vollständige Gewinn-/Verlustrechnung ist noch nicht fachlich definiert.",
     "keywords": "kredit collateral rebound",
     "scope": "tlnvow"
   },
@@ -353,7 +367,7 @@ const articles = [
   {
     "group": "TLN / VOW",
     "title": "Team ansehen",
-    "answer": "Der Team-Bereich zeigt die erfassten TLN-Partnerbeziehungen und die verfügbaren Details zu einzelnen Partnern. Damit kannst du deine Teamstruktur nachvollziehen, soweit entsprechende Daten vorhanden sind.",
+    "answer": "Der Team-Bereich zeigt die erfassten TLN-Partnerbeziehungen und die verfügbaren Details zu einzelnen Partnern. Damit kannst du deine Teamstruktur nachvollziehen, soweit entsprechende Daten vorhanden sind. Auch verifizierte und gespeicherte Beziehungen aus der Zusatzregistry werden berücksichtigt. Bei einem fehlgeschlagenen Cache-Abruf wird kein unvollständiger Zusatzgraph als vollständig geladen übernommen. Ein vollständig gescannter Event-Zeitraum allein belegt noch keine vollständige Teamstruktur, weil beispielsweise migrierte Partner weitere Nachweise benötigen können. Neue bestätigte Join-Events werden bei der täglichen Event-Aktualisierung schrittweise nachgeführt; Migrationshinweise sind erst nach zusätzlichem Nachweis gesicherte Beziehungen.",
     "steps": [
       "Öffne Team.",
       "Wähle die gewünschte Wallet oder die angebotene Gesamtansicht.",
@@ -382,7 +396,7 @@ const groupDescriptions = {
   "Token": "Hier entscheidest du, welche Token du beobachten möchtest. Du kannst unbekannte Guthaben entdecken, vertrauenswürdige Token aufnehmen und unerwünschte Spam-Token aus der Anzeige ausschliessen.",
   "Analyse & Berichte": "Untersuche Bestände, historische Entwicklungen, NFTs, Pools, Gebühren und Freigaben im Detail. Die Auswertungen helfen dir auch bei der Vorbereitung deiner Unterlagen.",
   "Konto & Support": "Hier findest du Unterstützung beim Login, bei fehlenden Daten und bei der Verwaltung deines Kontos. Du erfährst auch, wie du deine Daten zurücksetzen oder dein Konto löschen kannst.",
-  "Projekte": "Die Projektansichten bündeln die Aktivitäten und Anlagen bestimmter DeFi-Projekte, damit du projektbezogene Erträge und Positionen getrennt vom allgemeinen Wallet-Bestand nachvollziehen kannst.",
+  "Projekte": "Die Projektansichten bündeln die Aktivitäten und Anlagen bestimmter DeFi-Projekte, damit du projektbezogene Erträge und Positionen getrennt vom allgemeinen Wallet-Bestand nachvollziehen kannst. Seit 10.86 sind TLN / VOW und DAO1 bereits mit mindestens einem gespeicherten eigenen EVM-Wallet zugänglich, auch ohne Bestände, Kurse oder Projektcache. Bisherige bestandsbasierte Zugänge bleiben erhalten. Die Anzeige ist kein Beteiligungsnachweis und startet keine zusätzlichen Blockchain-Abfragen.",
   "DAO1 / APTMDAO": "Hier geht es um Miner-Bots, deren Auszahlungen, Empfehlungsvergütungen, Teamstrukturen und die Apertum-Transaktionshistorie. Du kannst nachvollziehen, welche Aktivitäten zu deinen Wallets gehören.",
   "TLN / VOW": "Dieser Bereich erklärt die verschiedenen Anlagen und Vergütungen im TLN/VOW-Umfeld: Liquiditätspools, Stakings, Loans, VOW.ID Member Rewards, Empfehlungsvergütungen und Handel."
 };

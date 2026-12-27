@@ -1,3 +1,4 @@
+import '../js/tln-reward-verification-core.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -12,7 +13,7 @@ const wallet='0x'+'a'.repeat(40),sender='0x'+'b'.repeat(40),staking='0x'+'c'.rep
 const token='0x'+'d'.repeat(40),zero='0x'+'0'.repeat(40);
 const hash='0x'+'e'.repeat(64);
 const context={
-  verificationCore:{manualReferralMintVerdict:()=>({strong:true}),manualPositionReceiptEvidence:()=>({}),
+  verificationCore:{...globalThis.WT_TLN_REWARD_VERIFICATION_CORE,manualPositionReceiptEvidence:()=>({}),
     reconcileVerifiedTopUpReceipt:()=>[],reconcileVerifiedStakeReceipt:()=>[],
     discoverNewMintRewardCandidates:()=>[],classifyExplicitClaimReceipt:()=>[],
     manualBonusEvidenceForClaim:()=>null,classifyStateDeltaReceipt:()=>[],
@@ -44,3 +45,10 @@ const self=await context.attach(wallet,hash,{...receipt,receiptVerified:false},
   {process:{lots:[]}},[staking],123,{});
 assert.equal(self.referralMintCandidateCount,0);
 console.log('9.67 exact referral zero-mint payout amount and log identity evidence');
+
+const protectedReceipt={...receipt,calledContract:'0x85f82230883693f1bbff65be1f7663ee5f0aa5f8',selector:'0xa694fc3a',
+ referralMintTokens:['0xf7d142a354322c7560250caa0e2a06c89649e4c2']};
+protectedReceipt.transfers=[{...receipt.transfers[0],token:protectedReceipt.referralMintTokens[0]}];
+let lookups=0;context.cachedReferralPathEvidence=async()=>{lookups++;throw Error('current graph prohibited')};
+const stage=await context.attach(wallet,hash,protectedReceipt,{process:{lots:[]}},[protectedReceipt.calledContract],123,{});
+assert.equal(lookups,0);assert.equal(stage.referralMintCandidates[0].referralPathEvidence.reason,'historical_referral_path_pending');

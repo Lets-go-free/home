@@ -13,6 +13,6 @@ m=ctx.make();await m.get(hash,10,call);assert.equal(calls,8); // separate invoca
 m=ctx.make(0);await m.get(hash,10,call);await m.get(hash,10,call);assert.equal(m.stats.pairHits,0);
 m=ctx.make();const bad=async method=>method==='eth_getTransactionByHash'?tx:{...receipt,status:'0x0'};await m.get(hash,10,bad);await m.get(hash,10,bad);assert.equal(m.stats.pairHits,0);
 m=ctx.make();await assert.rejects(m.get(hash,10,async()=>{throw Error('RPC failed')}));await m.get(hash,10,call);assert.equal(m.stats.pairHits,0);
-assert.equal((s.match(/await verifyStagedReceipt\([^\n]*receiptMemo\)/g)||[]).length,2);
-assert.match(s,/const \{tx,receipt\}=await memo.get\(hash,block,call\)/);
+assert.equal((s.match(/await verifyStagedReceipt\([^\n]*receiptMemo,stakingContracts\)/g)||[]).length,2);
+assert.match(s,/const \{tx,receipt\}=independentPair\?\?await memo.get\(hash,block,call\)/);
 stripTypeScriptTypes(s,{mode:'strip'});console.log('1035 memo tests and TypeScript syntax PASS');

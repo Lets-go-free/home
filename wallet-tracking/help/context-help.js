@@ -1,3 +1,24 @@
+// 10.103: Historische Claims – Gas- und Servicekosten mit getrenntem Netzwerkgas und Servicebetrag.
+
+// 10.102: Historische Einlösung in vUSD; Transferreduktion ist keine Gebühr, Collateral separat.
+// 10.101: Zentrale Claims-Hilfe erläutert Prüfung von TLN-Ausgängen ohne automatische Einlösung.
+// 10.100: kombinierbare Claims-Filter in zentraler und kontextbezogener Hilfe.
+// 10.99: Historische Claims – DEV-Claim-Typ in zentraler und kontextbezogener Hilfe.
+// 10.98: Historische Claims erläutern neutrale Aufschub-Bezeichnung und belegte Kosten ohne Reward-Kurs.
+// 10.97: zentrale Claims-Hilfe unterscheidet Discovery und unabhängigen Einzelbeleg.
+// 10.96: zentrale Claims-Hilfe erläutert versionierten Reward-Token-Scope und ausstehende MR-Adresse.
+// 10.95: grössere unabhängige NodeReal-Seiten, unveränderte Nachweisgrenzen.
+// 10.94: Dichte historische RAW-Fenster können auch bei kleinem Blockgewinn verifiziert übernommen werden.
+// 10.93: Historische Claims unterscheiden fehlenden historischen Kursweg von offenem Preis/Zeitnachweis.
+// 10.92: gemeinsame Claims-Hilfe erklärt getrennte Stake-Reward-Auszahlungen und offene Kosten.
+// 10.91: zentrale Claims-Hilfe erläutert Tageswechsel und Fortsetzung ohne Verlust vorhandener Daten.
+// 10.90: Historische Claims-Hilfe erläutert verifizierte RAW-Erstimportfenster.
+// 10.89: Historische Claims-Hilfe erläutert den eigenen EVM-Wallet-Scope.
+// 10.88: Historische Claims verweisen weiterhin auf die zentrale Hilfe, inkl. Cave-Call-Wert und Gas.
+// 10.87: Claims-Hilfe verweist auf die sichtbare TLN/VOW-Unternavigation.
+
+// 10.86: Kontext DeFi-Projekte / Meine DeFi-Projekte verwendet die aktualisierte zentrale Hilfe zur bestandsunabhängigen Navigation.
+
 // 10.84: Kontext Apertum-Transaktionen verweist auf den aktualisierten zentralen Hilfeartikel zur historischen Nachbewertung.
 // 10.83: Hinweise zur gezielten Diagnose; keine neuen Schreibzugriffe.
 // 10.82: Versions-/Build-Hinweis in zentraler Support-Hilfe aktualisiert; Kontextverknüpfungen unverändert.
@@ -13,11 +34,11 @@
     'Login & Sicherheit':'Anmelden oder Passwort vergessen','Daten & Konto':'Daten oder Konto löschen',
     'DeFi-Projekte':'Projekte','Meine DeFi-Projekte':'Projekte','Support-Chat':'Hilfe bei fehlenden Daten',
     'DAO1 · Apertum':'DAO1 / APTMDAO öffnen','Bot-Claims':'Bot-Claims ansehen','Apertum Transaktionshistorie':'Apertum-Transaktionen prüfen',
-    'DAO Team':'Team und Partnerkäufe','TLN/VOW · Projektansicht':'TLN / VOW öffnen',
+    'DAO Team':'Team und Partnerkäufe','NFTs / Bots':'Team und Partnerkäufe','TLN/VOW · Projektansicht':'TLN / VOW öffnen',
     'TLN/VOW · On-Chain Preise & Liquidity Pools':'Kurse und Pools','Member Rewards (VOW.ID)':'VOW.ID – Member Rewards erfassen',
-    'Claim erfassen':'VOW.ID – Member Rewards erfassen','Loans':'Loans verstehen','Loans · Summary':'Loans verstehen',
+    'Claim erfassen':'VOW.ID – Member Rewards erfassen','Loans':'Loans verstehen','Loans · Summary':'Loans verstehen','Rebounds · Summary':'Loans verstehen','Loan-Details':'Loans verstehen','Rebound-Details':'Loans verstehen','Loan-Details – horizontal und vertikal scrollbar, Kopfzeile fixiert':'Loans verstehen','Rebound-Details – horizontal und vertikal scrollbar, Kopfzeile fixiert':'Loans verstehen','Options-ID':'Loans verstehen','davon durch Extended abgelöst':'Loans verstehen','Principal (ohne abgelöste Positionen)':'Loans verstehen','v$ Mint / Contract-Transfer':'Loans verstehen','v$ separate Vorauszahlung belegt':'Loans verstehen','Options-Belege':'Loans verstehen',
     'Laufende Stakings':'Stakings und Rewards','Abgeschlossene Stakings':'Stakings und Rewards','Staking-Laufzeiten / Ausläufe':'Stakings und Rewards',
-    'Staking/Rewards':'Stakings und Rewards','TLN/VOW Team-/Referral-Baum':'Team ansehen',
+    'Staking/Rewards':'Stakings und Rewards','Darlehen & Collateral':'Darlehen & Collateral','Historische Claims':'Historische Claims','TLN-Referral-Eingänge':'Historische Claims','Referral-Prüfung offen':'Historische Claims','Referral-Level':'Historische Claims','Belegte Eingänge':'Historische Claims','TLN/VOW Team-/Referral-Baum':'Team ansehen',
     'VOW / v$ · Käufe & Verkäufe':'VOW/v$ Handel','Was muss ich tun?':'Was muss ich tun?',
     'Gesamtvermögen':'Vermögen und Rewards verstehen'
   };

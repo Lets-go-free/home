@@ -453,7 +453,7 @@ window.DAO1Project = (() => {
       panel.id = "tab-dao1";
       panel.className = "tab-panel";
       panel.innerHTML = `
-        <div class="project-context-switch" aria-label="Projekt auswählen"><span class="field-label">Projekt</span><button type="button" class="tab-btn" id="tlnVowProjectSwitchBtnDao" onclick="showTab('tlnvow')">TLN / VOW</button><button type="button" class="tab-btn active" id="dao1ProjectSwitchBtnDao" onclick="showTab('dao1')">DAO1</button></div>
+        <div class="project-context-switch" aria-label="Projekt auswählen"><span class="field-label">Projekt</span><button type="button" class="tab-btn" id="tlnVowProjectSwitchBtnDao" style="display:none" onclick="showTab('tlnvow')">TLN / VOW</button><button type="button" class="tab-btn active" id="dao1ProjectSwitchBtnDao" onclick="showTab('dao1')">DAO1</button></div>
         <div class="project-subtabs"><button class="tab-btn active" onclick="DAO1Project.switchSubtab('overview',this)">Übersicht</button><button class="tab-btn" onclick="DAO1Project.switchSubtab('transactions',this)">Transaktionen</button><button id="dao1BotClaimsTabBtn" class="tab-btn" onclick="DAO1Project.switchSubtab('claims',this)">Bot-Claims</button><button class="tab-btn" onclick="DAO1Project.switchSubtab('referrals',this)">Referral Rewards</button><button class="tab-btn" onclick="DAO1Project.switchSubtab('team',this)">Team</button><button class="tab-btn" onclick="DAO1Project.switchSubtab('liquidity',this); window.maybeAutoRefreshProject?window.maybeAutoRefreshProject('dao1','apertum','dao1LpContent'):renderProjectLpTab('dao1',['apertum'],'dao1LpContent','2025-12-31',false)">Liquidity Pools</button><button class="tab-btn" onclick="DAO1Project.switchSubtab('config',this)">Konfiguration</button><button class="tab-btn" onclick="DAO1Project.switchSubtab('help',this)">Hilfe</button></div>
         <div id="dao1-subtab-overview" class="project-subtab-panel"><div class="custom-token-card"><div class="chain-title">DAO1 · Apertum</div><div class="note">Projektübersicht für DAO1-spezifische Assets auf Apertum. Detailfunktionen sind in die Unter-Tabs gegliedert.</div></div></div>
         <div id="dao1-subtab-claims" class="project-subtab-panel" style="display:none"><div id="dao1ClaimsContent"></div></div>
@@ -474,6 +474,7 @@ window.DAO1Project = (() => {
       app.appendChild(panel);
     }
     mounted = true;
+    updateVisibility();
   }
 
   async function switchSubtab(name,button){
@@ -568,7 +569,11 @@ window.DAO1Project = (() => {
   }
 
   function updateVisibility() {
-    const visible = hasProjectAsset();
+    const ctx = getContext?.();
+    // Ein gespeichertes eigenes EVM-Wallet genügt für Navigation, nicht für Projektbeteiligung.
+    const visible = !!ctx?.currentUser?.id && (ctx.hasOwnEvmProjectAccess?.() === true || hasProjectAsset());
+    const tlnSwitch = document.getElementById("tlnVowProjectSwitchBtnDao");
+    if (tlnSwitch) tlnSwitch.style.display = ctx?.canOpenTlnVowProject?.() ? "inline-block" : "none";
     const btn = document.getElementById("dao1TabBtn");
     if (btn) btn.style.display = visible ? "inline-block" : "none";
     const persistentBtn=document.getElementById("dao1ProjectSwitchBtn");if(persistentBtn)persistentBtn.style.display=visible?"inline-block":"none";
@@ -840,27 +845,60 @@ window.DAO1Project = (() => {
   }
 
 
-  async function enrichHistoricalNftNames(){
-    const missing=[];
-    for(const o of ownershipRows){
-      const contract=lower(o.nft_contract||"");
-      const id=String(o.nft_id);
-      if(!contract || !id)continue;
-      const cls=classificationFor(contract,id);
-      const known=cls?.nft_name || o.nft_name || nftMetaById.get(`${contract}|${id}`)?.name;
-      if(known && !/^NFT #?\d+$/i.test(String(known)))continue;
-      missing.push({contract,id});
+  // Names and purchase evidence are independent, with one NFT identity (contract + ID).
+  function dao1KnownBotName(contract,id,...names){
+    const c=lower(contract),i=String(id);
+    return window.knownApertumNftName?.(c,i,classificationFor(c,i)?.nft_name,...names,nftMetaById.get(c+"|"+i)?.name)||"";
+  }
+  async function dao1HydrateBotNames(rows,{limit=24,active=()=>true}={}){
+    const pending=new Map();
+    for(const n of rows||[]){
+      if(!dao1TeamIsBot(n))continue;
+      const name=dao1KnownBotName(n.contract,n.id,n.name);
+      n.name=name||"Name nicht ermittelt";
+      if(name)nftMetaById.set(lower(n.contract)+"|"+String(n.id),{name});
+      if(!name){
+        const key=lower(n.contract)+"|"+String(n.id);
+        if(!pending.has(key))pending.set(key,[]);
+        pending.get(key).push(n);
+      }
     }
-    for(const m of missing.slice(0,50)){
+    const queue=[...pending.entries()].slice(0,limit);let cursor=0;
+    async function worker(){
+      while(active()&&cursor<queue.length){
+        const [key,group]=queue[cursor++],n=group[0];
+        try{
+          const name=await window.resolveApertumNftName?.(n.contract,n.id);
+          if(name){
+            nftMetaById.set(key,{name});
+            if(active())for(const row of group)row.name=name;
+          }
+        }catch(e){console.warn("DAO Bot-Metadaten",key,e);}
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(3,queue.length)},worker));
+  }
+  async function enrichHistoricalNftNames(){
+    const rows=[],others=[];
+    for(const o of ownershipRows){
+      const contract=lower(o.nft_contract||""),id=String(o.nft_id);
+      if(!contract||!id)continue;
+      const cls=classificationFor(contract,id);
+      const subtype=cls?.subtype||dao1TeamProjectNftSubtype(contract,id,o.nft_name||"","");
+      if(["Mining-Bot","Trading-Bot"].includes(subtype))rows.push({contract,id,subtype,name:o.nft_name});
+      else {
+        const known=cls?.nft_name||o.nft_name||nftMetaById.get(contract+"|"+id)?.name;
+        if(!known||/^NFT #?\d+$/i.test(String(known)))others.push({contract,id});
+      }
+    }
+    const botLimit=Math.min(50,rows.length);
+    await dao1HydrateBotNames(rows,{limit:botLimit});
+    for(const m of others.slice(0,50-botLimit)){
       try{
         const inst=await fetchJson(`${EXPLORER_API}/tokens/${m.contract}/instances/${m.id}`,"Apertum Explorer · NFT-Metadaten");
-        const meta=inst?.metadata||{};
-        const token=inst?.token||{};
-        const name=meta.name || inst?.name || token.name || token.symbol || null;
-        if(name)nftMetaById.set(`${m.contract}|${m.id}`,{name});
-      }catch(e){
-        console.warn("Historische NFT-Metadaten:",m,e);
-      }
+        const name=inst?.metadata?.name||inst?.name||inst?.token?.name||inst?.token?.symbol;
+        if(name)nftMetaById.set(m.contract+"|"+m.id,{name});
+      }catch(e){console.warn("Historische NFT-Metadaten:",m,e);}
     }
   }
 
@@ -895,7 +933,7 @@ window.DAO1Project = (() => {
       const key=`${contract}|${id}`;
       items.set(key,{
         key,contract,id,
-        name:cls?.nft_name || n.name || n.collectionName || `NFT #${id}`,
+        name:dao1KnownBotName(contract,id,n.name)||cls?.nft_name || n.name || n.collectionName || `NFT #${id}`,
         collectionName:n.collectionName || "",
         image:n.image || null,
         current:true,
@@ -917,7 +955,7 @@ window.DAO1Project = (() => {
       const metaName=nftMetaById.get(`${contract}|${id}`)?.name;
       items.set(key,{
         key,contract,id,
-        name:cls?.nft_name || metaName || o.nft_name || `NFT #${id}`,
+        name:dao1KnownBotName(contract,id,metaName,o.nft_name)||cls?.nft_name || metaName || o.nft_name || `NFT #${id}`,
         current:!!o.is_current,
         historical:true,
         classification:cls
@@ -1210,7 +1248,7 @@ window.DAO1Project = (() => {
       const metaName=nftMetaById.get(`${contract}|${id}`)?.name;
       items.set(key,{
         key,contract,id,
-        name:cls?.nft_name || metaName || o.nft_name || `NFT #${id}`,
+        name:dao1KnownBotName(contract,id,metaName,o.nft_name)||cls?.nft_name || metaName || o.nft_name || `NFT #${id}`,
         current:!!o.is_current,
         historical:true,
         classification:cls
@@ -2013,7 +2051,10 @@ window.DAO1Project = (() => {
       if(spam || ["spam","scam","malicious","suspicious"].includes(reputation)){
         throw new Error(`NFT #${nftId} ist im Explorer als Spam/verdächtig markiert.`);
       }
-      nftName=token.name || token.symbol || instance?.name || nftName;
+      const subtype=dao1TeamProjectNftSubtype(nftContract,nftId,nftName,token.name||"");
+      if(["Mining-Bot","Trading-Bot"].includes(subtype)){
+        nftName=dao1KnownBotName(nftContract,nftId,nftName,window.apertumInstanceName?.(nftContract,nftId,instance))||`NFT #${nftId}`;
+      }else nftName=token.name || token.symbol || instance?.name || nftName;
       nftMetaById.set(`${nftContract}|${String(nftId)}`,{name:nftName});
     }catch(e){
       if(/Spam|verdächtig/.test(e.message||"")) throw e;
@@ -6191,7 +6232,7 @@ window.DAO1Project = (() => {
     const rows=ownershipRows.filter(o=>lower(o.wallet_address||walletAddress(walletByDbId(o.wallet_id))||"")===a);
     const out=[];
     for(const o of rows){
-      const cls=classificationFor(o.nft_contract,o.nft_id),name=cls?.nft_name||o.nft_name||`NFT #${o.nft_id}`;
+      const cls=classificationFor(o.nft_contract,o.nft_id),name=dao1KnownBotName(o.nft_contract,o.nft_id,cls?.nft_name,o.nft_name)||cls?.nft_name||o.nft_name||`NFT #${o.nft_id}`;
       let subtype=cls?.subtype||dao1TeamProjectNftSubtype(o.nft_contract,o.nft_id,name,"");
       if(lower(o.nft_contract)===lower(DEFAULT_MINER_NFT_CONTRACT))subtype="Mining-Bot";
       out.push({id:String(o.nft_id),contract:lower(o.nft_contract),name,subtype:subtype||"nicht klassifiziert",current:!!o.is_current,owned_from_at:o.owned_from_at||null,owned_from_block:Number(o.owned_from_block||0)||0,acquisition_verified:!!o.acquisition_verified,acquisition_kind:o.acquisition_kind||null,acquisition_tx_hash:o.acquisition_tx_hash||null,purchase:null,acquisition_wallet:a,current_wallet:!!o.is_current?a:"",own_history:true});
@@ -6217,7 +6258,7 @@ window.DAO1Project = (() => {
       const acquisitionWallet=lower(o.wallet_address||walletAddress(walletByDbId(o.wallet_id))||"");
       if(!own.has(acquisitionWallet))continue;
       const cls=classificationFor(o.nft_contract,o.nft_id);
-      let subtype=cls?.subtype||dao1TeamProjectNftSubtype(o.nft_contract,o.nft_id,cls?.nft_name||o.nft_name||`NFT #${o.nft_id}`,"");if(lower(o.nft_contract)===lower(DEFAULT_MINER_NFT_CONTRACT))subtype="Mining-Bot";const n={id:String(o.nft_id),contract:lower(o.nft_contract),name:cls?.nft_name||o.nft_name||`NFT #${o.nft_id}`,subtype:subtype||"nicht klassifiziert",current:!!o.is_current,owned_from_at:o.owned_from_at||null,owned_from_block:Number(o.owned_from_block||0)||0,acquisition_verified:!!o.acquisition_verified,acquisition_kind:o.acquisition_kind||null,acquisition_tx_hash:o.acquisition_tx_hash||null,purchase:null,acquisition_wallet:acquisitionWallet,current_wallet:currentOwnerByKey.get(`${lower(o.nft_contract)}|${o.nft_id}`)||"",own_history:true};
+      let subtype=cls?.subtype||dao1TeamProjectNftSubtype(o.nft_contract,o.nft_id,cls?.nft_name||o.nft_name||`NFT #${o.nft_id}`,"");if(lower(o.nft_contract)===lower(DEFAULT_MINER_NFT_CONTRACT))subtype="Mining-Bot";const n={id:String(o.nft_id),contract:lower(o.nft_contract),name:dao1KnownBotName(o.nft_contract,o.nft_id,o.nft_name)||cls?.nft_name||o.nft_name||`NFT #${o.nft_id}`,subtype:subtype||"nicht klassifiziert",current:!!o.is_current,owned_from_at:o.owned_from_at||null,owned_from_block:Number(o.owned_from_block||0)||0,acquisition_verified:!!o.acquisition_verified,acquisition_kind:o.acquisition_kind||null,acquisition_tx_hash:o.acquisition_tx_hash||null,purchase:null,acquisition_wallet:acquisitionWallet,current_wallet:currentOwnerByKey.get(`${lower(o.nft_contract)}|${o.nft_id}`)||"",own_history:true};
       if(dao1TeamIsBot(n)&&!dao1TeamIsIdentityNft(n))out.push(dao1ApplyStoredPurchaseEvidence(n));
     }
     return dao1MergeWalletBotCandidates(out);
@@ -6393,7 +6434,7 @@ window.DAO1Project = (() => {
         try{
           const ids=await dao1TeamCurrentContractHoldings(a,contract);
           for(const id of ids){
-            const cls=classificationFor(contract,id),rawName=cls?.nft_name||`NFT #${id}`;
+            const cls=classificationFor(contract,id),rawName=dao1KnownBotName(contract,id)||cls?.nft_name||`NFT #${id}`;
             // Der bekannte Miner-Contract ist selbst die belastbare Typ-Evidenz. Einzelne
             // Token muessen keinen Kaufpreis/keine project_nfts-Zeile besitzen, um im
             // aktuellen Bestand als Mining-Bot gezaehlt zu werden.
@@ -7112,8 +7153,9 @@ window.DAO1Project = (() => {
       if(run!==dao1BotOverviewRun)return;
       if(cacheOnly){el.innerHTML=dao1OverviewSummaryHtml(rows,periods,teamCount)+dao1BotOverviewTableHtml(rows,false);return;}
       const summary=dao1OverviewSummaryHtml(rows,periods,teamCount);el.innerHTML=summary+dao1BotOverviewTableHtml(rows,true);
+      const nameJob=dao1HydrateBotNames(rows,{active:()=>run===dao1BotOverviewRun});
       let cursor=0;async function worker(){while(cursor<rows.length&&run===dao1BotOverviewRun){const n=rows[cursor++];try{const acq=await dao1TeamAcquisitionForNft(n,n.wallet);if(acq.at&&!n.owned_from_at)n.owned_from_at=acq.at;if(acq.txHash){n.acquisition_tx_hash=acq.txHash;n.acquisition_verified=true;}if(acq.purchase)n.purchase=acq.purchase;dao1ApplyAcquisitionEvidence(n,acq);dao1ApplyStoredPurchaseEvidence(n);}catch(e){console.warn("DAO1 Übersicht Bot-Erwerb",n.id,e);}}}
-      await Promise.all(Array.from({length:Math.min(5,rows.length)},worker));if(run===dao1BotOverviewRun)el.innerHTML=summary+dao1BotOverviewTableHtml(rows,false);
+      await Promise.all([nameJob,...Array.from({length:Math.min(5,rows.length)},worker)]);if(run===dao1BotOverviewRun)el.innerHTML=summary+dao1BotOverviewTableHtml(rows,false);
     }catch(e){if(run!==dao1BotOverviewRun)return;console.warn("DAO1 Bot-Übersicht",e);el.innerHTML=`<div class="status warn"><strong>Bot-Übersicht konnte nicht geladen werden.</strong><div class="note">${escapeHtml(e?.message||e)}</div></div>`;}
   }
 
@@ -7153,9 +7195,15 @@ window.DAO1Project = (() => {
     if(!/^0x[0-9a-f]{64}$/i.test(hash))return "";
     return `<div class="meta"><a href="${EXPLORER}/tx/${hash}" target="_blank" rel="noopener">Erwerbs-TX</a></div>`;
   }
+  function dao1RefreshBotNameCells(area,rows){
+    const names=new Map(rows.filter(dao1TeamIsBot).map(n=>[lower(n.contract)+"|"+String(n.id),n.name]));
+    for(const el of area.querySelectorAll("[data-dao1-nft-name]")){
+      const name=names.get(el.dataset.dao1NftName);if(name)el.textContent=name;
+    }
+  }
   function dao1TeamNftTableHtml(nfts,{emptyText="Für diese DID sind aktuell keine eindeutig zugeordneten Bots oder Memberships belegt.",showTotals=true}={}){
     if(!nfts.length)return `<div class="empty">${escapeHtml(emptyText)}</div>`;
-    return `<div class="chain-table-wrap project-data-table"><table><thead><tr><th>Typ</th><th>NFT</th><th>Name</th><th>Erworben am</th><th>Erwerbsart</th><th>Kaufpreis</th><th>Status</th></tr></thead><tbody>${nfts.map(n=>`<tr><td>${escapeHtml(n.subtype)}</td><td>#${escapeHtml(n.id)}</td><td><strong>${escapeHtml(n.name)}</strong></td><td>${n.owned_from_at?dao1TeamDate(n.owned_from_at):"nicht ermittelt"}${dao1TeamAcquisitionLinkHtml(n)}</td><td>${escapeHtml(dao1TeamAcquisitionText(n))}${dao1TeamSourceText(n)?`<div class="meta">von ${escapeHtml(dao1TeamSourceText(n))}</div>`:""}${n.current_wallet&&lower(n.current_wallet)!==lower(n.acquisition_wallet||"")?`<div class="meta">heute: ${escapeHtml(teamShortAddress(n.current_wallet))}</div>`:""}</td><td>${dao1TeamPurchaseText(n)}${dao1MinerUpgradeHtml(n)}</td><td>${escapeHtml(dao1TeamBotStatus(n))}</td></tr>`).join("")}</tbody></table></div>${showTotals?dao1TeamPurchaseTotalsHtml(nfts):""}`;
+    return `<div class="chain-table-wrap project-data-table"><table><thead><tr><th>Typ</th><th>NFT</th><th>Name</th><th>Erworben am</th><th>Erwerbsart</th><th>Kaufpreis</th><th>Status</th></tr></thead><tbody>${nfts.map(n=>`<tr><td>${escapeHtml(n.subtype)}</td><td>#${escapeHtml(n.id)}</td><td><strong data-dao1-nft-name="${escapeHtml(lower(n.contract)+"|"+String(n.id))}">${escapeHtml(dao1TeamIsBot(n)?dao1KnownBotName(n.contract,n.id,n.name)||"Name nicht ermittelt":n.name)}</strong></td><td>${n.owned_from_at?dao1TeamDate(n.owned_from_at):"nicht ermittelt"}${dao1TeamAcquisitionLinkHtml(n)}</td><td>${escapeHtml(dao1TeamAcquisitionText(n))}${dao1TeamSourceText(n)?`<div class="meta">von ${escapeHtml(dao1TeamSourceText(n))}</div>`:""}${n.current_wallet&&lower(n.current_wallet)!==lower(n.acquisition_wallet||"")?`<div class="meta">heute: ${escapeHtml(teamShortAddress(n.current_wallet))}</div>`:""}</td><td>${dao1TeamPurchaseText(n)}${dao1MinerUpgradeHtml(n)}</td><td>${escapeHtml(dao1TeamBotStatus(n))}</td></tr>`).join("")}</tbody></table></div>${showTotals?dao1TeamPurchaseTotalsHtml(nfts):""}`;
   }
   function dao1TeamBotSummaryHtml(wallet,did){
     const a=lower(wallet||"");if(!a)return "";
@@ -7316,6 +7364,7 @@ window.DAO1Project = (() => {
       // Historische Erwerbsdaten bleiben erhalten; Live-/Ownership-Daten dürfen dagegen
       // den heutigen Owner und current-Status aktualisieren. Kein first-wins-Dedup mehr.
       const merged={...src,...old};
+      merged.name=dao1KnownBotName(src.contract,src.id,old.name,src.name)||merged.name;
       for(const k of ["owned_from_at","owned_from_block","acquisition_verified","acquisition_kind","acquisition_tx_hash","purchase","acquisition_wallet","source_wallet","assigned_system","assigned_did","assigned_parent_did","assignment_type"])if(old[k]!=null&&old[k]!==""&&old[k]!==false)merged[k]=old[k];
       if(src.current===true){merged.current=true;merged.current_wallet=lower(src.current_wallet||src.wallet||merged.current_wallet||"");}
       else if(old.current===true){merged.current=true;merged.current_wallet=lower(old.current_wallet||old.wallet||merged.current_wallet||"");}
@@ -7341,7 +7390,7 @@ window.DAO1Project = (() => {
         if(String(n?.chain||"")!==CHAIN_KEY||n?.possibleSpam||n?.userMarkedSpam)continue;
         const contract=lower(n?.tokenAddress||""),id=String(n?.tokenId??"");if(!contract||!id)continue;
         const cls=classificationFor(contract,id);
-        const name=cls?.nft_name||n?.name||n?.collectionName||`NFT #${id}`;
+        const name=dao1KnownBotName(contract,id,n?.name)||cls?.nft_name||n?.name||n?.collectionName||`NFT #${id}`;
         const subtype=dao1TeamProjectNftSubtype(contract,id,name,n?.collectionName||"");
         if(!["Mining-Bot","Trading-Bot"].includes(subtype))continue;
         out.set(`${contract}|${id}`,{id,contract,name,collection:n?.collectionName||"",subtype,current:true,current_wallet:a,owned_from_at:null,owned_from_block:0,acquisition_verified:false,acquisition_kind:null,acquisition_tx_hash:null,purchase:n?.purchaseEvidence?.purchase||null});
@@ -7353,7 +7402,7 @@ window.DAO1Project = (() => {
       if(owner!==a)continue;
       const contract=lower(o.nft_contract||""),id=String(o.nft_id),key=`${contract}|${id}`;
       const cls=classificationFor(contract,id),existing=out.get(key);
-      const name=existing?.name||cls?.nft_name||o.nft_name||nftMetaById.get(key)?.name||`NFT #${id}`;
+      const name=dao1KnownBotName(contract,id,existing?.name,o.nft_name)||existing?.name||cls?.nft_name||o.nft_name||nftMetaById.get(key)?.name||`NFT #${id}`;
       const subtype=existing?.subtype||dao1TeamProjectNftSubtype(contract,id,name,existing?.collection||"");
       if(!["Mining-Bot","Trading-Bot"].includes(subtype))continue;
       out.set(key,{...(existing||{}),id,contract,name,subtype,current:true,current_wallet:a,owned_from_at:o.owned_from_at||existing?.owned_from_at||null,owned_from_block:Number(o.owned_from_block||0)||Number(existing?.owned_from_block||0)||0,acquisition_verified:!!o.acquisition_verified,acquisition_kind:o.acquisition_kind||existing?.acquisition_kind||null,acquisition_tx_hash:o.acquisition_tx_hash||existing?.acquisition_tx_hash||null,purchase:existing?.purchase||null});
@@ -7542,8 +7591,11 @@ window.DAO1Project = (() => {
           }
         }
         const historical=node.own?related.filter(n=>lower(n.acquisition_wallet||"")===wallet&&(!n.current||lower(n.current_wallet||"")!==wallet)):[];
-        area.innerHTML=dao1TeamNftTableHtml(current,{emptyText:"Auf diesem Wallet befinden sich aktuell keine zugeordneten Bots."})+
+        const render=()=>dao1TeamNftTableHtml(current,{emptyText:"Auf diesem Wallet befinden sich aktuell keine zugeordneten Bots."})+
           (historical.length?`<details class="custom-token-card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:800">Frühere Bots / übertragen / migriert (${historical.length})</summary><div class="note" style="margin:8px 0">Historische Käufe dieses Wallets, die heute nicht mehr hier liegen. Kaufdaten und Kaufpreise bleiben erhalten.</div>${dao1TeamNftTableHtml(historical,{showTotals:false})}</details>`:"");
+        area.innerHTML=render();
+        await dao1HydrateBotNames([...current,...historical],{active:()=>modal.isConnected});
+        if(modal.isConnected)dao1RefreshBotNameCells(area,[...current,...historical]);
       }catch(e){console.warn("DAO Wallet-Partnerdetails",e);area.innerHTML=`<div class="status warn"><strong>Partner-Bots konnten nicht geladen werden.</strong><div class="note">${escapeHtml(e?.message||e)}</div></div>`;}
     }));
     host.querySelectorAll("[data-dao1-team-toggle]").forEach(btn=>btn.addEventListener("click",()=>{const did=Number(btn.dataset.dao1TeamToggle);dao1TeamCollapsed.has(did)?dao1TeamCollapsed.delete(did):dao1TeamCollapsed.add(did);renderDAO1TeamTreePanel();}));
@@ -7601,6 +7653,9 @@ window.DAO1Project = (() => {
         const detailCacheKey=`did:${dao1TeamTreeMode}:${did}:${lower(wallet)}`;
         dao1TeamPartnerDetailsCache.set(detailCacheKey,{nfts:[...nfts],loadedAt:Date.now()});
         area.innerHTML=dao1TeamNftTableHtml(nfts);
+        await dao1HydrateBotNames(nfts,{active:()=>modal.isConnected});
+        if(!modal.isConnected)return;
+        dao1RefreshBotNameCells(area,nfts);
         const counts=new Map();for(const n of nfts){if(dao1TeamIsBot(n)&&n.current)counts.set(n.subtype,(counts.get(n.subtype)||0)+1);}
         document.querySelectorAll(`[data-dao1-bot-summary="${lower(wallet)}"][data-dao1-bot-summary-did="${did}"]`).forEach(el=>{el.innerHTML=[...counts.entries()].map(([t,c])=>`${escapeHtml(t)}: <strong>${c}</strong>`).join(" · ");});
         const membershipEl=modal?.querySelector("[data-dao1-membership]");if(membershipEl)membershipEl.textContent=dao1TeamMembershipLabel(membershipSource);

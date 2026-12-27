@@ -187,3 +187,53 @@ body.admin-user .tln-admin-only { display:inline-block !important; }
 :root[data-theme="dark"] #tlnvowDiscoveryHost .project-data-table,
 :root[data-theme="dark"] #tlnvowDiscoveryHost .team-lifecycle-list,
 :root[data-theme="dark"] #tlnvowDiscoveryHost .wrap{background:var(--card)!important;color:var(--text)!important}
+
+
+/* 10.113: 27-spaltige Loan- und Rebound-Detailtabellen.
+   Die breite Tabelle scrollt intern in beiden Achsen, mit fixierter Kopfzeile;
+   auch lange Adressen, Raw-Werte und
+   exakte Tokenmengen umbrechen innerhalb der eigenen Zelle. */
+#tlnvowDiscoveryHost .loan-detail-scroll {
+  max-width:100% !important;
+  min-width:0;
+  max-height:68vh;
+  max-height:min(68dvh,800px);
+  overflow-x:auto;
+  overflow-y:auto;
+}
+#tlnvowDiscoveryHost .loan-detail-scroll:focus-visible {
+  outline:2px solid var(--accent,#2978ff);
+  outline-offset:2px;
+}
+#tlnvowDiscoveryHost .loan-detail-scroll table.loan-detail-table {
+  table-layout:fixed;
+  border-collapse:separate;
+  border-spacing:0;
+  width:5305px;
+  min-width:5305px;
+  max-width:none;
+}
+#tlnvowDiscoveryHost .loan-detail-table th,
+#tlnvowDiscoveryHost .loan-detail-table td,
+#tlnvowDiscoveryHost .loan-detail-table td .team-lifecycle-sub,
+#tlnvowDiscoveryHost .loan-detail-table td .loan-raw,
+#tlnvowDiscoveryHost .loan-detail-table td .loan-link,
+#tlnvowDiscoveryHost .loan-detail-table td a {
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:normal;
+}
+#tlnvowDiscoveryHost .loan-detail-table th.num,
+#tlnvowDiscoveryHost .loan-detail-table td.num {
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+}
+
+/* Keep headers in the same scrollport and column layout as the body.
+   Separate borders avoid collapsed-border painting glitches on sticky cells. */
+#tlnvowDiscoveryHost .loan-detail-scroll .loan-detail-table thead th {
+  position:sticky;
+  top:0;
+  z-index:5;
+  background:var(--table-head-bg,var(--card));
+}

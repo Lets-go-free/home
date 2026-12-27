@@ -35,6 +35,67 @@
       strong:foreignSender&&stakingRecognized&&stakeEvidence,
       candidate:foreignSender&&stakingRecognized};
   }
+  // One walker. The caller supplies either current evidence or a block-pinned reader.
+  async function referralPath(child,target,read,limit=20,visit){
+    const path=[child],seen=new Set(path),proofs=[];
+    const valid=a=>/^0x[0-9a-f]{40}$/.test(a)&&a!=='0x'+'0'.repeat(40);
+    const fail=(reason,source='unresolved')=>({verified:false,level:null,path,reason,source});
+    if(!valid(child)||!valid(target)||child===target)return fail('invalid_or_self');
+    for(let depth=1;depth<=20&&depth<=limit;depth++){
+      const edge=await read(child,depth),parent=edge?.parent;
+      if(!valid(parent))return fail(edge?.reason||'parent_unresolved',edge?.source);
+      if(seen.has(parent))return fail('cycle',edge.source);
+      seen.add(parent);path.push(parent);proofs.push({child,parent,source:edge.source,hash:edge.hash||null});
+      if(visit)await visit(child,parent,edge);
+      if(parent===target)return {verified:true,level:depth,path,proofs,source:edge.source||'SmartNode'};
+      child=parent;
+    }
+    return fail('max_depth','SmartNode');
+  }
+  function referralParent(child,direct,pair){
+    const address=x=>typeof x==='string'&&/^0x0{24}[0-9a-f]{40}$/i.test(x)?'0x'+x.slice(-40).toLowerCase():null;
+    if(typeof pair!=='string'||!/^0x[0-9a-f]{128}$/i.test(pair))return null;
+    const parent=address(direct);
+    return parent&&parent!==child&&parent!=='0x'+'0'.repeat(40)&&address(pair.slice(0,66))===child&&
+      address('0x'+pair.slice(66))===parent?parent:null;
+  }
+  function referralMint(transfers,token,wallet){
+    if(!Array.isArray(transfers))return null;
+    const indexes=[],zero='0x'+'0'.repeat(40);
+    let minted=0n,net=0n;
+    for(const t of transfers){
+      if(t?.token!==token||t.to!==wallet&&t.from!==wallet)continue;
+      if(!/^(0x[0-9a-f]{1,64}|[0-9]{1,78})$/i.test(String(t.amountRaw)))return null;
+      const raw=BigInt(t.amountRaw);
+      net+=(t.to===wallet?raw:0n)-(t.from===wallet?raw:0n);
+      if(t.from!==zero||t.to!==wallet)continue;
+      if(!Number.isSafeInteger(t.logIndex)||t.logIndex<0||raw===0n)return null;
+      indexes.push(t.logIndex);minted+=raw;
+    }
+    if(!indexes.length||indexes.length>400||new Set(indexes).size!==indexes.length||net<=0n)return null;
+    return {token,kind:'referral_mint_strong',mintAmountRaw:minted.toString(),walletNetRaw:net.toString(),
+      mintLogIndexes:indexes.sort((a,b)=>a-b),receiptVerified:true,storedEvidenceOnly:true};
+  }
+  function archiveReferralRoute(contract,selector){
+    if(selector==='0xa694fc3a'){
+      if(contract==='0x9a9e97a015ca65f48973835b45d4e28a99f89191')return 'legacy';
+      if(contract==='0x85f82230883693f1bbff65be1f7663ee5f0aa5f8')return 'direct';
+    }
+    return contract==='0x98e2c67a060441eda304b960d06e12048e8f3703'&&selector==='0xa7d545db'?'wrapper':null;
+  }
+  function needsArchiveReferral(receipt,token){
+    return token==='0xf7d142a354322c7560250caa0e2a06c89649e4c2'&&!!archiveReferralRoute(receipt?.calledContract,receipt?.selector);
+  }
+  function referralClaim(mint,proof,sender,owner,contract,hash,block){
+    const path=proof?.path;
+    if(!mint||!proof?.verified||!Number.isInteger(proof.level)||proof.level<1||proof.level>20||
+       !Array.isArray(path)||path.length!==proof.level+1||path[0]!==sender||path.at(-1)!==owner||
+       new Set(path).size!==path.length||path.some(x=>!/^0x[0-9a-f]{40}$/.test(x)||x==='0x'+'0'.repeat(40)))return null;
+    const net=BigInt(mint.walletNetRaw);
+    return {chain_key:'bsc',tx_hash:hash,block_number:block,partner_wallet:sender,staking_contract:contract,
+      token_address:mint.token,amount_raw:mint.mintAmountRaw,wallet_net_raw:net.toString(),
+      mint_log_indexes:mint.mintLogIndexes,referral_level:proof.level,proof_kind:'manual_step5_strong_verified_receipt_and_parent_path'};
+  }
   function scanBlockEvidence(input){
     const lastEventBlock=nonnegativeInteger(input?.lastEventBlock);
     const from=nonnegativeInteger(input?.completeFromBlock);
@@ -871,5 +932,5 @@
       principalReturnedFromContract:trusted&&intent==='unstake'?incoming.length:0,
       uniqueUnstakeLotIndex,candidateOnly:true,positionCreated:false,durationVerified:false};
   }
-  root.WT_TLN_REWARD_VERIFICATION_CORE=Object.freeze({rewardCoverageVerdict,referralVerdict,manualReferralMintVerdict,scanBlockEvidence,auditSnapshot,legacySnapshotEvidence,verifiedTopUpMintCandidates,verifiedStakeTxRewardClaims,reconcileVerifiedStakeReceipt,legacyUnmatchedProofRows,legacyStakeLifecycleEvidence,classifyRewardTransferFlow,reconcileVerifiedTopUpReceipt,discoverNewMintRewardCandidates,keccakSelector,keccak256Hex,manualWalletMappingSlot,knownClaimMethodIntent,manualBonusEvidenceForClaim,classifyExplicitClaimReceipt,rewardStateProbeSignatures,classifyStateDeltaReceipt,assignReceiptCandidatesToUniqueLots,verifiedDirectStakingClaim,verifiedIndirectStakingClaim,manualPositionCallIntent,manualPositionReceiptEvidence,manualBuildDiagnosticLots,manualMergeProvenTopUpPosition,manualReplayRecordedTopUps,manualReconcileUnstakeContractCalls,manualUniqueUnstakeLotIndex,manualTopUpStorageContinuity});
+  root.WT_TLN_REWARD_VERIFICATION_CORE=Object.freeze({referralPath,referralParent,referralMint,referralClaim,archiveReferralRoute,needsArchiveReferral,rewardCoverageVerdict,referralVerdict,manualReferralMintVerdict,scanBlockEvidence,auditSnapshot,legacySnapshotEvidence,verifiedTopUpMintCandidates,verifiedStakeTxRewardClaims,reconcileVerifiedStakeReceipt,legacyUnmatchedProofRows,legacyStakeLifecycleEvidence,classifyRewardTransferFlow,reconcileVerifiedTopUpReceipt,discoverNewMintRewardCandidates,keccakSelector,keccak256Hex,manualWalletMappingSlot,knownClaimMethodIntent,manualBonusEvidenceForClaim,classifyExplicitClaimReceipt,rewardStateProbeSignatures,classifyStateDeltaReceipt,assignReceiptCandidatesToUniqueLots,verifiedDirectStakingClaim,verifiedIndirectStakingClaim,manualPositionCallIntent,manualPositionReceiptEvidence,manualBuildDiagnosticLots,manualMergeProvenTopUpPosition,manualReplayRecordedTopUps,manualReconcileUnstakeContractCalls,manualUniqueUnstakeLotIndex,manualTopUpStorageContinuity});
 })(globalThis);

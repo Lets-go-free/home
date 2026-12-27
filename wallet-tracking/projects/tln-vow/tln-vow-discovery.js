@@ -40,7 +40,13 @@ function initCentralLoanEngine(){
     getProjectRows:()=>allProjectRows||[],
     hasAlchemy:()=>!!alchemyBase,
     loadCache:loadTechnicalProcessCache,
-    saveCache:saveTechnicalProcessCache
+    saveCache:saveTechnicalProcessCache,
+    getOptionsScope:()=>window.WTTlnHistoricalClaims.scopeFor(dashboardContextGetter?.(),PROJECT_WALLET_FILTER),
+    loadOptions:async w=>{
+      const {data,error}=await sb.functions.invoke('wallet-private',{body:{action:'tln_options_read_10110',wallet_id:w.walletId}});
+      if(error)throw Error('Options-Belegstand nicht verfügbar');
+      return data;
+    }
   });
   return loanEngine;
 }
@@ -720,10 +726,10 @@ let tlnIdentityDiscoveryDone=false;
 // tatsächlichen SmartNode-Upline. Primär werden kleine direkte Parent-Getter geprüft;
 // falls diese Contract-Generation keinen passenden Getter anbietet, wird die historische
 // join(address _referrer)-Tx des Partners gezielt über den Alchemy-Index gelesen.
-const REFERRAL_PARENT_GETTERS=[
-  'referrerOf(address)','getReferrer(address)','referrer(address)','referrers(address)',
-  'sponsorOf(address)','sponsor(address)','upline(address)','parent(address)','inviter(address)'
-];
+// ABI of original SmartNode and historical supplemental implementation verified;
+// current proxy getter selectors and reference relationships confirmed on BSC.
+const REFERRAL_PARENT_GETTER='nodeRefererOf(address)';
+const REFERRAL_PARENT_PAIR_GETTER='nodeUserReferrerOf(uint256)';
 const SMARTNODE_JOIN_SELECTOR=ethers.id('join(address)').slice(0,10).toLowerCase(); // 0x28ffe6c8
 const referralParentCache=new Map();
 const referralLevelCache=new Map();
@@ -738,13 +744,29 @@ function decodeAddressArg(input,index=0){
   return /^0x[0-9a-f]{40}$/.test(a)&&a!==ZERO?a:null;
 }
 async function smartNodeParentFromGetter(wallet){
-  for(const sig of REFERRAL_PARENT_GETTERS){
-    try{
-      const raw=await rpc('eth_call',[{to:TLN_SMARTNODE_CONTRACT,data:addrCall(sig,wallet)},'latest']);
-      const parent=retAddr(raw);
-      if(parent&&parent!==norm(wallet))return {parent,source:`SmartNode.${sig}`};
-    }catch{}
-  }
+  wallet=norm(wallet);
+  if(!/^0x[0-9a-f]{40}$/.test(wallet)||wallet===ZERO)return null;
+  // Never infer an absent primary identity from an RPC error. Preserve the
+  // existing main-registry precedence; only a proven zero permits fallback.
+  try{
+    const head=await rpc('eth_blockNumber',[]);
+    if(typeof head!=='string'||!/^0x[0-9a-fA-F]+$/.test(head)||BigInt(head)<=12n)return null;
+    const tag='0x'+(BigInt(head)-12n).toString(16);
+    for(const registry of [TLN_SMARTNODE_CONTRACT,...TEAM_ADDITIONAL_SMARTNODE_REGISTRIES]){
+      const idRaw=await rpc('eth_call',[{to:registry,data:addrCall('nodeIdOf(address)',wallet)},tag]);
+      if(typeof idRaw!=='string'||!/^0x[0-9a-fA-F]{64}$/.test(idRaw))return null;
+      const id=BigInt(idRaw);
+      if(id===0n)continue;
+      const input=ethers.id(REFERRAL_PARENT_PAIR_GETTER).slice(0,10)+id.toString(16).padStart(64,'0');
+      const [direct,pair]=await Promise.all([
+        rpc('eth_call',[{to:registry,data:addrCall(REFERRAL_PARENT_GETTER,wallet)},tag]),
+        rpc('eth_call',[{to:registry,data:input},tag])
+      ]);
+      const parent=globalThis.WT_TLN_REWARD_VERIFICATION_CORE.referralParent(wallet,direct,pair);
+      if(!parent)return null;
+      return {parent,source:`SmartNode.${REFERRAL_PARENT_GETTER}+${REFERRAL_PARENT_PAIR_GETTER}`,contract:registry,verifiedBlock:Number(BigInt(tag))};
+    }
+  }catch{}
   return null;
 }
 async function smartNodeParentFromJoin(wallet){
@@ -782,19 +804,29 @@ async function getReferralParent(wallet){
   referralParentCache.set(wallet,promise);
   return promise;
 }
+async function applyReferralLevels(rows,wallet){
+  const saved=new Map();
+  for(const item of PROJECT_REFERRAL_LEDGER.get(norm(wallet))||[]){
+    if(!Number.isInteger(item.referral_level)||item.referral_level<1||item.referral_level>20)continue;
+    saved.set(norm(item.tx_hash)+'|'+norm(item.token_address),item);
+  }
+  for(const r of rows){
+    const matches=r.mints.map(m=>saved.get(norm(r.hash)+'|'+norm(m.token)));
+    const exact=matches.length&&matches.every((x,i)=>x&&norm(x.partner_wallet)===norm(r.sender)&&
+      norm(x.staking_contract)===norm(r.to)&&String(x.wallet_net_raw)===String(r.mints[i].netRaw)&&
+      x.referral_level===matches[0].referral_level);
+    const lv=exact?{level:matches[0].referral_level,source:'referral_ledger'}:await resolveReferralLevel(r.sender,wallet);
+    r.referralLevel=lv?.level??null;r.referralLevelEvidence=lv;
+  }
+}
 async function resolveReferralLevel(partnerWallet,targetWallet,maxDepth=TLN_TEAM_MAX_LEVELS){
   partnerWallet=norm(partnerWallet);targetWallet=norm(targetWallet);
-  const key=`${partnerWallet}|${targetWallet}`;
+  const key=`${partnerWallet}|${targetWallet}|${maxDepth}`;
   if(referralLevelCache.has(key))return referralLevelCache.get(key);
   const promise=(async()=>{
     if(partnerWallet===targetWallet)return {level:0,path:[partnerWallet],source:'self'};
-    const seen=new Set([partnerWallet]),path=[partnerWallet];
-    let child=partnerWallet;
-    for(let depth=1;depth<=maxDepth;depth++){
-      const rel=await getReferralParent(child);
-      const parent=norm(rel?.parent);
-      if(!parent||seen.has(parent))return {level:null,path,source:rel?.source||'unresolved',reason:!parent?'parent_unresolved':'cycle'};
-      path.push(parent);seen.add(parent);
+    return globalThis.WT_TLN_REWARD_VERIFICATION_CORE.referralPath(partnerWallet,targetWallet,
+      getReferralParent,maxDepth,async(child,parent,rel)=>{
       // Gefundene Parent-ID zusätzlich im bestehenden globalen Identity-Cache hinterlegen.
       try{
         let childIdentity=tlnIdentityCache.get(child);
@@ -808,10 +840,7 @@ async function resolveReferralLevel(partnerWallet,targetWallet,maxDepth=TLN_TEAM
         }
         if(childIdentity?.nodeId)await saveReferralParentToDb(child,parent,rel,parentIdentity);
       }catch{}
-      if(parent===targetWallet)return {level:depth,path,source:rel?.source||'SmartNode'};
-      child=parent;
-    }
-    return {level:null,path,source:'SmartNode',reason:'max_depth'};
+    });
   })();
   referralLevelCache.set(key,promise);return promise;
 }
@@ -1149,34 +1178,20 @@ async function mintTransfersToWalletFromReceipt(receipt,wallet){
   // Referral-Auszahlung = wirtschaftlicher NETTO-Zufluss eines Reward-Tokens in derselben Tx.
   // Ein Zero->Wallet-Mint bleibt der Einstiegspunkt, aber technische Mint/Burn- oder
   // Mint/Weiterleitungs-Paare duerfen nicht als Auszahlung doppelt gezaehlt werden.
-  const w=norm(wallet),grossMintRaw=new Map();
-  for(const l of receipt.logs||[]){
-    if(norm(l.topics?.[0])!==TRANSFER_TOPIC||l.topics.length<3)continue;
-    const from=topicAddr(l.topics[1]),to=topicAddr(l.topics[2]);
-    if(from!==ZERO||to!==w)continue;
-    const token=norm(l.address);
-    let raw=0n;try{raw=BigInt(l.data||'0x0')}catch{}
-    grossMintRaw.set(token,(grossMintRaw.get(token)||0n)+raw);
+  const w=norm(wallet),transfers=[],tokens=new Set();
+  for(const [i,l] of (receipt.logs||[]).entries()){
+    if(norm(l.topics?.[0])!==TRANSFER_TOPIC||l.topics.length!==3||l.removed)continue;
+    const token=norm(l.address),from=topicAddr(l.topics[1]),to=topicAddr(l.topics[2]);
+    if(from!==w&&to!==w)continue;
+    // Compact manual snapshots can omit logIndex. Position is local to this preview only.
+    transfers.push({token,from,to,amountRaw:l.data,logIndex:l.logIndex==null?i:Number(l.logIndex)});
+    if(from===ZERO&&to===w)tokens.add(token);
   }
-  if(!grossMintRaw.size)return [];
-
-  const netRaw=new Map([...grossMintRaw.keys()].map(t=>[t,0n]));
-  for(const l of receipt.logs||[]){
-    if(norm(l.topics?.[0])!==TRANSFER_TOPIC||l.topics.length<3)continue;
-    const token=norm(l.address);
-    if(!netRaw.has(token))continue;
-    const from=topicAddr(l.topics[1]),to=topicAddr(l.topics[2]);
-    let raw=0n;try{raw=BigInt(l.data||'0x0')}catch{}
-    let delta=0n;
-    if(to===w)delta+=raw;
-    if(from===w)delta-=raw;
-    if(delta)netRaw.set(token,(netRaw.get(token)||0n)+delta);
-  }
-
   const out=[];
-  for(const [token,grossRaw] of grossMintRaw){
-    const net=netRaw.get(token)||0n;
-    if(net<=0n)continue;
+  for(const token of tokens){
+    const mint=globalThis.WT_TLN_REWARD_VERIFICATION_CORE.referralMint(transfers,token,w);
+    if(!mint)continue;
+    const grossRaw=BigInt(mint.mintAmountRaw),net=BigInt(mint.walletNetRaw);
     const meta=await tokenMeta(token);
     let amount='0',grossAmount='0';
     try{amount=ethers.formatUnits(net,meta.decimals)}catch{}
@@ -1216,7 +1231,6 @@ async function classifyReferralMintTx(hash,wallet,stakingMap){
   const allowed=new Set((await referralRewardTokenContracts()).map(x=>x.address));
   const mints=(await mintTransfersToWalletFromReceipt(receipt,wallet)).filter(x=>allowed.has(x.token));
   if(!mints.length)return null;
-  const foreignSender=sender!==norm(wallet);
   const staking=stakingMap.get(to)||null;
 
   // Zwei unabhängige Stake-Nachweise:
@@ -1307,11 +1321,9 @@ async function classifyReferralMintTx(hash,wallet,stakingMap){
     timestamp=Number(BigInt(block.timestamp));
   }
 
-  const stakeEvidence=principalTransfers.length>0||stakeEvents.length>0;
+  const {strong,candidate,stakeEvidence,stakingRecognized}=globalThis.WT_TLN_REWARD_VERIFICATION_CORE.manualReferralMintVerdict(
+    {sender,staking,principalTransfers,stakeEvents},wallet);
   principalIn=stakeEvidence;
-  const stakingRecognized=!!staking||stakeEvents.length>0;
-  const strong=foreignSender&&stakingRecognized&&stakeEvidence;
-  const candidate=foreignSender&&stakingRecognized;
   const txView=tx||{from:receipt.from,to:receipt.to,blockNumber};
   return {hash,tx:txView,receipt,mints,sender,to,staking,stakingRecognized,principalIn,stakeEvidence,principalTransfers,senderTransfers,stakeEvents,strong,candidate,timestamp};
 }
@@ -1360,16 +1372,6 @@ async function scanReferralWallet(){
     rows.sort((a,b)=>a.timestamp-b.timestamp);
     walletLog(`Eigene Mint-/Staking-Tx früh ausgefiltert: ${ownTxExcluded}. Sie erscheinen in keiner Referral-Tabelle.`);
 
-    // Zentrale Schlussklassifikation. Wichtig für neuere Staking-Varianten:
-    // Ein passendes Stake-Event des aufgerufenen Contracts ist selbst ein Staking-Nachweis,
-    // auch wenn dieser Contract noch nicht in defi_staking_contracts hinterlegt ist.
-    for(const r of rows){
-      r.stakeEvidence=(r.principalTransfers?.length||0)>0||(r.stakeEvents?.length||0)>0;
-      r.stakingRecognized=!!r.staking||(r.stakeEvents?.length||0)>0;
-      r.strong=norm(r.sender)!==wallet&&r.stakingRecognized&&r.stakeEvidence;
-      r.candidate=norm(r.sender)!==wallet&&r.stakingRecognized;
-    }
-
     const uniqueStakers=[...new Set(rows.map(r=>norm(r.sender)))];
     walletLog(`RPC-Optimierung: Walletscan nutzt primär 1 Receipt je Mint-Tx; Transaction- und Block-Reads nur als Fallback. Token-Metadaten werden je Contract gecacht.`);
 
@@ -1406,11 +1408,7 @@ async function scanReferralWallet(){
     const stakeAmountRawOnly=strong.filter(r=>!r.stakeAmountEvidence?.resolved&&r.stakeAmountEvidence?.rawAmount).length;
     walletLog(`Referral-Stake-Mengen: ${stakeAmountResolved}/${strong.length} starke Referral-Tx mit dekodierter LP-Menge; ${stakeAmountRawOnly} weitere mit Stake-Event-Rohmenge.`);
     $('walletStatus').textContent='Ermittle Referral-Level aus der SmartNode-Upline…';
-    const levelWallets=[...new Set(strong.map(r=>norm(r.sender)))];
-    for(let i=0;i<levelWallets.length;i++){
-      const w=levelWallets[i],lv=await resolveReferralLevel(w,wallet);
-      for(const r of strong)if(norm(r.sender)===w){r.referralLevel=lv?.level??null;r.referralLevelEvidence=lv;}
-    }
+    await applyReferralLevels(strong,wallet);
     const screenshotChecks=new Map([['9736',1],['8007',1],['11283',2],['12324',2],['11674',2]]);
     for(const r of strong){const id=String(r.tlnIdentity?.nodeId||'');if(screenshotChecks.has(id)&&r.referralLevel!=null)walletLog(`Referral-Level Kontrollwert TLN-ID ${id}: on-chain Level ${r.referralLevel} · DApp-Screenshot Level ${screenshotChecks.get(id)} → ${r.referralLevel===screenshotChecks.get(id)?'MATCH':'ABWEICHUNG'}.`)}
     const tlnxControl=rows.find(r=>norm(r.hash)==='0x414835d695adeed3fcbc50bf19558851d8336f17e01d17ad0a9ab06ab9907e07');
@@ -2132,10 +2130,6 @@ async function scanWalletHeadless(wallet,startBlock=0n){
       }catch(e){ walletLog(`Tx ${short(hash)}: ${e.message}`); }
     }
     rows.sort((a,b)=>a.timestamp-b.timestamp);
-    // Exact final classification from the isolated referral test.
-    for(const r of rows){
-      Object.assign(r,globalThis.WT_TLN_REWARD_VERIFICATION_CORE.manualReferralMintVerdict(r,wallet));
-    }
     const uniqueStakers=[...new Set(rows.map(r=>norm(r.sender)))];
     referralPhase('tln_identity');
     await loadTlnIdentitiesFromDb([wallet,...uniqueStakers]);
@@ -2162,14 +2156,10 @@ async function scanWalletHeadless(wallet,startBlock=0n){
     const stakeAmountResolved=strong.filter(r=>r.stakeAmountEvidence?.resolved).length;
     const stakeAmountRawOnly=strong.filter(r=>!r.stakeAmountEvidence?.resolved&&r.stakeAmountEvidence?.rawAmount).length;
     walletLog(`Referral-Stake-Mengen: ${stakeAmountResolved}/${strong.length} starke Referral-Tx mit dekodierter LP-Menge; ${stakeAmountRawOnly} weitere mit Stake-Event-Rohmenge.`);
-    const levelWallets=[...new Set(strong.map(r=>norm(r.sender)))];
     referralPhase('upline_graph_db');
     const graphParentsLoaded=await loadTlnReferralGraphFromDb();
     referralPhase('upline_level_resolution');
-    for(const w of levelWallets){
-      const lv=await resolveReferralLevel(w,wallet);
-      for(const r of strong)if(norm(r.sender)===w){r.referralLevel=lv?.level??null;r.referralLevelEvidence=lv;}
-    }
+    await applyReferralLevels(strong,wallet);
     const screenshotChecks=new Map([['9736',1],['8007',1],['11283',2],['12324',2],['11674',2]]);
     let checkedLevels=0,matchedLevels=0;
     for(const r of strong){const id=String(r.tlnIdentity?.nodeId||'');if(screenshotChecks.has(id)&&r.referralLevel!=null){checkedLevels++;if(r.referralLevel===screenshotChecks.get(id))matchedLevels++;}}
@@ -11384,15 +11374,45 @@ async function ensureTeamPersistentCacheLoaded({discoverOnMiss=false}={}){
 }
 
 let memberRewardsView=null;
+let historicalClaimsView=null;
+function getHistoricalClaimsView(){
+  if(!historicalClaimsView&&window.WTTlnHistoricalClaims){
+    historicalClaimsView=window.WTTlnHistoricalClaims.create({
+      getContext:()=>dashboardContextGetter?.(),getFilter:()=>PROJECT_WALLET_FILTER,
+      getMount:()=>$('projectHistoricalClaims'),getLoanMount:()=>$('projectHistoricalLoans'),
+      invoke:body=>sb.functions.invoke('wallet-private',{body})
+    });
+  }
+  return historicalClaimsView;
+}
+
 async function switchProjectUserTab(name){
   const key=String(name||'overview');
+  const claimsWasActive=['collateral','claims','loans'].some(k=>$('projectPanel-'+k)?.classList.contains('active'));
   document.querySelectorAll('.project-user-tab').forEach(btn=>btn.classList.toggle('active',btn.dataset.projectPanel===key));
   document.querySelectorAll('.project-user-panel').forEach(panel=>panel.classList.toggle('active',panel.id===`projectPanel-${key}`));
+  if(['claims','collateral','loans'].includes(key)||claimsWasActive)populateProjectWalletFilter();
   renderProjectUserView();
   if(key==='admin')void renderProjectAdminContractRegistry();
+  if(key==='claims'){
+    const note=$('projectWalletFilterNote');if(note)note.textContent='Historische Claims: ausschliesslich eigene gespeicherte EVM-Wallets, keine Blockchain-Abfragen.';
+    void getHistoricalClaimsView()?.load(true);
+  }else if(key==='collateral'){
+    const note=$('projectWalletFilterNote');if(note)note.textContent='Darlehen & Collateral · eigene EVM-Wallets · gespeicherte Belege';
+    void getHistoricalClaimsView()?.load(true);
+  }else if(key==='loans'){
+    const note=$('projectWalletFilterNote');if(note)note.textContent='Options-Belege · eigene EVM-Wallets · keine Blockchain-Abfragen im Browser.';
+  }else if(claimsWasActive){
+    // Restore project selection semantics and re-read its prior reward summaries.
+    void applyProjectWalletFilter();
+  }
   if(['stakings','referral','bonus'].includes(key)){
     try{
       await ensureInitialized();
+      if(key==='stakings'||key==='referral'){
+        await getHistoricalClaimsView()?.load();
+        renderProjectAggregateDetails();
+      }
       // 6.54 Regression-Fix: Reward-Tabs stellen vor dem Rendern sicher, dass die bereits
       // vorhandenen privaten/globalen Snapshots und die Summary-Fallbacks cache-only geladen
       // sind. Kein Blockchain-Discovery-Scan wird dadurch gestartet.
@@ -11419,16 +11439,7 @@ async function switchProjectUserTab(name){
     }
   }
   if(key==='vow-id')void memberRewardsView?.load();
-  if(key==='loans'){
-    try{
-      await ensureInitialized();
-      if(document.getElementById('projectPanel-loans')?.classList.contains('active')){
-        void initCentralLoanEngine().discover();
-      }
-    }catch(e){
-      log(`Loan-Tab konnte nicht initialisiert werden: ${e?.message||e}`,'warn');
-    }
-  }
+  if(key==='loans')void initCentralLoanEngine().discover();
 }
 function setupProjectUserTabs(){
   document.querySelectorAll('.project-user-tab').forEach(btn=>btn.addEventListener('click',()=>switchProjectUserTab(btn.dataset.projectPanel)));
@@ -11715,34 +11726,21 @@ function projectReferralMintHumanAmount(m){
   }
   return n;
 }
-function projectReferralDataForPayload(payload){
+function projectReferralDataForPayload(payload,rows){
   const ref=payload?.globals?.claimReferenceResult;
-  if(!ref||ref.error)return {totals:[],txCount:0};
-  const strong=Array.isArray(ref.strong)?ref.strong:[];
-  // Produktive Referral-Summen werden aus den belegten starken Referral-Tx selbst
-  // rekonstruiert. So sind wir unabhängig von älteren tokenTotals-Snapshots, deren
-  // count eine Multi-Token-Tx mehrfach zählen bzw. deren amount noch Raw-Units
-  // enthalten kann.
-  if(strong.length){
-    const byToken=new Map(),txSeen=new Set();
-    for(const r of strong){
-      const hash=String(r?.hash||'').toLowerCase();
-      if(hash)txSeen.add(hash);
-      for(const m of (r?.mints||[])){
-        const address=norm(m?.token||'');if(!address)continue;
-        let amount=projectReferralMintHumanAmount(m);
-        if(!Number.isFinite(amount))amount=0;
-        if(!byToken.has(address))byToken.set(address,{address,symbol:m?.symbol||projectTokenSymbol(address),amount:0,txHashes:new Set()});
-        const x=byToken.get(address);x.amount+=amount;if(hash)x.txHashes.add(hash);
-      }
+  if(rows.length||!ref||ref.error||Array.isArray(ref.strong)){
+    const totals=new Map(),tx=new Set();
+    for(const r of rows){
+      const m=r.mint;
+      projectAddTokenTotal(totals,m.token,m.symbol,m.amountHuman,1);
+      tx.add(r.hash.toLowerCase());
     }
-    return {totals:[...byToken.values()].map(x=>({address:x.address,symbol:x.symbol,amount:x.amount,count:x.txHashes.size})),txCount:txSeen.size};
+    return {totals:[...totals.values()],txCount:tx.size};
   }
   // Rückwärtskompatibler Fallback nur für sehr alte Snapshots ohne strong-Detailzeilen.
   const raw=ref.tokenTotals instanceof Map?[...ref.tokenTotals.entries()]:Object.entries(ref.tokenTotals||{});
   return {totals:raw.map(([address,x])=>({address,symbol:x?.symbol||projectTokenSymbol(address),amount:projectReferralMintHumanAmount({token:address,amount:x?.total,decimals:x?.decimals}),count:Number(x?.count||0)})).filter(x=>x.amount||x.count),txCount:0};
 }
-function projectReferralTotalsForPayload(payload){return projectReferralDataForPayload(payload).totals}
 function projectReferralRowsForPayload(payload,wallet){
   const ref=payload?.globals?.claimReferenceResult;
   const strong=ref&&!ref.error&&Array.isArray(ref.strong)?ref.strong:[];
@@ -11768,18 +11766,24 @@ function projectReferralRowsForPayload(payload,wallet){
   }
   // Old aggregate-only references lack transaction identities. There is no
   // safe dedupe against their totals, so never mix ledger amounts into them.
-  if(ref&&!Array.isArray(ref.strong)&&Object.keys(ref.tokenTotals||{}).length>0)return out;
-  // Add only ledger payouts absent from this wallet's verified manual Step-5
-  // strong rows. A token/transaction pair is one payout even with many logs.
-  const seen=new Set(out.map(r=>`${String(r.hash||'').toLowerCase()}|${norm(r?.mint?.token||'')}`));
+  if(ref&&!Array.isArray(ref.strong)&&(ref.tokenTotals instanceof Map?ref.tokenTotals.size:Object.keys(ref.tokenTotals||{}).length)>0)return out;
+  // The persisted receipt is authoritative. Keep manual partner metadata when it agrees.
+  const byKey=new Map();
+  for(const r of out){
+    const key=String(r.hash||'').toLowerCase()+'|'+norm(r.mint?.token||'');
+    if(/^0x[0-9a-f]{64}$/i.test(r.hash)&&/^0x[0-9a-f]{40}$/.test(norm(r.mint?.token||''))&&!byKey.has(key))byKey.set(key,r);
+  }
   for(const row of PROJECT_REFERRAL_LEDGER.get(norm(wallet))||[]){
     const token=norm(row.token_address||''),hash=String(row.tx_hash||'').toLowerCase();
     const key=`${hash}|${token}`;
-    if(seen.has(key)||!/^0x[0-9a-f]{64}$/.test(hash)||!PROJECT_REFERRAL_DECIMALS.has(token))continue;
+    if(!/^0x[0-9a-f]{64}$/.test(hash)||!PROJECT_REFERRAL_DECIMALS.has(token)||
+       !/^[1-9][0-9]*$/.test(String(row.wallet_net_raw||'')))continue;
     const timestamp=Date.parse(row.block_timestamp||'');
     if(!Number.isFinite(timestamp)||timestamp<=0)continue;
-    seen.add(key);
-    out.push({ownerWallet:norm(wallet),hash,timestamp:Math.floor(timestamp/1000),
+    const previous=byKey.get(key);
+    const same=previous&&previous.partnerWallet===norm(row.partner_wallet||'')&&
+      (!previous.stakingContract||previous.stakingContract===norm(row.staking_contract||''));
+    byKey.set(key,{ownerWallet:norm(wallet),hash,timestamp:Math.floor(timestamp/1000),
       partnerWallet:norm(row.partner_wallet||''),
       staking:row.staking_contract?{label:'Verifizierter Staking-Contract'}:null,
       stakingContract:norm(row.staking_contract||''),
@@ -11788,9 +11792,11 @@ function projectReferralRowsForPayload(payload,wallet){
       mint:{token,symbol:projectTokenSymbol(token),netRaw:String(row.wallet_net_raw||''),
         decimals:PROJECT_REFERRAL_DECIMALS.get(token),
         amountHuman:projectReferralMintHumanAmount({token,netRaw:row.wallet_net_raw})},
-      automaticVerified:true});
+      automaticVerified:true,...(same?{tlnIdentity:previous.tlnIdentity,lpPair:previous.lpPair,
+        staking:previous.staking||{label:'Verifizierter Staking-Contract'},stakeEvents:previous.stakeEvents,
+        principalTransfers:previous.principalTransfers,stakeAmountEvidence:previous.stakeAmountEvidence}:{})});
   }
-  return out;
+  return [...byKey.values()];
 }
 function projectDashboardRewardPeriods(entries=[...PROJECT_WALLET_SNAPSHOTS.entries()]){
   const empty=()=>({total:new Map(),previousYear:new Map(),year:new Map(),month:new Map()});
@@ -11808,25 +11814,66 @@ function projectDashboardRewardPeriods(entries=[...PROJECT_WALLET_SNAPSHOTS.entr
   return {rewards:finish(rewards),referralRewards:finish(referralRewards),bonusRewards:finish(bonusRewards)};
 }
 
-function projectAggregateData(){
+// Each wallet contributes one receipt per category, tx and token. Lots stay snapshot-only.
+function projectVerifiedRewardRows(wallet,transactions,staking,referrals){
+  const key=(h,t)=>norm(h)+'|'+norm(t);
+  const stakes=new Map(staking.map(({claim:c})=>[key(c.hash,c.token),c]));
+  const refs=new Map(referrals.map(r=>[key(r.hash,r.mint.token),r]));
+  for(const t of transactions){
+    if(t.wallet!==wallet||t.grossStatus==='conflict')continue;
+    for(const e of t.entries){
+      if(!['staking','referral'].includes(e.category)||!['canonical','deferred_tln','deferred_tlnx'].includes(e.status))continue;
+      const token=e.token,decimals=PROJECT_REFERRAL_DECIMALS.get(token);
+      const raw=e.category==='referral'?(e.walletNetRaw??e.grossRaw):e.grossRaw;
+      if(decimals!==18||!/^([1-9][0-9]{0,77})$/.test(String(raw)))continue;
+      const id=key(t.tx,token),symbol=projectTokenSymbol(token),amount=Number(raw)/1e18;
+      if(e.category==='staking')stakes.set(id,{hash:t.tx,token,symbol,amount,raw});
+      else if(!refs.get(id)?.automaticVerified){
+        const previous=refs.get(id);
+        refs.set(id,{ownerWallet:wallet,hash:t.tx,timestamp:Date.parse(t.blockTimestamp)/1000||null,
+          partnerWallet:'',stakeEvents:[],principalTransfers:[],...(previous||{}),
+          referralLevel:e.referralLevel??previous?.referralLevel??null,
+          mint:{token,symbol,netRaw:raw,decimals,amountHuman:amount}});
+      }
+    }
+  }
+  return {stakes,refs:[...refs.values()]};
+}
+function projectExactReward(map,token,raw){
+  const row=map.get(norm(token));
+  if(row&&/^[1-9][0-9]{0,77}$/.test(String(raw))){
+    row.rawSum=(row.rawSum??0n)+BigInt(raw);
+    row.rawCount=(row.rawCount??0)+1;
+  }
+}
+function projectRewardDisplay(x){
+  if(!x.rawCount||x.rawCount!==x.count)return displayTokenAmount(x.amount,x.symbol,{summary:true});
+  const digits=String(x.rawSum).padStart(19,'0');
+  const fraction=digits.slice(-18).replace(/0+$/,'');
+  return digits.slice(0,-18).replace(/\B(?=(\d{3})+(?!\d))/g,'’')+(fraction?'.'+fraction:'');
+}
+function projectAggregateData(scope=null){
   const scoped=projectSnapshotsForScope(),lots=[],stakingByToken=new Map(),referralByToken=new Map(),bonusByToken=new Map(),referralRows=[],bonusRows=[];
   let referralClaims=0,stakingClaims=0,bonusClaims=0,lastChecked=0;
-  for(const {wallet,payload} of scoped){
+  const sources=new Map(scoped.map(({wallet,payload})=>[wallet,payload]));
+  for(const w of scope?.wallets||[])if(!sources.has(w))sources.set(w,null);
+  for(const [wallet,payload] of sources){
+    if(scope&&!scope.wallets.includes(wallet))continue;
     lastChecked=Math.max(lastChecked,Date.parse(payload?.lastCheckedAt||payload?.savedAt||0)||0);
     for(const lot of (payload?.process?.lots||[]))lots.push({...lot,_projectWallet:wallet});
-    for(const row of projectRewardRowsForPayload(payload,wallet)){
-      const c=row.claim||{};projectAddTokenTotal(stakingByToken,c.token,c.symbol||c.tokenSymbol,c.amount,1);stakingClaims++;
+    const {stakes,refs:mergedReferralRows}=projectVerifiedRewardRows(wallet,scope?.read?.rows||[],
+      projectRewardRowsForPayload(payload,wallet),projectReferralRowsForPayload(payload,wallet));
+    for(const c of stakes.values()){
+      projectAddTokenTotal(stakingByToken,c.token,c.symbol||c.tokenSymbol,c.amount,1);
+      projectExactReward(stakingByToken,c.token,c.raw);
+      stakingClaims++;
     }
-    const referralData=projectReferralDataForPayload(payload);
+    const referralData=projectReferralDataForPayload(payload,mergedReferralRows);
     for(const x of referralData.totals)projectAddTokenTotal(referralByToken,x.address,x.symbol,x.amount,x.count);
+    for(const {mint:m} of mergedReferralRows)if(m.decimals===18)projectExactReward(referralByToken,m.token,m.netRaw);
     referralClaims+=referralData.txCount;
-    const mergedReferralRows=projectReferralRowsForPayload(payload,wallet);
-    const automatic=mergedReferralRows.filter(r=>r.automaticVerified===true);
-    referralClaims+=new Set(automatic.map(r=>r.hash)).size;
-    for(const row of automatic){const m=row.mint||{};
-      projectAddTokenTotal(referralByToken,m.token,m.symbol,m.amountHuman,1);
-    }
     referralRows.push(...mergedReferralRows);
+    if(!payload)continue;
     for(const row of projectBonusRowsForPayload(payload,wallet)){
       const c=row.claim||{};projectAddTokenTotal(bonusByToken,c.token,c.symbol||c.tokenSymbol,c.amount,1);bonusClaims++;
       bonusRows.push({...row,wallet});
@@ -12090,6 +12137,7 @@ function projectReferralDetailHtml(rows,showOwnerWallet){
   const byPartner=new Map();
   for(const r of list){
     const nodeId=r?.tlnIdentity?.nodeId?String(r.tlnIdentity.nodeId):null;
+    if(!nodeId&&!r.partnerWallet)continue;
     const key=nodeId?`id:${nodeId}`:`wallet:${r.partnerWallet}`;
     if(!byPartner.has(key))byPartner.set(key,{nodeId,wallets:new Set(),levels:new Set(),tokens:new Map(),claims:new Set()});
     const p=byPartner.get(key);
@@ -12107,7 +12155,7 @@ function projectReferralDetailHtml(rows,showOwnerWallet){
   });
   const tokenLabel=a=>list.find(r=>norm(r?.mint?.token||'')===a)?.mint?.symbol||projectTokenSymbol(a);
   const fmt=(n,symbol)=>displayTokenAmount(n,symbol,{summary:true});
-  const summary=`<div class="card"><h2>🤝 Referral Rewards · je Partner / TLN ID</h2><p class="muted">Zuordnung aus den verifizierten starken Referral-Tx des gespeicherten Discovery-Snapshots. Keine Ableitung aus Reward-Höhen.</p><div class="project-data-table wrap"><table style="min-width:850px"><thead><tr><th>Partner · TLN ID</th><th>Level</th><th>Claims</th>${tokenAddresses.map(a=>`<th>${esc(tokenLabel(a))}</th>`).join('')}</tr></thead><tbody>${partnerSummary.map(p=>`<tr><td>${p.nodeId?tlnIdNameHtml(p.nodeId,[...p.wallets][0]):'<span class="warn"><b>unresolved</b></span>'}<div class="small mono muted">${[...p.wallets].map(esc).join('<br>')}</div></td><td>${p.levels.size===1?`<b>Level ${[...p.levels][0]}</b>`:p.levels.size?[...p.levels].map(x=>`Level ${x}`).join(' / '):'–'}</td><td>${p.claims.size}</td>${tokenAddresses.map(a=>`<td class="num">${fmt(p.tokens.get(a)?.amount||0,tokenLabel(a))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+  const summary=`<div class="card"><h2>🤝 Referral Rewards · je Partner / TLN ID</h2><p class="muted">Zuordnung aus bestätigten Referral-Belegen. Fehlende Partnerdaten bleiben offen. Keine Ableitung aus Reward-Höhen.</p><div class="project-data-table wrap"><table style="min-width:850px"><thead><tr><th>Partner · TLN ID</th><th>Level</th><th>Claims</th>${tokenAddresses.map(a=>`<th>${esc(tokenLabel(a))}</th>`).join('')}</tr></thead><tbody>${partnerSummary.map(p=>`<tr><td>${p.nodeId?tlnIdNameHtml(p.nodeId,[...p.wallets][0]):'<span class="warn"><b>unresolved</b></span>'}<div class="small mono muted">${[...p.wallets].map(esc).join('<br>')}</div></td><td>${p.levels.size===1?`<b>Level ${[...p.levels][0]}</b>`:p.levels.size?[...p.levels].map(x=>`Level ${x}`).join(' / '):'–'}</td><td>${p.claims.size}</td>${tokenAddresses.map(a=>`<td class="num">${fmt(p.tokens.get(a)?.amount||0,tokenLabel(a))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
   const details=`<div class="card"><h2>🤝 Referral Rewards · einzelne Claims</h2><p class="muted">Jede Zeile zeigt den belegten Reward-Mint und den Partner/Staker, dessen fremde Staking-Transaktion diesem Referral-Reward zugeordnet wurde.</p><div class="project-data-table wrap"><table style="min-width:${showOwnerWallet?'1650':'1500'}px"><thead><tr><th>Zeitpunkt</th>${showOwnerWallet?'<th>Mein Wallet</th>':''}<th>Reward</th><th>Partner / Staker</th><th>TLN ID</th><th>Level</th><th>Staking</th><th>LP-Paar</th><th>Stake-Nachweis</th><th>Tx</th></tr></thead><tbody>${list.map(r=>`<tr><td>${r.timestamp?new Date(r.timestamp*1000).toLocaleString('de-CH'):'–'}</td>${showOwnerWallet?`<td><b>${esc(projectWalletLabel(r.ownerWallet))}</b><div class="small mono muted">${esc(r.ownerWallet)}</div></td>`:''}<td><b>${fmt(r?.mint?.amountHuman,r?.mint?.symbol)} ${esc(r?.mint?.symbol||'–')}</b><div class="small mono muted">${esc(r?.mint?.token||'')}</div></td><td><b>Staker-Wallet</b><div class="mono">${r.partnerWallet?projectChainRefHtml(r.partnerWallet,{address:true}):'–'}</div></td><td>${r?.tlnIdentity?.nodeId?`${tlnIdNameHtml(r.tlnIdentity.nodeId,r.partnerWallet)}<div class="small muted">${esc(r.tlnIdentity.source||'Registry')}</div>`:'<span class="warn">unresolved</span>'}</td><td>${r.referralLevel?`<b>Level ${r.referralLevel}</b><div class="small muted">SmartNode-Upline</div>`:'–'}</td><td>${r.staking?esc(r.staking.label||r.staking.name||r.stakingContract):r.stakeEvents.length?'<b>Staking per Stake-Event erkannt</b>':'<span class="warn">unbekannt</span>'}<div class="small mono muted">${esc(r.stakingContract||'')}</div></td><td>${r.lpPair?`<b>${esc(r.lpPair.label||'LP')}</b><div class="small mono muted">${esc(r.lpPair.pair||'')}</div>`:'–'}</td><td>${referralStakeAmountHtmlDiscovery(r)}</td><td class="mono">${r.hash?`<a style="color:#8fb1ff" target="_blank" href="https://bscscan.com/tx/${esc(r.hash)}">${esc(short(r.hash))}</a>`:'–'}</td></tr>`).join('')}</tbody></table></div></div>`;
   return summary+details;
 }
@@ -12117,6 +12165,7 @@ function projectRewardSummaryScopeWallets(){
   return /^0x[0-9a-f]{40}$/.test(w)?[w]:[];
 }
 function projectRewardSummaryFallbackMap(field){
+  if(PROJECT_REWARD_SUMMARY_FALLBACK_SCOPE!==projectRewardSummaryScopeWallets().join(','))return new Map();
   const rows=PROJECT_REWARD_SUMMARY_FALLBACK?.[field]?.total||[];
   const map=new Map();
   for(const row of rows){
@@ -12134,7 +12183,12 @@ async function refreshProjectRewardSummaryFallback({force=false}={}){
   // Phase 6.54: Ein paralleler Aufruf darf nicht einfach verloren gehen. Genau dieses
   // Fire-and-forget-Rennen konnte nach dem 6.53-Tabumbau dazu führen, dass Summary/Details
   // zunächst leer gerendert und danach nicht mehr zuverlässig nachgezogen wurden.
-  if(PROJECT_REWARD_SUMMARY_FALLBACK_PROMISE)return PROJECT_REWARD_SUMMARY_FALLBACK_PROMISE;
+  if(PROJECT_REWARD_SUMMARY_FALLBACK_PROMISE){
+    await PROJECT_REWARD_SUMMARY_FALLBACK_PROMISE;
+    if(scopeKey!==projectRewardSummaryScopeWallets().join(','))return null;
+    if(PROJECT_REWARD_SUMMARY_FALLBACK_SCOPE===scopeKey)return PROJECT_REWARD_SUMMARY_FALLBACK;
+    return refreshProjectRewardSummaryFallback({force:false});
+  }
   if(!force&&PROJECT_REWARD_SUMMARY_FALLBACK&&PROJECT_REWARD_SUMMARY_FALLBACK_SCOPE===scopeKey)return PROJECT_REWARD_SUMMARY_FALLBACK;
   PROJECT_REWARD_SUMMARY_FALLBACK_LOADING=true;
   PROJECT_REWARD_SUMMARY_FALLBACK_PROMISE=(async()=>{
@@ -12164,7 +12218,8 @@ function projectRewardDetailStateHtml(kind,hasSummary,{detailSnapshots=0,expecte
   return `<div class="project-cache-only-note"><b>Detaildaten noch nicht verfügbar.</b><br>Die aggregierten Reward-Summen sind bereits cache-only verfügbar. Verifizierte ${esc(label)} sind für den aktuellen Scope noch nicht im wiederverwendbaren Detailcache vorhanden. Es wird beim Öffnen dieses Tabs kein historischer Blockchain-Vollscan gestartet.</div>${projectFirstDiscoveryActionHtml()}`;
 }
 function renderProjectAggregateDetails(){
-  const d=projectAggregateData(),all=PROJECT_WALLET_FILTER==='all';
+  const read=historicalClaimsView?.rewardRead?.();
+  const d=projectAggregateData({wallets:projectRewardSummaryScopeWallets(),read}),all=PROJECT_WALLET_FILTER==='all';
   const scopeTitle=all?'alle Wallets':projectWalletLabel(PROJECT_WALLET_FILTER);
   const st=$('projectStakingsAggregate'),rf=$('projectReferralAggregate'),bo=$('projectBonusAggregate');
   const detailSnapshots=d.scoped.length;
@@ -12173,14 +12228,14 @@ function renderProjectAggregateDetails(){
   const stakingFallback=projectRewardSummaryFallbackMap('rewards');
   const referralFallback=projectRewardSummaryFallbackMap('referralRewards');
   const bonusFallback=projectRewardSummaryFallbackMap('bonusRewards');
-  const stakingSummary=stakingFallback.size?stakingFallback:d.stakingByToken;
-  const referralSummary=referralFallback.size?referralFallback:d.referralByToken;
+  const stakingSummary=new Map([...stakingFallback,...d.stakingByToken]);
+  const referralSummary=new Map([...referralFallback,...d.referralByToken]);
   const bonusSummary=bonusFallback.size?bonusFallback:d.bonusByToken;
-  const cacheOnlyStaking=stakingFallback.size>0;
-  const cacheOnlyReferral=referralFallback.size>0;
+  const cacheOnlyStaking=[...stakingFallback.keys()].some(a=>!d.stakingByToken.has(a));
+  const cacheOnlyReferral=[...referralFallback.keys()].some(a=>!d.referralByToken.has(a));
   const cacheOnlyBonus=bonusFallback.size>0;
   const missingStakingDetails=detailGap>0&&stakingFallback.size>0;
-  const missingReferralDetails=detailGap>0&&referralFallback.size>0;
+  const missingReferralDetails=detailGap>0&&referralFallback.size>0&&!d.referralRows.length;
   const missingBonusDetails=detailGap>0&&bonusFallback.size>0;
   const rewardTable=(title,map,claims,{cacheOnly=false,detailMap=null,detailComplete=false,kind='reward'}={})=>{
     const rows=[...map.values()].map(row=>{
@@ -12191,11 +12246,13 @@ function renderProjectAggregateDetails(){
       ?'Referral-Rewards werden je Token zusammengefasst. Einzelne Claims werden darunter angezeigt.'
       :kind==='bonus'
         ?'Bonus-Rewards werden je Token zusammengefasst. Einzelne Auszahlungen und Claims werden darunter angezeigt.'
-        :'Staking-Rewards werden je Token zusammengefasst. Zugeordnete Einzeltransaktionen sind in den Staking-Positionen aufklappbar.';
+        :'Staking-Rewards werden je Token zusammengefasst. Belegte Eingänge sind unter Claims sichtbar. Die Zuordnung zu Positionen erfordert separate Detaildaten.';
+    const warning=kind!=='bonus'&&(read?.error||read?.missing?.length||read?.duplicateConflicts?.length)
+      ?' Einzelne Wallet-Belege fehlen oder widersprechen sich. Die Summen können unvollständig sein.':'';
     const countNote=cacheOnly&&!detailComplete
       ?' Die Anzahl der Reward-Tx wird angezeigt, sobald für alle Wallets vollständige Detaildaten vorliegen.'
       :'';
-    return `<div class="card"><h2>${title} · ${esc(scopeTitle)}</h2><div class="muted">${intro}${countNote}</div><div class="project-data-table wrap"><table><thead><tr><th>Token</th><th>Reward-Tx</th><th>Menge</th></tr></thead><tbody>${rows.length?rows.map(x=>`<tr><td><b>${esc(x.symbol)}</b></td><td>${x.count==null?'–':x.count}</td><td class="num"><b>${displayTokenAmount(x.amount,x.symbol,{summary:true})}</b></td></tr>`).join(''):`<tr><td colspan="3">${detailSnapshots?'Keine belegten Rewards.':'Noch keine Reward-Summary verfügbar.'}</td></tr>`}</tbody></table></div></div>`;
+    return `<div class="card"><h2>${title} · ${esc(scopeTitle)}</h2><div class="muted">${intro}${countNote}${warning}</div><div class="project-data-table wrap"><table><thead><tr><th>Token</th><th>Reward-Tx</th><th>Menge</th></tr></thead><tbody>${rows.length?rows.map(x=>`<tr><td><b>${esc(x.symbol)}</b></td><td>${x.count==null?'–':x.count}</td><td class="num"><b>${projectRewardDisplay(x)}</b></td></tr>`).join(''):`<tr><td colspan="3">${detailSnapshots?'Keine belegten Rewards.':'Noch keine Reward-Summary verfügbar.'}</td></tr>`}</tbody></table></div></div>`;
   };
   if(st){
     st.style.display='block';
@@ -12297,7 +12354,11 @@ async function backfillGlobalOnchainDetailSnapshots(wallets){
 function populateProjectWalletFilter(){
   const sel=$('projectWalletFilter');if(!sel)return;
   const current=PROJECT_WALLET_FILTER||'all';
-  sel.innerHTML=`<option value="all">Alle meine TLN/VOW-Wallets · aggregiert</option>${tlnWallets.map(w=>`<option value="${esc(norm(w.evm_address))}">${esc(w.label)} · ${esc(short(w.evm_address))}</option>`).join('')}`;
+  const claims=['collateral','claims','loans'].some(k=>$('projectPanel-'+k)?.classList.contains('active'));
+  const options=claims?[...new Map((dashboardContextGetter?.()?.wallets||[])
+    .filter(w=>w?.isOwnWallet!==false&&w?.is_own_wallet!==false&&/^0x[0-9a-f]{40}$/.test(norm(w?.evm||w?.evm_address||'')))
+    .map(w=>[norm(w.evm||w.evm_address),{evm_address:norm(w.evm||w.evm_address),label:w.label||w.name||''}])).values()]:tlnWallets;
+  sel.innerHTML=`<option value="all">${claims?'Alle meine EVM-Wallets · aggregiert':'Alle meine TLN/VOW-Wallets · aggregiert'}</option>${options.map(w=>`<option value="${esc(norm(w.evm_address))}">${esc(w.label)} · ${esc(short(w.evm_address))}</option>`).join('')}`;
   sel.value=[...sel.options].some(o=>o.value===current)?current:'all';PROJECT_WALLET_FILTER=sel.value;
 }
 async function loadProjectReferralLedgerCacheOnly(ownWallets=null){
@@ -12476,6 +12537,12 @@ async function loadProjectWalletSnapshots({withHistoricalValuation=false}={}){
 }
 async function applyProjectWalletFilter(){
   const note=$('projectWalletFilterNote');
+  if($('projectPanel-loans')?.classList.contains('active')){if(note)note.textContent='Options-Belege · eigene EVM-Wallets · keine Blockchain-Abfragen im Browser.';await initCentralLoanEngine().discover();return;}
+  if($('projectPanel-collateral')?.classList.contains('active')){void getHistoricalClaimsView()?.load();return;}
+  if($('projectPanel-claims')?.classList.contains('active')){
+    if(note)note.textContent='Historische Claims: ausschliesslich eigene gespeicherte EVM-Wallets, keine Blockchain-Abfragen.';
+    void getHistoricalClaimsView()?.load();return;
+  }
   if(PROJECT_WALLET_FILTER==='all'){
     if(note)note.textContent=`Alle verfügbaren Wallets werden aggregiert (${PROJECT_WALLET_SNAPSHOTS.size}/${tlnWallets.length} Ergebnis-Snapshots vorhanden). Der obere Wallet-Filter bleibt ausschließlich für DEV/Test/Analyse.`;
   }else{
@@ -12485,10 +12552,14 @@ async function applyProjectWalletFilter(){
   // niemals verändern. Die grüne Projektansicht liest ausschließlich persistente
   // Wallet-Snapshots; der obere Selector steuert nur manuelle Analyse-/Step-Läufe.
   renderProjectUserView();renderTeamTree();renderTeamExpiryList();renderTeamExpiredOpenList();
+  if(['stakings','referral'].some(k=>$('projectPanel-'+k)?.classList.contains('active'))){
+    await getHistoricalClaimsView()?.load();
+    renderProjectAggregateDetails();
+  }
   await refreshProjectRewardSummaryFallback({force:true});
 }
 
-function renderProjectUserView(){renderProjectOverview();renderProjectAggregateDetails();}
+function renderProjectUserView(){renderProjectOverview();renderProjectAggregateDetails();getHistoricalClaimsView()?.render();}
 
 const DISCOVERY_PROCESS={
   wallet:'',transfers:[],counts:new Map(),pairs:[],pairMap:new Map(),rows:[],stakingRows:[],entryTargets:[],stakingContractCalls:[],contractCalls:[],contractEvents:[],lots:[],unmatched:[],pricePairs:[],
@@ -14541,6 +14612,35 @@ async function teamRestoreVerifiedSupplementalIdentitySeeds(){
   return restored;
 }
 
+async function teamLoadAdditionalRegistryGraphRows(registry){
+  // Keyset pagination on the unique graph-cache child key. An error must never
+  // yield a partial graph or trigger the historic transfer scan as a cache miss.
+  const rows=[];
+  let cursor=null;
+  for(let page=0;page<=100;page++){
+    let query=sb.from(TEAM_GRAPH_CACHE_TABLE)
+      .select('child_wallet,parent_wallet,join_tx_hash,join_block,source,verified_at')
+      .eq('chain_key','bsc').eq('contract_address',registry)
+      .not('verified_at','is',null)
+      .order('child_wallet',{ascending:true}).limit(TEAM_GRAPH_CACHE_PAGE_SIZE);
+    if(cursor!==null)query=query.gt('child_wallet',cursor);
+    const {data,error}=await query;
+    if(error)throw error;
+    if(!Array.isArray(data)||data.length>TEAM_GRAPH_CACHE_PAGE_SIZE)throw new Error('Ungültige Zusatzregistry Cache-Seite.');
+    if(data.length===0)return rows;
+    if(page===100)throw new Error('Zusatzregistry-Cache überschreitet 100 Seiten; Abbruch statt Teilgraph.');
+    for(const row of data){
+      const child=String(row?.child_wallet||'');
+      if(!/^0x[0-9a-f]{40}$/.test(child)||!row.verified_at||(cursor!==null&&child<=cursor)){
+        throw new Error('Zusatzregistry-Cache enthält eine inkonsistente Kante oder Reihenfolge.');
+      }
+      rows.push(row);
+      cursor=child;
+    }
+  }
+  throw new Error('Zusatzregistry-Cache unvollständig.');
+}
+
 async function teamRestoreAdditionalRegistryGraph({allowHistoryScan=false}={}){
   // Phase 5.13: Neue Registry-Generationen besitzen einen eigenen join(address)-Graph.
   // Zuerst nur persistierte Kanten laden. Nur wenn fuer eine konfigurierte Registry noch
@@ -14551,9 +14651,8 @@ async function teamRestoreAdditionalRegistryGraph({allowHistoryScan=false}={}){
     const registry=norm(registry0);if(!ethers.isAddress(registry))continue;
     let rows=[];
     try{
-      const {data,error}=await sb.from(TEAM_GRAPH_CACHE_TABLE).select('child_wallet,parent_wallet,join_tx_hash,join_block,source').eq('chain_key','bsc').eq('contract_address',registry).limit(1000);
-      if(error)throw error;rows=data||[];
-    }catch(e){log(`Team-Zusatzregistry ${short(registry)}: Graph-Cache nicht lesbar (${e.message||e}).`,'warn')}
+      rows=await teamLoadAdditionalRegistryGraphRows(registry);
+    }catch(e){log(`Team-Zusatzregistry ${short(registry)}: Graph-Cache nicht vollständig lesbar (${e.message||e}); kein Teilgraph und kein automatischer History-Scan.`,'warn');continue}
     if(!rows.length&&!allowHistoryScan){
       log(`Team-Zusatzregistry ${short(registry)}: kein persistenter Graph-Cache vorhanden · normaler Team-Restore bleibt cache-only und startet keinen historischen Join-/Tx-Scan.`,'muted');
       continue;
@@ -14975,17 +15074,25 @@ function teamRowsToRelevantSlice(rows,roots,maxDepth=TLN_TEAM_MAX_LEVELS){
   }
   return [...wanted.values()];
 }
+function teamGraphContentMatches(meta,remoteVersion,countField='remoteRowCount'){
+  if(!meta||!remoteVersion||meta[countField]==null||remoteVersion.row_count==null)return false;
+  const localCount=Number(meta[countField]),remoteCount=Number(remoteVersion.row_count);
+  const localVersion=Number(meta.dataVersion),remoteBlock=Number(remoteVersion.data_version);
+  return Number.isSafeInteger(localCount)&&localCount>=0&&Number.isSafeInteger(remoteCount)&&remoteCount>=0
+    &&localCount===remoteCount&&meta.dataVersion!=null&&remoteVersion.data_version!=null
+    &&Number.isSafeInteger(localVersion)&&localVersion>=0&&localVersion===remoteBlock;
+}
 async function teamTryMigrateLegacyBrowserGraph(roots,remoteVersion){
   const bc=window.WalletTrackingBrowserCache;if(!bc)return null;
   try{
     const legacyMeta=await bc.getMeta(TEAM_GRAPH_BROWSER_NAMESPACE,TEAM_GRAPH_BROWSER_KEY);
-    if(!legacyMeta)return null;
+    if(!legacyMeta||(remoteVersion&&!teamGraphContentMatches(legacyMeta,remoteVersion,'rowCount')))return null;
     const legacyRows=await bc.getAll(TEAM_GRAPH_BROWSER_NAMESPACE,TEAM_GRAPH_BROWSER_KEY);
-    if(!legacyRows?.length)return null;
+    if(!legacyRows?.length||(remoteVersion&&legacyRows.length!==Number(legacyMeta.rowCount)))return null;
     const rows=teamRowsToRelevantSlice(legacyRows,roots,TLN_TEAM_MAX_LEVELS);
     if(!rows.length)return null;
     const rootsKey=roots.slice().sort().join('|');
-    await bc.replace(TEAM_GRAPH_BROWSER_NAMESPACE,TEAM_GRAPH_SLICE_BROWSER_KEY,rows,{keyField:'child_wallet',parentField:'parent_wallet',meta:{payloadSchemaVersion:TEAM_GRAPH_PAYLOAD_SCHEMA_VERSION,storageFormatVersion:TEAM_GRAPH_BROWSER_STORAGE_VERSION,dataVersion:Number(remoteVersion?.data_version||legacyMeta.dataVersion||0),syncCursor:remoteVersion?.sync_cursor||remoteVersion?.updated_at||legacyMeta.syncCursor||null,rowCount:rows.length,rootsKey,legacyMigratedAt:new Date().toISOString()}});
+    await bc.replace(TEAM_GRAPH_BROWSER_NAMESPACE,TEAM_GRAPH_SLICE_BROWSER_KEY,rows,{keyField:'child_wallet',parentField:'parent_wallet',meta:{payloadSchemaVersion:TEAM_GRAPH_PAYLOAD_SCHEMA_VERSION,storageFormatVersion:TEAM_GRAPH_BROWSER_STORAGE_VERSION,dataVersion:Number(remoteVersion?.data_version||legacyMeta.dataVersion||0),syncCursor:remoteVersion?.sync_cursor||remoteVersion?.updated_at||legacyMeta.syncCursor||null,rowCount:rows.length,remoteRowCount:remoteVersion==null?null:Number(remoteVersion.row_count),rootsKey,legacyMigratedAt:new Date().toISOString()}});
     log(`Team-Slice: vorhandener Browser-Globalgraph lokal in ${rows.length} relevante Kanten migriert · Supabase-Nutzdaten 0.`,'ok');
     return rows;
   }catch(e){log(`Team-Slice Legacy-Migration übersprungen: ${e.message||e}`,'muted');return null}
@@ -14999,14 +15106,14 @@ async function teamLoadRelevantGraphSlice(ownWallets){
   try{
     [meta,remoteVersion]=await Promise.all([
       bc?.getMeta(TEAM_GRAPH_BROWSER_NAMESPACE,TEAM_GRAPH_SLICE_BROWSER_KEY),
-      sb.from(DATA_VERSIONS_TABLE).select('data_version,payload_schema_version,sync_cursor,updated_at').eq('namespace',TEAM_GRAPH_BROWSER_NAMESPACE).eq('cache_key',TEAM_GRAPH_REMOTE_VERSION_KEY).limit(1).then(r=>{if(r.error)throw r.error;return r.data?.[0]||null})
+      sb.from(DATA_VERSIONS_TABLE).select('data_version,payload_schema_version,row_count,sync_cursor,updated_at').eq('namespace',TEAM_GRAPH_BROWSER_NAMESPACE).eq('cache_key',TEAM_GRAPH_REMOTE_VERSION_KEY).limit(1).then(r=>{if(r.error)throw r.error;return r.data?.[0]||null})
     ]);
     const rootsKey=roots.slice().sort().join('|');
     if(bc&&(!meta||meta.rootsKey!==rootsKey)){
       const migrated=await teamTryMigrateLegacyBrowserGraph(roots,remoteVersion);
       if(migrated?.length)meta=await bc.getMeta(TEAM_GRAPH_BROWSER_NAMESPACE,TEAM_GRAPH_SLICE_BROWSER_KEY);
     }
-    if(bc&&meta&&remoteVersion&&meta.rootsKey===rootsKey&&Number(meta.dataVersion||0)===Number(remoteVersion.data_version||0)&&Number(meta.payloadSchemaVersion||0)===TEAM_GRAPH_PAYLOAD_SCHEMA_VERSION&&Number(meta.storageFormatVersion||0)===TEAM_GRAPH_BROWSER_STORAGE_VERSION){
+    if(bc&&meta&&remoteVersion&&meta.rootsKey===rootsKey&&teamGraphContentMatches(meta,remoteVersion)&&Number(meta.payloadSchemaVersion||0)===TEAM_GRAPH_PAYLOAD_SCHEMA_VERSION&&Number(meta.storageFormatVersion||0)===TEAM_GRAPH_BROWSER_STORAGE_VERSION){
       const rows=await bc.getAll(TEAM_GRAPH_BROWSER_NAMESPACE,TEAM_GRAPH_SLICE_BROWSER_KEY),edges=new Map();
       for(const row of rows){const child=norm(row.child_wallet),parent=norm(row.parent_wallet);if(/^0x[0-9a-f]{40}$/.test(child)&&/^0x[0-9a-f]{40}$/.test(parent)&&child!==parent&&!edges.has(child))edges.set(child,{child,parent,hash:norm(row.join_tx_hash),blockNumber:row.join_block==null?null:Number(row.join_block),source:row.source||'IndexedDB SmartNode Team-Slice'});}
       window.setWtDataStatus?.('tln-team',{updatedAt:remoteVersion.sync_cursor||remoteVersion.updated_at,cacheAt:meta.savedAt,source:'cache'});
@@ -15017,7 +15124,7 @@ async function teamLoadRelevantGraphSlice(ownWallets){
     if(error)throw error;
     const rows=data||[],edges=new Map();
     for(const row of rows){const child=norm(row.child_wallet),parent=norm(row.parent_wallet);if(/^0x[0-9a-f]{40}$/.test(child)&&/^0x[0-9a-f]{40}$/.test(parent)&&child!==parent&&!edges.has(child))edges.set(child,{child,parent,hash:norm(row.join_tx_hash),blockNumber:row.join_block==null?null:Number(row.join_block),source:row.source||'Supabase SmartNode Team-Slice'});}
-    if(bc)await bc.replace(TEAM_GRAPH_BROWSER_NAMESPACE,TEAM_GRAPH_SLICE_BROWSER_KEY,rows,{keyField:'child_wallet',parentField:'parent_wallet',meta:{payloadSchemaVersion:TEAM_GRAPH_PAYLOAD_SCHEMA_VERSION,storageFormatVersion:TEAM_GRAPH_BROWSER_STORAGE_VERSION,dataVersion:Number(remoteVersion?.data_version||0),syncCursor:remoteVersion?.sync_cursor||remoteVersion?.updated_at||null,rowCount:rows.length,rootsKey}});
+    if(bc)await bc.replace(TEAM_GRAPH_BROWSER_NAMESPACE,TEAM_GRAPH_SLICE_BROWSER_KEY,rows,{keyField:'child_wallet',parentField:'parent_wallet',meta:{payloadSchemaVersion:TEAM_GRAPH_PAYLOAD_SCHEMA_VERSION,storageFormatVersion:TEAM_GRAPH_BROWSER_STORAGE_VERSION,dataVersion:Number(remoteVersion?.data_version||0),syncCursor:remoteVersion?.sync_cursor||remoteVersion?.updated_at||null,rowCount:rows.length,remoteRowCount:remoteVersion?.row_count==null?null:Number(remoteVersion.row_count),rootsKey}});
     window.setWtDataStatus?.('tln-team',{updatedAt:remoteVersion?.sync_cursor||remoteVersion?.updated_at,cacheAt:new Date().toISOString(),source:'cache'});
     log(`Team-Slice: ${edges.size} für eigene TLN-Leader relevante Kanten aus Supabase geladen; kein Download des Globalgraphs.`,'ok');
     return {edges,state:{lastVerifiedBlock:Number(remoteVersion?.data_version||0),edgeCount:edges.size,verifiedAt:remoteVersion?.sync_cursor||remoteVersion?.updated_at||null},browserCache:false,registryFresh:false};
@@ -19372,6 +19479,7 @@ async function loadDashboardTeamSummaryCacheOnly(){
 }
 
 window.TLNVOWDiscovery={
+  resetHistoricalClaims:()=>historicalClaimsView?.reset(),
   getTaskTlnId:wallet=>currentUserId===dashboardContextGetter?.()?.currentUser?.id?String(TEAM_IDENTITY_CACHE.get(norm(wallet))?.nodeId||''):'',
   configure,
   ensureInitialized,

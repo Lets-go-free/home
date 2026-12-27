@@ -21,7 +21,7 @@ own=sandbox.nftOwnershipInfo(nft);assert.equal(own.acquisitionTxHash,earlier);as
 for(const hash of [null,'bad','0x123','"><script>'])assert.equal(sandbox.nftTransactionLinkHtml('apertum',hash),'');
 assert.equal(sandbox.nftTransactionLinkHtml('missing',first),'');
 sandbox.CHAIN_CONFIG.apertum.explorerUrlTemplate='javascript:alert(1)/address/{address}';assert.equal(sandbox.nftTransactionLinkHtml('apertum',first),'');
-const d={EXPLORER:'https://explorer.apertum.io',escapeHtml:x=>String(x),dao1TeamDate:x=>x,dao1TeamAcquisitionText:()=> 'Mint',dao1TeamSourceText:()=>'',dao1TeamPurchaseText:()=> 'Kaufpreis offen',dao1MinerUpgradeHtml:()=>'',dao1TeamBotStatus:()=> 'offen',dao1TeamPurchaseTotalsHtml:()=>'',lower:x=>String(x).toLowerCase()};
+const d={dao1TeamIsBot:n=>['Mining-Bot','Trading-Bot'].includes(n.subtype),dao1KnownBotName:()=>'',EXPLORER:'https://explorer.apertum.io',escapeHtml:x=>String(x),dao1TeamDate:x=>x,dao1TeamAcquisitionText:()=> 'Mint',dao1TeamSourceText:()=>'',dao1TeamPurchaseText:()=> 'Kaufpreis offen',dao1MinerUpgradeHtml:()=>'',dao1TeamBotStatus:()=> 'offen',dao1TeamPurchaseTotalsHtml:()=>'',lower:x=>String(x).toLowerCase()};
 vm.runInNewContext(dao.slice(dao.indexOf('  function dao1TeamAcquisitionLinkHtml('),dao.indexOf('  function dao1TeamBotSummaryHtml(')),d);
 let html=d.dao1TeamNftTableHtml([{id:120469,name:'MineBot',subtype:'Mining-Bot',owned_from_at:'2025-07-08',acquisition_tx_hash:first}]);assert.ok(html.includes('/tx/'+first));assert.ok(html.includes('Kaufpreis offen'));
 html=d.dao1TeamNftTableHtml([{id:120469,name:'MineBot',acquisition_tx_hash:null}]);assert.ok(!html.includes('/tx/'));

@@ -29,7 +29,12 @@ const existing={globals:{claimReferenceResult:{strong:[{hash,
   timestamp:1734194033,sender,mints:[{token,amount:250,decimals:18}]}]}}};
 rows=ctx.getRows(existing,wallet);
 assert.equal(rows.length,1);
-assert.equal(rows[0].automaticVerified,undefined);
+assert.equal(rows[0].automaticVerified,true);
+existing.globals.claimReferenceResult.strong[0].referralLevel=7;
+existing.globals.claimReferenceResult.strong[0].mints[0].amount=999;
+existing.globals.claimReferenceResult.strong.push(existing.globals.claimReferenceResult.strong[0]);
+rows=ctx.getRows(existing,wallet);
+assert.equal(rows.length,1);assert.equal(rows[0].referralLevel,2);assert.equal(rows[0].mint.amountHuman,250);
 assert.equal(ctx.getRows({},wallet).length,1);
 assert.equal(ctx.getRows({globals:{claimReferenceResult:{tokenTotals:{[token]:{total:250}}}}},wallet).length,0);
 assert.equal(ctx.getRows({},'0x'+'d'.repeat(40)).length,0);

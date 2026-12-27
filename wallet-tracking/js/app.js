@@ -947,6 +947,7 @@ function wtRenderSessionExpiredState(reason="Sitzung abgelaufen"){
   wtAuthReadyUserId="";
   wtAuthSessionLossReason=String(reason||"Sitzung abgelaufen");
   currentUser=null;
+  window.TLNVOWDiscovery?.resetHistoricalClaims?.();
   isAdmin=false;
   document.getElementById("adminOpsStatus")?.replaceChildren();
   adminDebugMode=false;
@@ -1119,6 +1120,7 @@ async function onLoggedIn(session) {
   balancePollReady1078=false;balanceRevision1078=null;
   markRequestAudit("login-start");
   wtRestoreAuthenticatedUi(session);
+  window.TLNVOWDiscovery?.resetHistoricalClaims?.();
   currentUser = session.user;
   document.getElementById("authGate").style.display = "none";
   // Das App-Gerüst und der Dashboard-Tab werden sofort sichtbar. Chain-/DB-Konfiguration
@@ -1213,6 +1215,8 @@ async function onLoggedIn(session) {
       getContext: () => ({
         currentUser,
         isAdmin,
+        hasOwnEvmProjectAccess,
+        canOpenTlnVowProject,
         wallets,
         walletData,
         snapshots,
@@ -3232,15 +3236,15 @@ document.addEventListener("wallettracking:data-status",()=>{const p=document.que
 function showTab(name) {
   if(window.isDataJobActive?.()) return;
   markRequestAudit(`tab:${name}`);
-  // TLN/VOW ist nur erreichbar, wenn ein passender Projekt-Token im Summary-Bestand liegt.
-  if (name === "tlnvow" && !isAdmin && !hasTlnVowTokenInSummary()) name = "tracking";
+  // Navigation ist unabhängig von Bestand, Preisen und Cache; alte Bestandsfreigabe bleibt erhalten.
+  if (name === "tlnvow" && !canOpenTlnVowProject()) name = "tracking";
   updateContextNavigation(name);
 
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
   document.querySelectorAll(".tab-btn[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   const panel = document.getElementById("tab-" + name);
   if (panel) { panel.classList.add("active"); ensureTabDataStatus(panel,name); }
-  if (name === "dashboard") renderDashboard();
+  if (name === "dashboard") {renderDashboard(); loadDashboardPartnerVusd().catch(e=>console.warn("TLN Partner-vUSD-Cache",e));}
   if (name === "predefined") { ensurePredefinedNames(); renderSafeTokenTable(); }
   if (name === "admin" && !document.querySelector(".admin-tab-panel.active")) showAdminTab("customtokens");
   if (name === "chat") {
@@ -6022,6 +6026,8 @@ function newWallet(label, evm, btc, xrp, sol, tron, akash, dbId, isOwnWallet=tru
     label: label || ("Wallet " + walletCounter),
     evm: evm || "", btc: btc || "", xrp: xrp || "", sol: sol || "", tron: tron || "", akash: akash || "",
     isOwnWallet:isOwnWallet !== false,
+    // Nur bestätigte DB-Daten für die Navigationsfreigabe, nicht ungespeicherte Eingaben.
+    savedOwnEvm: !!dbId && isOwnWallet !== false && /^0x[0-9a-f]{40}$/i.test(String(evm || "").trim()),
     ownerName:String(ownerName||"").trim()
   };
 }
@@ -6559,6 +6565,8 @@ async function saveWallet(id) {
       w.dbId = result.id;
       w.id = result.id;
     }
+    w.savedOwnEvm = !!w.dbId && walletPayload.is_own_wallet &&
+      /^0x[0-9a-f]{40}$/i.test(String(walletPayload.evm_address || "").trim());
     if (statusEl) statusEl.textContent = "Gespeichert.";
   } catch (error) {
     console.error("Wallet sicher speichern:", error);
@@ -6571,6 +6579,8 @@ async function saveWallet(id) {
   renderGlobalWalletPersonFilter();
   renderDiscoveryWalletSelect();
   renderDashboard();
+  updateTlnVowTabVisibility();
+  window.DAO1Project?.updateVisibility?.();
 
   // Der Wallet-Aufbau ist fachlich Teil des Speichervorgangs und darf nicht als
   // unsichtbares Promise im Hintergrund weiterlaufen. Der zentrale Datenjob hält
@@ -7495,6 +7505,7 @@ async function refreshDashboardProjectSummaries(){
     if(window.TLNVOWDiscovery?.loadDashboardSummary)jobs.push(window.TLNVOWDiscovery.loadDashboardSummary().catch(e=>console.warn("TLN Dashboard-Grunddaten",e)));
     if(window.DAO1Project?.loadDashboardSummary)jobs.push(window.DAO1Project.loadDashboardSummary().catch(e=>console.warn("DAO1 Dashboard-Grunddaten",e)));
     jobs.push(loadDashboardLpPositionCache().catch(e=>console.warn("Dashboard LP-Positionscache",e)));
+    jobs.push(loadDashboardPartnerVusd().catch(e=>console.warn("TLN Partner-vUSD-Cache",e)));
     await Promise.all(jobs);renderDashboard();
   })();
   try{return await dashboardProjectSummaryPromise;}finally{dashboardProjectSummaryPromise=null;}
@@ -8088,8 +8099,139 @@ function dashboardPartnerTaskLabel(row){
   if(w?.label&&!names.includes(w.label))names.push(w.label);
   return [id,...names].map(escapeAttr).join(" · ");
 }
+// The team-balances summary is private to the actual authenticated wallet scope.
+// Keep only in memory, never in the localStorage project summary.
+let dashboardPartnerVusdState=null,dashboardPartnerVusdFlight=null;
+function dashboardPartnerVusdScope(){
+  if(!currentUser?.id)return "";
+  return JSON.stringify([currentUser.id,(wallets||[]).map(w=>[String(w.id),String(w.evm||"").toLowerCase(),w.isOwnWallet!==false]).sort()]);
+}
+function dashboardPartnerVusdCurrent(){
+  const scope=dashboardPartnerVusdScope();
+  return scope&&dashboardPartnerVusdState?.scope===scope?dashboardPartnerVusdState:null;
+}
+async function loadDashboardPartnerVusd(){
+  const scope=dashboardPartnerVusdScope();
+  if(!scope||!wallets.length)return;
+  if(dashboardPartnerVusdFlight?.scope===scope)return dashboardPartnerVusdFlight.promise;
+  if(dashboardPartnerVusdState?.scope===scope&&Date.now()-dashboardPartnerVusdState.loadedAt<60000)return;
+  const job={scope,promise:null};
+  job.promise=(async()=>{
+    try{
+      const data=await invokeWalletPrivate("team_vusd_balances_1085");
+      if(dashboardPartnerVusdScope()!==scope)return;
+      const summary=data?.summary;
+      if(!Number.isSafeInteger(summary?.partners)||!Number.isSafeInteger(summary?.pending)||summary.pending<0||
+         summary.partners<summary.pending||!Array.isArray(summary.rows)||summary.rows.length>summary.partners)throw Error("Ungültiger Partner-Bestandsstatus");
+      dashboardPartnerVusdState={scope,loadedAt:Date.now(),summary,error:false};
+    }catch{
+      if(dashboardPartnerVusdScope()!==scope)return;
+      const previous=dashboardPartnerVusdCurrent();
+      dashboardPartnerVusdState={scope,loadedAt:Date.now(),summary:previous?.summary||null,error:true};
+    }finally{
+      if(dashboardPartnerVusdFlight===job)dashboardPartnerVusdFlight=null;
+      if(dashboardPartnerVusdScope()===scope)renderDashboard();
+    }
+  })();
+  dashboardPartnerVusdFlight=job;
+  return job.promise;
+}
+// vUSD is the original voucher on BSC/Ethereum, not the newer v$.
+// Use the account's cached wallet balances and the authoritative current price
+// engine. Do not trigger discovery, RPC, or transactions from a dashboard render.
+function dashboardVusdTasks(accountWallets,data){
+  const contracts={bsc:"0xc0d8daa6516bab4efce440860987e735bab44160",eth:"0x0fc6c0465c9739d4a42daca22eb3b2cb0eb9937a"};
+  const tasks=[];
+  for(const w of accountWallets||[]){
+    let amount=0,usd=0,partial=false;
+    const legs=[];
+    if(!w?.evm)continue;
+    for(const [chain,address] of Object.entries(contracts)){
+      const state=data[w.id]?.[chain];
+      if(!state||state.error||!Array.isArray(state.tokens)||
+         (state.verifiedAddress&&String(state.verifiedAddress).toLowerCase()!==String(w.evm).toLowerCase())){partial=true;continue;}
+      if(state.stale)partial=true;
+      // A known vUSD contract is sufficient evidence of identity. Symbol
+      // matches are not: v$ and unrelated lookalikes must never qualify.
+      const matches=state.tokens.filter(t=>String(t?.address||"").toLowerCase()===address);
+      if(!matches.length)continue;
+      // Conflicting duplicate balance rows are not safe to sum.
+      const amounts=matches.map(t=>typeof t.amount==="number"||typeof t.amount==="string"&&t.amount.trim()!==""?Number(t.amount):NaN);
+      if(amounts.some(n=>!Number.isFinite(n)||n<0)||new Set(amounts).size!==1){partial=true;continue;}
+      const n=amounts[0];
+      if(!(n>0))continue;
+      const p=Number(priceForToken(chain,address)?.price);
+      if(!Number.isFinite(p)||p<=0||!Number.isFinite(n*p)){partial=true;continue;}
+      amount+=n;usd+=n*p;legs.push({chain,amount:n,usd:n*p});
+    }
+    if(Number.isFinite(amount)&&Number.isFinite(usd)&&usd>1)tasks.push({wallet:w,amount,usd,legs,partial});
+  }
+  // Duplicate stored wallet records must not create duplicate notifications.
+  const unique=new Map();
+  for(const t of tasks){
+    const key=String(t.wallet.evm||"").toLowerCase(),previous=unique.get(key);
+    if(!previous||(previous.partial&&!t.partial)||
+       (previous.partial===t.partial&&previous.wallet.isOwnWallet===false&&t.wallet.isOwnWallet!==false))unique.set(key,t);
+  }
+  return [...unique.values()];
+}
+function dashboardPartnerVusdTasks(rows,accountWallets,stale=false){
+  const tracked=new Set((accountWallets||[]).map(w=>String(w.evm||"").toLowerCase()));
+  const seen=new Set(),tasks=[];
+  let unpriced=0;
+  for(const row of rows||[]){
+    const address=String(row?.wallet_address||"").toLowerCase();
+    if(!/^0x[0-9a-f]{40}$/.test(address)||tracked.has(address)||seen.has(address))continue;
+    seen.add(address);
+    const legs=[];let usd=0,partial=stale||row.partial!==false,missingPrice=false;
+    for(const [chain,contract] of [["bsc","0xc0d8daa6516bab4efce440860987e735bab44160"],["eth","0x0fc6c0465c9739d4a42daca22eb3b2cb0eb9937a"]]){
+      const raw=row[chain+"_raw"];
+      if(typeof raw!=="string"||!/^(0|[1-9][0-9]{0,77})$/.test(raw)){partial=true;continue;}
+      const amount=Number(raw)/1e18;if(!(amount>0))continue;
+      const p=Number(priceForToken(chain,contract)?.price);
+      if(!Number.isFinite(p)||p<=0||!Number.isFinite(amount*p)){partial=true;missingPrice=true;continue;}
+      usd+=amount*p;legs.push({chain,amount,usd:amount*p});
+    }
+    if(missingPrice)unpriced++;
+    if(Number.isFinite(usd)&&usd>1)tasks.push({wallet:address,tlnId:row.tln_id||"",usd,legs,partial});
+  }
+  return {tasks,unpriced};
+}
 function dashboardActionItems(targetWallets,involvedProjects,balanceCheck){
   const items=[];
+  // This check deliberately covers all tracked own and partner wallets,
+  // even when the dashboard portfolio is filtered to one person.
+  for(const task of dashboardVusdTasks(wallets,walletData)){
+    const scope=task.wallet.isOwnWallet!==false?"Eigenes Wallet":"Partner-Wallet";
+    const details=task.legs.map(leg=>`${escapeAttr(CHAIN_META[leg.chain]?.label||leg.chain)}: ${escapeAttr(leg.amount.toLocaleString("de-CH",{maximumFractionDigits:6}))} vUSD · ${escapeAttr(fmtUsd(leg.usd))}`).join(" · ");
+    items.push(`<div><span class="dashboard-action-icon warning">!</span><p><strong>vUSD-Bestand prüfen · ${escapeAttr(fmtUsd(task.usd))}</strong><small>${dashboardWalletTaskLabel(task.wallet,"tln_vow")} · ${escapeAttr(scope)}</small><small>${details}${task.partial?" · Bestands-/Kursdaten teilweise offen oder veraltet":""} (gespeicherter Datenstand)</small></p></div>`);
+  }
+  const partnerState=dashboardPartnerVusdCurrent();
+  const team=dashboardPartnerVusdTasks(partnerState?.summary?.rows||[],wallets,!!partnerState?.error);
+  for(const task of team.tasks){
+    const details=task.legs.map(leg=>`${escapeAttr(CHAIN_META[leg.chain]?.label||leg.chain)}: ${escapeAttr(leg.amount.toLocaleString("de-CH",{maximumFractionDigits:6}))} vUSD · ${escapeAttr(fmtUsd(leg.usd))}`).join(" · ");
+    items.push(`<div><span class="dashboard-action-icon warning">!</span><p><strong>vUSD-Bestand prüfen · ${escapeAttr(fmtUsd(task.usd))}</strong><small>${dashboardPartnerTaskLabel(task)} · ${escapeAttr(dashboardShortAddress(task.wallet))} · TLN-Team-Partner</small><small>${details}${task.partial?" · Bestands-/Kursdaten teilweise offen oder veraltet":""} (gespeicherter Datenstand)</small></p></div>`);
+  }
+  const teamPending=Number(partnerState?.summary?.pending||0);
+  const summary=partnerState?.summary;
+  const graphPending=summary?.graph_pending===true;
+  const eventPending=summary?.graph_event_pending===true;
+  const coverageIncomplete=summary?.graph_coverage_incomplete===true;
+  const planPending=summary?.scope_plan_pending===true;
+  const hasEventStatus=typeof summary?.graph_event_pending==="boolean"&&typeof summary?.graph_coverage_incomplete==="boolean";
+  const graphStand=stamp=>stamp&&Number.isFinite(Date.parse(stamp))?new Date(stamp).toLocaleDateString("de-CH",{timeZone:"Europe/Zurich"}):"nicht bestätigt";
+  let graphDetail="";
+  if(hasEventStatus){
+    if(eventPending)graphDetail=`Heutiger Team-Event-Scan noch offen (letzter bestätigter Tagesstand Hauptregistry: ${graphStand(summary.main_event_caught_up_day)} · Zusatzregistry: ${graphStand(summary.additional_event_caught_up_day)}).`;
+    else if(coverageIncomplete)graphDetail="Team-Event-Scan heute abgeschlossen.";
+    if(coverageIncomplete)graphDetail+=(graphDetail?" ":"")+"Vollständige Team-Abdeckung noch nicht nachgewiesen (z. B. Migrationen). Neue Partner können fehlen.";
+  }else if(graphPending){
+    graphDetail=`Team-Graph nicht vollständig aktuell (Hauptregistry: ${graphStand(summary.graph_verified_at)} · Zusatzregistry: ${graphStand(summary.additional_graph_verified_at)}). Neue Partner können fehlen.`;
+  }
+  if(partnerState?.error||teamPending||team.unpriced||graphPending||eventPending||coverageIncomplete||planPending){
+    const reason=[partnerState?.error?"Partner-Bestandsdaten konnten nicht aktualisiert werden.":"",teamPending?`${teamPending} Partner noch nicht vollständig heute geprüft.`:"",team.unpriced?`${team.unpriced} Partner mit fehlendem vUSD-Kurs.`:"",planPending?"Bestandsplan für aktuelle Team-Beziehungen noch offen.":"",graphDetail].filter(Boolean).join(" ");
+    items.push(`<div><span class="dashboard-action-icon warning">!</span><p><strong>TLN-Team · vUSD-Datenprüfung offen</strong><small>${escapeAttr(reason)}</small></p></div>`);
+  }
   const d=discoveryReviewSummary(targetWallets);
   if(d.unresolved||d.unscanned){
     const parts=[];
@@ -8260,6 +8402,8 @@ let balanceRevision1078=null,balanceRevisionUser1078=null,balancePoll1078=null,b
 async function pollStoredBalances1078(){
   const user=currentUser?.id;
   if(!balancePollReady1078||!user||document.hidden||dataJobActiveCount||balanceRequests1077.size||discoveryScanRunning||balancePoll1078)return;
+  // Read cached team balances even if the normal wallet-balance revision did not change.
+  void loadDashboardPartnerVusd().catch(()=>{});
   if(balanceRevisionUser1078!==user){balanceRevision1078=null;balanceRevisionUser1078=user;}
   const task=(async()=>{
     const {data,error}=await sb.rpc('wallettracking_balance_revision_1078');
@@ -9094,25 +9238,36 @@ function hasTlnVowTokenInSummary() {
   return false;
 }
 
+// Ausschliesslich Navigation, niemals Beteiligungsnachweis oder Scan-Auswahl.
+function hasOwnEvmProjectAccess() {
+  return !!currentUser?.id && wallets.some(w => w?.dbId && w.savedOwnEvm === true);
+}
+
+function canOpenTlnVowProject() {
+  return !!currentUser?.id && (isAdmin || hasOwnEvmProjectAccess() || hasTlnVowTokenInSummary());
+}
+
 function updateDefiProjectsNavGroupVisibility() {
   const group = document.getElementById("defiProjectsNavGroup");
   if (!group) return false;
   const anyVisible = [...group.querySelectorAll(".tab-btn")].some(btn => btn.style.display !== "none");
   group.style.display = anyVisible ? "flex" : "none";
+  const empty = document.getElementById("defiProjectsNavEmpty");
+  if (empty) empty.hidden = anyVisible;
   return anyVisible;
 }
 
 function updateTlnVowTabVisibility() {
   const btn = document.getElementById("tlnVowTabBtn");
-  const visible = isAdmin || hasTlnVowTokenInSummary();
+  const visible = canOpenTlnVowProject();
 
   if (btn) btn.style.display = visible ? "inline-block" : "none";
   const persistentBtn=document.getElementById("tlnVowProjectSwitchBtn");if(persistentBtn)persistentBtn.style.display=visible?"inline-block":"none";
   const persistentBtnDao=document.getElementById("tlnVowProjectSwitchBtnDao");if(persistentBtnDao)persistentBtnDao.style.display=visible?"inline-block":"none";
   updateDefiProjectsNavGroupVisibility();
 
-  // Falls der User gerade im Projekt-Tab ist und der letzte passende Bestand
-  // verschwindet, automatisch zurück zum Wallet-Tracking.
+  // Erst bei Verlust der Navigationsfreigabe zurück zum Wallet-Tracking.
+  // Ein verschwundener Bestand allein reicht bei einem eigenen EVM-Wallet nicht.
   const panel = document.getElementById("tab-tlnvow");
   if (!visible && panel && panel.classList.contains("active")) {
     showTab("tracking");
@@ -10764,10 +10919,10 @@ function nftNameQuality(name, tokenId="", collectionName="") {
   const lower=raw.toLowerCase();
   const collection=String(collectionName||"").trim().toLowerCase();
   if(/^nft\s*#?\s*\d+$/i.test(raw))return 1;
-  if(/^(mine\s*bot|minebot|mining\s*bot|apertum\s*miner)\s*#?\s*\d+$/i.test(raw))return 1;
+  if(/^(mine\s*bot|mining[ _-]*bot|miner[ _-]*bot|apertum\s*miner|trade[ _-]*bot|trading[ _-]*bot)\s*#?\s*\d+$/i.test(raw))return 1;
   if(id && new RegExp(`^${id}$`).test(raw))return 1;
-  if(collection && lower===collection)return 1;
-  if(["minebot","mine bot","mining bot","apertum miner"].includes(lower))return 1;
+  if(collection && (lower===collection||lower===collection+" #"+String(tokenId)||lower===collection+" "+String(tokenId)))return 1;
+  if(/^(?:nft|bot|miner|mine[ _-]*bot|mining[ _-]*bot|miner[ _-]*bot|apertum[ _-]*miner|trade[ _-]*bot|trading[ _-]*bot|name nicht ermittelt|nicht ermittelt)$/i.test(raw))return 1;
   return 3;
 }
 function nftHasPreferredName(nft){
@@ -10781,17 +10936,75 @@ function bestNftName(tokenId,collectionName,...names){
   }
   return best || (collectionName?`${collectionName} #${tokenId}`:`NFT #${tokenId}`);
 }
-async function enrichApertumNft(chain, nft) {
+// Name-only uses the same instance/metadata resolver, not a second NFT discovery.
+let apertureNameProviderRetryAt=0;
+const apertureNameInFlight=new Map(), apertureNameRetryAt=new Map(), apertureResolvedNames=new Map();
+function knownApertumNftName(contract,id,...names){
+  const c=lowerAddressForNft(contract),i=String(id??"");
+  if(!/^0x[0-9a-f]{40}$/.test(c)||!/^\d+$/.test(i))return "";
+  const own=(window.getAllCachedNfts?.()||[]).filter(n=>n?.chain==="apertum"&&!n.possibleSpam&&!n.userMarkedSpam&&lowerAddressForNft(n.tokenAddress)===c&&String(n.tokenId)===i);
+  const collection=own.find(n=>n.collectionName)?.collectionName||"";
+  const history=(window.getCentralNftOwnershipRows?.()||[]).filter(o=>o.chain_key==="apertum"&&lowerAddressForNft(o.nft_contract)===c&&String(o.nft_id)===i);
+  const best=bestNftName(i,collection,...names,...own.map(n=>n.name),...history.map(o=>o.nft_name),apertureResolvedNames.get(c+"|"+i));
+  return nftNameQuality(best,i,collection)>=3?best:"";
+}
+window.knownApertumNftName=knownApertumNftName;
+window.apertumInstanceName=function(contract,id,inst){
+  if(!inst||blockscoutNftSpam(inst))return "";
+  const c=inst.token?.address_hash||inst.token?.address, i=inst.id??inst.token_id;
+  if((c&&lowerAddressForNft(c)!==lowerAddressForNft(contract))||(i!=null&&String(i)!==String(id)))return "";
+  const collection=inst.token?.name||inst.token?.symbol||"";
+  const candidate=bestMetadataStoreName(id,collection,inst.metadata)?.value;
+  const name=bestNftName(id,collection,candidate,inst.name);
+  return nftNameQuality(name,id,collection)>=3?name:"";
+};
+window.resolveApertumNftName=async function(contract,id,...names){
+  const c=lowerAddressForNft(contract),i=String(id??"");
+  if(!/^0x[0-9a-f]{40}$/.test(c)||!/^\d+$/.test(i))return "";
+  const known=knownApertumNftName(c,i,...names);if(known)return known;
+  const key=c+"|"+i;
+  if(apertureNameInFlight.has(key))return apertureNameInFlight.get(key);
+  const request=(async()=>{
+    // Only public NFT metadata, never wallet/ownership or purchase information.
+    const cache=window.WalletTrackingBrowserCache;
+    try{
+      const [saved]=await cache?.getByKeys("nft-metadata","apertum-names",[key])||[];
+      if(saved?.key===key&&saved?.contract===c&&saved?.id===i&&nftNameQuality(saved.name,i,saved.collection)>=3){
+        apertureResolvedNames.set(key,saved.name);return saved.name;
+      }
+    }catch(_){}
+    if(Date.now()<apertureNameProviderRetryAt||Date.now()<(apertureNameRetryAt.get(key)||0))return "";
+    const result=await enrichApertumNft("apertum",{chain:"apertum",tokenAddress:c,tokenId:i,name:"NFT #"+i},{nameOnly:true});
+    const name=!result.possibleSpam&&nftNameQuality(result.name,i,result.collectionName)>=3?result.name:"";
+    if(!name)apertureNameRetryAt.set(key,Date.now()+300000);
+    else {
+      apertureNameRetryAt.delete(key);apertureResolvedNames.set(key,name);
+      try{await cache?.merge("nft-metadata","apertum-names",[{key,contract:c,id:i,name,collection:result.collectionName||"",checkedAt:Date.now()}],{keyField:"key"});}catch(_){}
+    }
+    return name;
+  })();
+  apertureNameInFlight.set(key,request);
+  try{return await request;}finally{apertureNameInFlight.delete(key);}
+};
+async function enrichApertumNft(chain, nft, {nameOnly=false}={}) {
   if (!nft?.tokenAddress || nft?.tokenId == null) return nft;
-  const needsImage=!nft.image;
+  const needsImage=!nameOnly&&!nft.image;
   const needsPreferredName=!nftHasPreferredName(nft);
   if(!needsImage&&!needsPreferredName)return nft;
   try {
     const base=configuredNftBase(chain);
     const url=`${base}/tokens/${nft.tokenAddress}/instances/${encodeURIComponent(String(nft.tokenId))}`;
-    const res=await fetch(url);
-    if(!res.ok) return nft;
+    const res=await fetch(url,nameOnly?{signal:AbortSignal.timeout(10000)}:undefined);
+    if(!res.ok){
+      if(nameOnly&&[403,429,503].includes(res.status))apertureNameProviderRetryAt=Date.now()+300000;
+      return nft;
+    }
     const inst=await res.json();
+    if(nameOnly){
+      if(blockscoutNftSpam(inst))return {...nft,possibleSpam:true};
+      const id=inst?.id??inst?.token_id, contract=inst?.token?.address_hash||inst?.token?.address;
+      if((id!=null&&String(id)!==String(nft.tokenId))||(contract&&lowerAddressForNft(contract)!==lowerAddressForNft(nft.tokenAddress)))return nft;
+    }
     let meta=inst?.metadata || {};
     const token=inst?.token || {};
     const collectionName=nft.collectionName||token.name||token.symbol;
@@ -10799,8 +11012,8 @@ async function enrichApertumNft(chain, nft) {
     let image=nft.image || normalizeNftImageUrl(inst?.image_url||inst?.media_url) || nftMetadataImage(meta);
     let storeCandidate=bestMetadataStoreName(nft.tokenId,collectionName,meta);
     let preferredName=bestNftName(nft.tokenId,collectionName,
-      storeCandidate?.value,meta?.name,inst?.name,nft.name,token.name,token.symbol);
-    if(!image || nftNameQuality(preferredName,nft.tokenId,collectionName)<3){
+      storeCandidate?.value,meta?.name,inst?.name,nft.name,...(nameOnly?[]:[token.name,token.symbol]));
+    if((!nameOnly&&!image) || nftNameQuality(preferredName,nft.tokenId,collectionName)<3){
       const uri=inst?.metadata_url||inst?.token_uri||inst?.tokenUri||token?.metadata_url||token?.token_uri||null;
       external=uri?await fetchExternalNftMetadata(uri):null;
       if(external){
@@ -10808,7 +11021,7 @@ async function enrichApertumNft(chain, nft) {
         image=image || nftMetadataImage(external);
         storeCandidate=bestMetadataStoreName(nft.tokenId,collectionName,meta,external)||storeCandidate;
         preferredName=bestNftName(nft.tokenId,collectionName,
-          storeCandidate?.value,meta?.name,external?.name,inst?.name,nft.name,token.name,token.symbol);
+          storeCandidate?.value,meta?.name,external?.name,inst?.name,nft.name,...(nameOnly?[]:[token.name,token.symbol]));
       }
     }
     let out={
@@ -10820,9 +11033,10 @@ async function enrichApertumNft(chain, nft) {
       imageSource:nft.imageSource||(image?"apertum-explorer-metadata":null),
       possibleSpam: !!(nft.possibleSpam || blockscoutNftSpam(inst))
     };
-    if(!out.possibleSpam&&!out.image)out=await enrichNftFromTokenUri(chain,out);
+    if(!nameOnly&&!out.possibleSpam&&!out.image)out=await enrichNftFromTokenUri(chain,out);
     return out;
   } catch(e) {
+    if(nameOnly)apertureNameProviderRetryAt=Date.now()+300000;
     wtTrackNftMigrationIssue("apertum-instance-metadata",`${nft.tokenAddress||""}#${nft.tokenId??""}`,e);
     console.warn("Apertum NFT-Metadaten konnten nicht ergänzt werden:", nft.tokenAddress, nft.tokenId, e);
     return nft;
@@ -11650,7 +11864,9 @@ async function enrichNftFromTokenUri(chain,nft){
     const resolvedImage=nft.image||nftMetadataImage(meta)||null;
     return {
       ...nft,
-      name:nft.name&&nft.name!=="Unbenannt"?nft.name:(meta.name||nft.name),
+      name:chain==="apertum"?bestNftName(nft.tokenId,nft.collectionName,
+        bestMetadataStoreName(nft.tokenId,nft.collectionName,meta)?.value,nft.name,meta.name)
+        :(nft.name&&nft.name!=="Unbenannt"?nft.name:(meta.name||nft.name)),
       image:resolvedImage,
       imageSource:nft.imageSource||(resolvedImage?"onchain-contract-metadata":null),
       metadataUri:uri,
