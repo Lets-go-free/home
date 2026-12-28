@@ -1295,6 +1295,14 @@ export default {
         }
         return json({ ok: true, action, result })
       }
+      if (action === 'dao_minebot_name_10117') {
+        if (typeof body.contract !== 'string' || typeof body.id !== 'string') {
+          return json({ ok: false, error: 'NFT-Identitaet fehlt.' }, 400)
+        }
+        const { readMineBotName } = await import('./dao-minebot-name-10117.mjs')
+        const result = await readMineBotName(body.contract, body.id)
+        return json({ ok: true, action, ...result })
+      }
       const key = await deriveUserKey(userId)
 
       if (action === 'self_test') {

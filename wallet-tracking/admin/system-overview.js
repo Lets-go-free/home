@@ -1,3 +1,4 @@
+// 10.117: On-demand MineBot-Namensfallback (wallet-private); keine neuen Jobs oder DB-Tabellen.
 // 10.116: Original-Receipt-Variante mit 0.001 BNB; einmalige Nachprüfung, Cron unverändert.
 // 10.115: Original-FUND-Eröffnungsbelege im bestehenden Receipt-Replay, keine neuen Cron-Jobs.
 // 10.114: DAO Bot-Namensauflösung im vorhandenen Browser-Metadatenpfad; Systemstatus und Jobs unverändert.

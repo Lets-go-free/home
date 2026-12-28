@@ -1,3 +1,9 @@
+# DEV 10.116 → 10.117 · 20261228-164316
+
+DEV-Webserver vor der Installation beenden. Paket-Hash prüfen, Node-Tests in temporärem Staging, Standard-DEV-Installer mit Backup, Offline-Edge-Test, API-Regression und Nachbackup verwenden. Edge geändert: wallet-private/index.ts und neues dao-minebot-name-10117.mjs; tln-claim-read-1085.mjs und tln-options-read-10110.mjs bleiben byteidentisch; JWT-Konfiguration unverändert (verify_jwt false; Handler auth:user). Keine neue SQL-Migration, kein Cron. DEV bleibt isoliert; Offline-Browser kann keine echte Providerantwort erwarten. Für echte Providerprüfung gezielt den freigegebenen Providerpfad verwenden oder nach gesonderter PROD-Freigabe/Deployment browserseitig DID #52802 abnehmen. Nicht alle denkbaren Modelle sind belegt. Keine PROD-Änderung durch DEV-Installation.
+
+Historische Anleitungen folgen; nur die aktuelle Version installieren.
+
 # DEV 10.115 → 10.116 · 20261227-231709
 
 DEV-Webserver beenden. SHA256-Prüfung, isolierte SQL-Abnahme (12 Rollback-Tests) vor Standard-DEV-Installer. Anschliessend maximal sieben fällige Original-Belege einmalig erneut prüfen. Keine neuen Cron-Jobs, kein PROD-Deployment. 10.116: Alle sieben noch ungeklärten Original-Loan-Receipts haben genau 0.001 BNB nativen Transaktionswert und dieselben vier Token-/Contract-Logs. IDs 5722, 4919, 5002, 5239, 4813, 4741, 4373; 3’570 TLN+, 2’927.4 vUSD ausgezahlt, 642.6 vUSD einbehalten. Eingabeparameter-Adresse null oder TLN+-Contract, Event-Adresse null: beide separat nachweisen; nur diese beiden beobachteten Kombinationen bei exakt 0.001 BNB akzeptieren. Die 0.001 BNB separat anzeigen, nicht als Gas, Zins, Gebühr oder Rückzahlung behaupten. Technische Belege in Wei, Scope, Chronologie und Transfer-/Collateral-Beträge unverändert streng. Vorbeleg 10115 einmalig neu prüfen und separat auditieren; bereits verifizierte Original Loans bleiben unverändert.

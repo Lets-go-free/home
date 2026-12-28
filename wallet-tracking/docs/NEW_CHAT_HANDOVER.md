@@ -1,3 +1,15 @@
+# Übergabe 10.117
+
+DEV und PROD 10.116 installiert; PROD Git 7964c15757b50ec9e8d21c4a2d65a8fb477d80c8, 160 Migrationen, 15 Edge Functions, 18 Cron-Jobs (4 aktiv), DEV Cron AUS. PROD-Installer-Pilot 10.114→10.116 erfolgreich, dauerhafte PROD-Baseline; generische Vorprüfung R1 und Backup/Restore R2 erfolgreich am aktuellen Stand. Generische Delta-Ausführung mit realem neuen Release weiterhin zu prüfen; keine Installationsfreigabe. DEV 10.116 Original-Eröffnungen 22/22, Extended 23/23 Links (22 Original/1 Options), keine Rückzahlung allein daraus ableiten.
+
+10.117: Nur bisher ungeklärte MineBots des alten Contracts 0xa1b761890c36e356f49f9df8d495fcffa76857ad. Bestehende Namen, Alt/Neu-Baum, Legacy-/Upgrade- und Trading-Namen, Erwerbs-/Kaufpreis-/Reward-Belege unverändert. Bei unvollständigen Metadaten fragt der vorhandene Browser-Namensresolver die authentifizierte wallet-private-Aktion dao_minebot_name_10117 ab. Zwei gebundene öffentliche GETs bei Routescan (Apertum 2786: NFT-Transfers und Receipt); kein Partnerlogin, keine Walletdaten, keine fremde URL, keine DB-Schreiboperation. Exakter NFT-Mint, Empfänger, Chain, Contract, Token-ID, Receipt-Erfolg, Block und TX-Hash sowie genau ein passendes Model-Event; Code 2 Solar, 4 Nova, 5 Galactic aus realen Referenzen. Ein weiterer Code ist nicht verifiziert und bleibt offen; keine Ableitung aus Kaufpreis/Nachbar-NFT. Nur erfolgreiche öffentliche Namen im vorhandenen RAM-/IndexedDB-Namenscache inkl. Belegreferenz. Providerfehler fünf Minuten separat zurückstellen. Max. 24/50 IDs, drei parallele Browserauflösungen unverändert; keine neue Tabelle, Migration oder Cron. Live-Edge-/Browser-Abnahme ausstehend. DID 52802: 89905–89907 und 90065–90067 als Solar nachweisen; bestehende vier Solar nicht ersetzen. Der Cache-Bestand zeigte keine weiteren namenlosen MineBots; Vollständigkeit sämtlicher unbekannter Partner-/künftiger Modelle ist nicht bewiesen.
+
+Lokal 13/13 Node-Tests (9 neue, 4 bestehende), NFT-Erwerbsregression bestanden. Echte NFT-Event-Logs für Solar mit synthetischem Receipt-Umschlag; Modellcodes 4/5 anhand der gelesenen Referenz-Events, synthetisch getestete Varianten. Kein echter Providerabruf aus DEV in diesem Test.
+
+Nächster Schritt: DEV 10.117 abnehmen, danach generischen PROD-Installer für ein tatsächliches Delta (0 SQL, 1 Edge) weiterführen. TLN-Live-Getter, Rebound-Jahresendbestand und vollständige Claim-/Loan-Rückzahlungsbelege bleiben offen.
+
+Historische Übergaben folgen.
+
 # Übergabe 10.116
 
 DEV 10.115 installiert: isolierte SQL-Abnahme 11/11, Edge 12/12, API-Regression und Nachbackup bestanden. Original-Replay 22/22 beantwortet: 15 verified, 7 unresolved. Die sieben zusätzlichen historischen Receipts separat lesend abgeholt, 10.116-Parser lokal geprüft. SQL-Abnahme 10.116 und reale Nachverarbeitung noch offen. DEV Cron AUS, PROD 10.114 unverändert, vier ursprüngliche Jobs aktiv, neue TLN-Jobs aus.
