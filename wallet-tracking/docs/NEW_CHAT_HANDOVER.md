@@ -1,3 +1,13 @@
+# WalletTracking 10.118 · Build 20261228-184915
+
+10.118: Alte MineBot-Modelle werden anhand desselben exakten Mint-Event-Belegs ermittelt: 1 Lunar, 2 Solar, 3 Nebula, 4 Nova, 5 Galactic. 10.117 in DEV und PROD abgenommen: DID 52802 zeigt alle zehn Solar. 10.118 ergänzt Lunar (Live-Mint #37174, Code 1, Name im Lifecycle-Cache, identische Erwerbs-TX 0xc3b16e16dd74c3a3961e657c17c06287bd87b305c9eee6f46720cabd0c9c4c56) und Nebula (Live-Mints #88285, #88298, #88299, #88300, Code 3; bekannte Nebula-Referenzen #88285/#88300). Browser-Abnahme 10.118 ausstehend: DID 52219 muss alle vier Nebula zeigen; DID 52802 bleibt korrekt. Vollständigkeit aller Partner-/künftigen Modelle ist nicht bewiesen. Routescan-Timeouts bleiben ein offener Punkt; alternativer Receipt-Pfad bisher nur Diagnose, nicht Teil des Releases. Keine Änderung an bestehenden Namen/Upgrades, Kaufpreis, Erwerb, Owner, Rewards, Alt/Neu-Bäumen, Cache-Identität, Scope oder Berechtigungen. Unbekannte Codes bleiben offen. Keine SQL-Migration, kein Cron. Edge: nur dao-minebot-name-10117.mjs geändert; index.ts, tln-claim-read-1085.mjs und tln-options-read-10110.mjs unverändert. Browser js/app.js akzeptiert dieselbe Zuordnung. Tests verwenden synthetische Modellvarianten; Live-Referenzen stammen aus den Diagnoseausgaben.
+
+DEV und PROD 10.117 abgenommen (DEV Cron AUS; PROD 4/18 Cron aktiv, 160 Migrationen, 15 Edge Functions). PROD-Baseline 10.117 vorhanden. 10.118 vorbereitet, nicht installiert. Generischer PROD-Installer R7.1 dauerhaft installiert: Backup/Restore und 12 Edge-Importgraphen erfolgreich geprobt; erste echte R7.1-Delta-Ausführung 10.118 noch offen. Generischer SQL-Delta-Pfad noch offen. DEV-Start/Stop-Schutz für gefüllte Caches separat korrigieren; keine Datenlöschung.
+
+Nächster Schritt: DEV-Installation und Abnahme, danach PROD-Installer R7.1 aus dem geprüften DEV-Stand (Webserver zuvor beenden), manuelles GitHub-Push und Browser-Abnahme, dann --finish mit Installationsjournal. TLN-Rückzahlungsbelege, Live-Getter und Rebound-Jahresendbestand weiterhin offen.
+
+Historische Stände folgen.
+
 # Übergabe 10.117
 
 DEV und PROD 10.116 installiert; PROD Git 7964c15757b50ec9e8d21c4a2d65a8fb477d80c8, 160 Migrationen, 15 Edge Functions, 18 Cron-Jobs (4 aktiv), DEV Cron AUS. PROD-Installer-Pilot 10.114→10.116 erfolgreich, dauerhafte PROD-Baseline; generische Vorprüfung R1 und Backup/Restore R2 erfolgreich am aktuellen Stand. Generische Delta-Ausführung mit realem neuen Release weiterhin zu prüfen; keine Installationsfreigabe. DEV 10.116 Original-Eröffnungen 22/22, Extended 23/23 Links (22 Original/1 Options), keine Rückzahlung allein daraus ableiten.

@@ -245,7 +245,7 @@ const articles = [
       "Öffne Partneraktivitäten, um Käufe zu prüfen.",
       "Nutze bei fehlenden Käufen Partnerkäufe aktualisieren."
     ],
-    "note": "Bot-Namen werden unabhängig vom Kaufpreis aus bekannten NFT-Namen und verfügbaren Instanz-Metadaten ermittelt. Bei einem alten MineBot ohne konkreten Namen wird ergänzend das belegte Mint-Modell geprüft (Solar, Nova, Galactic). Bereits bekannte und aktualisierte Bots behalten ihre vorhandene Bezeichnung. Bei einer unbekannten Modellnummer oder nicht erreichbaren Quelle bleibt der Name ungeklärt. Die NFT-ID bleibt immer sichtbar; Name nicht ermittelt bedeutet fehlende Namen-Evidenz, nicht fehlender Besitz. Ein Mint ohne Zahlung in dieser TX belegt keinen kostenlosen Kauf. Die serverseitige automatische Partnerkaufprüfung ist noch offen.",
+    "note": "Bot-Namen werden unabhängig vom Kaufpreis aus bekannten NFT-Namen und verfügbaren Instanz-Metadaten ermittelt. Bei einem alten MineBot ohne konkreten Namen wird ergänzend das belegte Mint-Modell geprüft (Lunar, Solar, Nebula, Nova, Galactic). Bereits bekannte und aktualisierte Bots behalten ihre vorhandene Bezeichnung. Bei einer unbekannten Modellnummer oder nicht erreichbaren Quelle bleibt der Name ungeklärt. Die NFT-ID bleibt immer sichtbar; Name nicht ermittelt bedeutet fehlende Namen-Evidenz, nicht fehlender Besitz. Ein Mint ohne Zahlung in dieser TX belegt keinen kostenlosen Kauf. Die serverseitige automatische Partnerkaufprüfung ist noch offen.",
     "keywords": "baum did bot kauf",
     "scope": "dao1"
   },

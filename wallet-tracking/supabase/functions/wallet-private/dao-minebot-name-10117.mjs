@@ -4,7 +4,7 @@ const BASE = 'https://api.routescan.io/v2/network/mainnet/evm/2786';
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const MINT_MODEL = '0x1abfe2e1a3076da6cf1de407ef8b6b34a3e4ef6e0c85b29b4320366e5cfe2bb9';
 const ZERO = '0x' + '0'.repeat(64);
-const MODELS = new Map([[2n, 'Solar'], [4n, 'Nova'], [5n, 'Galactic']]);
+const MODELS = new Map([[1n, 'Lunar'], [2n, 'Solar'], [3n, 'Nebula'], [4n, 'Nova'], [5n, 'Galactic']]);
 const lower = x => typeof x === 'string' ? x.toLowerCase() : '';
 const hashOK = x => /^0x[0-9a-f]{64}$/.test(lower(x));
 const addressOK = x => /^0x[0-9a-f]{40}$/.test(lower(x));

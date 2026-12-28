@@ -1,4 +1,4 @@
-// 10.117: DAO Team / NFTs und Bots: Hilfeartikel erklärt den alten MineBot-Mint-Fallback.
+// 10.118: DAO Team / NFTs und Bots: Hilfeartikel mit allen fünf belegten MineBot-Modellen.
 // 10.116: Original Loans – nativer BNB-Transaktionswert separat, kein Nachweis einer Rückzahlung.
 // 10.115: Loans-Kontexthilfe nutzt den aktualisierten Original-Loan-Hilfeartikel (Transfer, Sicherheit, Einbehalt).
 // 10.103: Historische Claims – Gas- und Servicekosten mit getrenntem Netzwerkgas und Servicebetrag.

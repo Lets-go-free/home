@@ -25,8 +25,9 @@ test('actual purchase and batch mint events prove Solar independently for every 
     assert.equal(p?.name,'Solar');assert.equal(p.id,String(id));assert.equal(p.modelCode,2);
   }
 });
-test('Nova/Galactic model words mapped; other codes not invented',()=>{
-  for(const [code,name] of [[4,'Nova'],[5,'Galactic'],[1,null],[3,null],[6,null],[0,null]]){
+// Synthetic model-word variants of an existing receipt; live reference IDs are documented separately.
+test('all five proven model words mapped; other codes not invented',()=>{
+  for(const [code,name] of [[1,'Lunar'],[2,'Solar'],[3,'Nebula'],[4,'Nova'],[5,'Galactic'],[6,null],[0,null],[7,null]]){
     const {mint,receipt}=fixture(89905);
     const m=model(89905,receipt);
     m.data=m.data.slice(0,66)+word(code)+m.data.slice(130);
@@ -82,7 +83,7 @@ function browser(){
     invokeWalletPrivate:async(action,args)=>{
       calls.push(['edge',action,args]);
       if(backend==='down')return {found:false,status:'provider_unavailable'};
-      return {found:true,status:'verified',contract:args.contract,id:backend==='wrong'?'0':args.id,name:'Solar',modelCode:2,mintTxHash:'0x'+'1'.repeat(64),source:'apertum-minebot-mint-10117'};
+      return {found:true,status:'verified',contract:args.contract,id:backend==='wrong'?'0':args.id,name:'Solar',modelCode:2,mintTxHash:'0x'+'1'.repeat(64),source:'apertum-minebot-mint-10117',...(typeof backend==='object'?backend:{})};
     }};
   const c={window,Date:{now:()=>now},AbortSignal,console:{warn:()=>{}},lowerAddressForNft:x=>String(x||'').toLowerCase(),
     configuredNftBase:()=> 'https://example.invalid/api/v2',normalizeNftImageUrl:()=>null,nftMetadataImage:()=>null,fetchExternalNftMetadata:async()=>null,
@@ -123,4 +124,20 @@ test('browser rejects wrong returned identity and provider cooldown, never cache
 test('new Edge action is behind existing user JWT identity and accesses only contract and ID',()=>{
   assert.ok(edge.indexOf("fetch: withSupabase({ auth: 'user' }")<edge.indexOf("if (action === 'dao_minebot_name_10117')"));
   assert.match(edge,/readMineBotName\(body\.contract, body\.id\)/);
+});
+
+test('browser accepts verified Lunar and Nebula, never mislabels or caches unknown models',async()=>{
+  const f=browser();f.mode('403');
+  for(const [id,name,modelCode] of [['37174','Lunar',1],['88298','Nebula',3],['88299','Nebula',3]]){
+    f.backend({name,modelCode});
+    assert.equal(await f.window.resolveApertumNftName(CONTRACT,id),name);
+    assert.equal(f.stored.get(CONTRACT+'|'+id).source,'apertum-minebot-mint-10117');
+  }
+  for(const [id,name,modelCode] of [['90000','Nebula',1],['90001','Lunar',3],['90002','Solar',6]]){
+    f.backend({name,modelCode});
+    assert.equal(await f.window.resolveApertumNftName(CONTRACT,id),'');
+    assert.equal(f.stored.has(CONTRACT+'|'+id),false);
+  }
+  f.known.push({chain:'apertum',tokenAddress:CONTRACT,tokenId:'90003',name:'MinerBot MB3'});
+  assert.equal(await f.window.resolveApertumNftName(CONTRACT,'90003'),'MinerBot MB3');
 });

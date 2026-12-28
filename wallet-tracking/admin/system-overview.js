@@ -1,4 +1,4 @@
-// 10.117: On-demand MineBot-Namensfallback (wallet-private); keine neuen Jobs oder DB-Tabellen.
+// 10.118: On-demand MineBot-Namensfallback (wallet-private), fünf belegte Modelle; keine neuen Jobs oder DB-Tabellen.
 // 10.116: Original-Receipt-Variante mit 0.001 BNB; einmalige Nachprüfung, Cron unverändert.
 // 10.115: Original-FUND-Eröffnungsbelege im bestehenden Receipt-Replay, keine neuen Cron-Jobs.
 // 10.114: DAO Bot-Namensauflösung im vorhandenen Browser-Metadatenpfad; Systemstatus und Jobs unverändert.
@@ -132,7 +132,7 @@
       ['Aktuelle Token- und Poolkurse','Alle 15 Min. bei aktivem Client; kein eigener Server-Cron','Gespeicherter gemeinsamer Preisstand','Admin: zentrale Preisaktualisierung (API/RPC)'],
       ['Bestand per 31.12.','Kein Zeitjob','Gespeicherte Stichtagsbestände der Wallet-Ansicht','Stichtagsbestand berechnen; historische Kurse gezielt aktualisieren'],
       ['Gebühren','Kein eigener Zeitjob','Gespeicherte Gebührenübersicht','Neue Gebühren seit letztem Stand abrufen'],
-      ['NFTs','Current State bei fälliger Grunddatenprüfung','Gespeicherter Bestand; Historie bei Bedarf','NFT-Daten gezielt auf der Blockchain prüfen'],
+      ['NFTs','Current State bei fälliger Grunddatenprüfung','Gespeicherter Bestand; Historie bei Bedarf; fünf belegte alte MineBot-Modelle über Mint-Nachweis','NFT-Daten gezielt auf der Blockchain prüfen; kein eigener Namens-Cron'],
       ['Freigaben','Kein Zeitjob','Bei gewählter Wallet','Aktuelle Freigaben per API/RPC prüfen']]],
     ['Meine Token',[
       ['Vordefinierte / eigene sichere Token','Kein Zeitjob','Gespeicherte Tokenliste','Token-Einstellungen speichern oder Liste neu laden; keine pauschale Blockchain-Abfrage'],

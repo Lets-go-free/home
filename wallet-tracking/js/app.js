@@ -1,4 +1,4 @@
-// 10.117 · Build 20261228-164316: alter MineBot-Namensfallback aus belegtem Mint-Event; Alt/Neu unverändert.
+// 10.118 · Build 20261228-184915: alter MineBot-Namensfallback aus belegtem Mint-Event; Alt/Neu unverändert.
 // Phase 8.40: Snapshot-Nullpositionen ohne jemals positiven Bestand ausblenden.
 // Phase 8.39: fünf jüngste automatische Bestandsverläufe immer als Spalten; optional sämtliche Stichtage.
 // Phase 7.75: Password recovery gate vor App-Initialisierung.
@@ -10947,7 +10947,7 @@ async function resolveOldMineBotMintName(c,i){
   try{
     const r=await window.invokeWalletPrivate("dao_minebot_name_10117",{contract:c,id:i});
     if(["provider_unavailable","provider_backoff"].includes(r?.status))apertureMineBotProviderRetryAt=Date.now()+300000;
-    const names={2:"Solar",4:"Nova",5:"Galactic"};
+    const names={1:"Lunar",2:"Solar",3:"Nebula",4:"Nova",5:"Galactic"};
     if(r?.found!==true||r.status!=="verified"||r.contract!==c||r.id!==i||
       r.source!=="apertum-minebot-mint-10117"||!/^0x[0-9a-f]{64}$/.test(r.mintTxHash||"")||
       !Number.isInteger(r.modelCode)||!Object.hasOwn(names,r.modelCode)||names[r.modelCode]!==r.name)return null;
