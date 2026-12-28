@@ -144,13 +144,69 @@ function optionRepayReceipt(wallet,hash,receipt,repayTopic=REPAY){
   }
   return rows;
 }
+// 10.115: original FUND loan; a transfer to the wallet, NOT a mint.
+const LEGACY_OPEN='0x346e09a2b7929eb0ce0dcb6e25d2e323cfdd4f35e61323a6ae6a1e9a18e066be';
+const LEGACY_SELECTOR='0x66dfbfb4';
+function validLegacyOpening(o){
+  if(!o||o.openingContract!==FUND||o.rawType!=='0'||o.burnToken!==PLUS|| (o.legacyNativeValueRaw===undefined?o.legacyInputAddress!==undefined:o.legacyNativeValueRaw!=='1000000000000000'||![ZERO,PLUS].includes(o.legacyInputAddress)||o.legacyEventAddress!==ZERO))return false;
+  const positive=x=>typeof x==='string'&&/^[1-9][0-9]{0,77}$/.test(x);
+  const ix=x=>Number.isSafeInteger(x)&&x>=0;
+  if(!['creditId','raw','burnRaw','legacyWalletTransferRaw','legacyCollateralRaw','legacyWithheldRaw'].every(k=>positive(o[k]))||
+    !Number.isSafeInteger(Number(o.creditId))||!/^0x[0-9a-f]{40}$/.test(o.legacyEventAddress??'')||
+    !['burnLogIndex','legacyCollateralLogIndex','legacyWalletTransferLogIndex','eventLogIndex'].every(k=>ix(o[k])))return false;
+  const nominal=BigInt(o.raw),paid=BigInt(o.legacyWalletTransferRaw);
+  return o.raw===o.burnRaw&&paid===nominal*82n/100n&&BigInt(o.legacyWithheldRaw)===nominal-paid&&
+    o.walletCreditRaw===o.legacyWalletTransferRaw&&o.walletDebitRaw==='0'&&o.mintRaw==='0'&&o.mintRecipient===null&&o.mintLogIndex===null&&
+    o.observedVowToOptionsRaw==='0'&&o.contractTransferRaw===undefined&&o.upfrontFeeRaw===undefined&&
+    o.burnLogIndex<o.legacyCollateralLogIndex&&o.legacyCollateralLogIndex<o.legacyWalletTransferLogIndex&&o.legacyWalletTransferLogIndex<o.eventLogIndex;
+}
+function legacyOpeningProof(wallet,event,pair){
+  const tx=pair.tx,r=pair.receipt,hash=event.hash,block=event.block;
+  const check=b=>{if(!b)throw Error('legacy_opening_incomplete');};
+  const input=lower(tx?.input);
+  check(/^0x66dfbfb4[0-9a-f]{128}$/.test(input)&&lower(tx.from)===wallet&&lower(tx.to)===FUND&&
+    lower(r.from)===wallet&&lower(r.to)===FUND&&lower(tx.hash)===hash&&lower(r.transactionHash)===hash&&
+    [0n,1000000000000000n].includes(BigInt(tx.value))&&r.status==='0x1'&&Number(BigInt(tx.blockNumber))===block&&Number(BigInt(r.blockNumber))===block&&
+    lower(tx.blockHash)===pair.blockHash&&lower(r.blockHash)===pair.blockHash&&Array.isArray(r.logs)&&r.logs.length===4);
+  const [burn,collateral,payout,opening]=r.logs;
+  let previous=-1;
+  for(const l of r.logs){
+    const i=logIndex(l.logIndex);
+    check(i>previous&&l.removed===false&&lower(l.transactionHash)===hash&&Number(BigInt(l.blockNumber))===block&&lower(l.blockHash)===pair.blockHash);
+    previous=i;
+  }
+  const transfer=(l,token,from,to)=>{
+    check(lower(l.address)===token&&l.topics?.length===3&&lower(l.topics[0])===TRANSFER&&topicAddr(l.topics[1])===from&&topicAddr(l.topics[2])===to&&word(l.data));
+    return BigInt(l.data);
+  };
+  const principal=transfer(burn,PLUS,wallet,ZERO),vow=transfer(collateral,VOW,wallet,FUND),received=transfer(payout,VUSD,FUND,wallet);
+  const recipient=topicAddr('0x'+input.slice(74)),eventAddress=topicAddr(opening.topics?.[2]),native=BigInt(tx.value);
+  check(principal===BigInt('0x'+input.slice(10,74))&&principal>0n&&recipient!==null&&lower(opening.address)===FUND&&
+    opening.topics?.length===3&&lower(opening.topics[0])===LEGACY_OPEN&&topicAddr(opening.topics[1])===wallet&&(native===0n?eventAddress===recipient:[ZERO,PLUS].includes(recipient)&&eventAddress===ZERO)&&
+    /^0x[0-9a-f]{192}$/.test(lower(opening.data)));
+  const [id,paid,security]=lower(opening.data).slice(2).match(/.{64}/g).map(x=>BigInt('0x'+x));
+  check(paid===received&&security===vow);
+  const o={openingContract:FUND,creditId:String(id),raw:String(principal),rawType:'0',eventLogIndex:logIndex(opening.logIndex),
+    burnToken:PLUS,burnRaw:String(principal),burnLogIndex:logIndex(burn.logIndex),mintRaw:'0',mintRecipient:null,mintLogIndex:null,
+    observedVowToOptionsRaw:'0',walletCreditRaw:String(received),walletDebitRaw:'0',legacyWalletTransferRaw:String(received),
+    legacyWalletTransferLogIndex:logIndex(payout.logIndex),legacyCollateralRaw:String(vow),legacyCollateralLogIndex:logIndex(collateral.logIndex),
+    legacyWithheldRaw:String(principal-received),legacyEventAddress:eventAddress,...(native===1000000000000000n?{legacyNativeValueRaw:'1000000000000000',legacyInputAddress:recipient}:{})};
+  check(validLegacyOpening(o));return o;
+}
+
 function optionProof(wallet,event,pair){
   const r=pair.receipt,tx=event.hash,block=event.block;
   const target=optionCandidate({from:event.from,to:event.to,rawContract:{address:event.token},_direction:event.direction==='incoming'?'in':'out'});
   const observed=r.logs.some(l=>lower(l.address)===OPTIONS&&[OPEN,REPAY].includes(lower(l.topics?.[0]))&&topicAddr(l.topics?.[1])===wallet);
-  if(!target&&!observed)return null;
+  const legacy=lower(pair.tx?.to)===FUND&&lower(pair.tx?.from)===wallet&&lower(pair.tx?.input).slice(0,10)===LEGACY_SELECTOR;
+  if(!target&&!observed&&!legacy)return null;
   if(!word(pair.blockHash)||!Number.isFinite(Date.parse(pair.blockTimestamp)))throw Error('option_block_time_missing');
   const base={wallet,tx,block,blockHash:pair.blockHash,date:pair.blockTimestamp};
+  if(legacy){
+    let parserVersion='10116';try{if(BigInt(pair.tx?.value)===0n)parserVersion='10115';}catch{}
+    try{return {...base,parserVersion,status:'verified',openings:[legacyOpeningProof(wallet,event,pair)],repayments:[]};}
+    catch{return {...base,parserVersion:'10116',status:'unresolved',openings:[],repayments:[]};}
+  }
   const input=lower(pair.tx?.input),direct=lower(pair.tx?.to)===OPTIONS&&lower(pair.tx?.from)===wallet&&/^0x281e9649[0-9a-f]{128}$/.test(input);
   try{
     const openings=optionReceipt(wallet,tx,r),repayments=optionRepayReceipt(wallet,tx,r);
@@ -230,14 +286,14 @@ function optionExtendedProof(p,pair){
 }
 // END generated Options core
 function optionRowKey(r){
-  return lower(r.wallet)+'|'+OPTIONS+'|'+String(r.eventId??'');
+  return lower(r.wallet)+'|'+(r.openingProof?.openingContract??OPTIONS)+'|'+String(r.eventId??'');
 }
 function mergeOptionRows(rows,newRows){
   const map=new Map();
   for(const r of [...rows,...newRows]){
     if(!r.openingProof||!Number.isSafeInteger(r.eventId)||r.eventId<=0)throw Error('Options-ID fehlt');
     const key=optionRowKey(r),old=map.get(key);
-    if(old&&(lower(old.tx)!==lower(r.tx)||old.openingEventLogIndex!==r.openingEventLogIndex||['raw','rawType','burnRaw','burnLogIndex','mintRaw','mintLogIndex','contractTransferRaw','contractTransferLogIndex','upfrontFeeRaw','upfrontFeeLogIndex'].some(k=>old.openingProof[k]!==r.openingProof[k])))throw Error('Widersprüchliche Options-Eröffnung');
+    if(old&&(lower(old.tx)!==lower(r.tx)||old.openingEventLogIndex!==r.openingEventLogIndex||['raw','rawType','burnRaw','burnLogIndex','mintRaw','mintLogIndex','contractTransferRaw','contractTransferLogIndex','upfrontFeeRaw','upfrontFeeLogIndex','legacyWalletTransferRaw','legacyWalletTransferLogIndex','legacyCollateralRaw','legacyCollateralLogIndex','legacyWithheldRaw','legacyEventAddress','legacyNativeValueRaw','legacyInputAddress'].some(k=>old.openingProof[k]!==r.openingProof[k])))throw Error('Widersprüchliche Options-Eröffnung');
     // Preserve lifecycle evidence on an overlapping opening.
     map.set(key,old?{...r,...(old.repaymentDate?Object.fromEntries(['repayment','repaymentDate','interest','interestRate','interestModel','repaymentSource','collateralReturnedVow','collateralStatus','status','link','repaymentTx','repaymentProof'].map(k=>[k,old[k]])):{}),...(old.swapDate?{swapDate:old.swapDate,maturityDate:old.maturityDate,maturitySource:old.maturitySource}:{})}:r);
   }
@@ -479,7 +535,7 @@ async function loanBuildRepayments(wallet,tr){
 function loanApplyRepayments(rows,repayments){
   for(const rp of repayments){
     if(rp.principal==null||rp.paidRaw==null||BigInt(rp.paidRaw)<=0n)continue;
-    let candidates=rows.filter(r=>norm(r.wallet)===rp.wallet&&Number(r.eventId)===Number(rp.positionRef)&&!r.repaymentDate);
+    let candidates=rows.filter(r=>norm(r.wallet)===rp.wallet&&Number(r.eventId)===Number(rp.positionRef)&&(r.openingProof?.openingContract??OPTIONS)===OPTIONS&&!r.repaymentDate);
     if(candidates.length!==1)continue;
     const r=candidates[0],ev3=String(r.rawType??'').trim();
     if(ev3==='4'||!r.openingProof||r.openingProof.raw!==rp.principalRaw)continue;
@@ -504,17 +560,15 @@ async function loanResolveExtendedRelations(rows){
   const groups=new Map(),successors=new Map();
   for(const r of rows){
     r.replacedByPositionId=null;r.replacedByDate=null;r.replacesPositionId=null;r.replacesDate=null;r.replacesContract=null;
-    const k=norm(r.wallet)+'|'+r.eventId;
+    const k=norm(r.wallet)+'|'+(r.openingProof?.openingContract??OPTIONS)+'|'+r.eventId;
     groups.set(k,[...(groups.get(k)||[]),r]);
     if(r.rawType!=='5')continue;
     const l=r.extendedLink;
     if(l){r.replacesPositionId=Number(l.oldId);r.replacesContract=l.oldContract;
       r.link='Vorgängerbeleg · '+(l.oldContract===OPTIONS?'Options':'Legacy')+' #'+l.oldId;
       r.collateralStatus='Vorgänger: '+loanExact(l.oldCollateralRaw)+' VOW an '+l.oldCollateralRecipient;
-      if(l.oldContract===OPTIONS){
-        const k=norm(r.wallet)+'|'+l.oldId;
-        successors.set(k,[...(successors.get(k)||[]),r]);
-      }
+      const k=norm(r.wallet)+'|'+l.oldContract+'|'+l.oldId;
+      successors.set(k,[...(successors.get(k)||[]),r]);
     }
     if(!r.repaymentDate){
       r.interest=null;r.interestRate=null;r.repayment=null;
@@ -526,13 +580,13 @@ async function loanResolveExtendedRelations(rows){
     const old=groups.get(key),next=links[0];
     if(links.length!==1||old?.length!==1)continue;
     const r=old[0];
-    if(r===next||!r.openingProof||r.rawType==='4'||r.repaymentDate||!(Number(r.blockNumber)<Number(next.blockNumber))||!(Date.parse(r.date)<=Date.parse(next.date)))continue;
+    if(r===next||!r.openingProof||(r.openingProof.openingContract===FUND&&r.openingProof.legacyCollateralRaw!==next.extendedLink?.oldCollateralRaw)||r.rawType==='4'||r.repaymentDate||!(Number(r.blockNumber)<Number(next.blockNumber))||!(Date.parse(r.date)<=Date.parse(next.date)))continue;
     r.replacedByPositionId=next.eventId;r.replacedByDate=next.date;
     next.replacesDate=r.date;
     r.status='Abgelöst durch Extended · on-chain bestätigt';
     r.repayment=null;
     // Preserve amounts actually paid on opening, not estimated interest due.
-    if(!r.openingProof.upfrontFeeRaw||r.openingProof.upfrontFeeRaw==='0'){
+    if(r.openingProof.openingContract!==FUND&&(!r.openingProof.upfrontFeeRaw||r.openingProof.upfrontFeeRaw==='0')){
       if(!String(r.interestModel||'').includes('vom geminteten'))r.interest=null;
     }
     r.repaymentSource='Ablösung belegt, keine Rückzahlung durch Wallet belegt';
@@ -565,6 +619,20 @@ function loanRowsFromProof(wallet,hash,date,block,options,receipt=null,extended=
   const w=norm(wallet),amount=raw=>Number(ethers.formatUnits(BigInt(raw),18));
   if(!date||!Number.isFinite(Date.parse(date)))throw Error('Options-Datum fehlt');
   return options.map(pos=>{
+    if(pos.openingContract!==undefined){
+      if(!validLegacyOpening(pos))throw Error('Original-Loan-Beleg');
+      const id=Number(pos.creditId),principal=amount(pos.raw),received=amount(pos.legacyWalletTransferRaw),interest=amount(pos.legacyWithheldRaw);
+      return {date,wallet:w,idLabel:'Original #'+id,eventId:id,type:'Original · 18 % vom Transfer einbehalten',tlnPlus:principal,tlnGold:null,
+        vusd:received,grossMintVusd:0,contractTransferVusd:received,netVusdToWallet:received,principal,repayment:principal,interest,interestRate:18,
+        interestModel:'Belegt: 18 % vom Contract-Transfer einbehalten'+(pos.legacyNativeValueRaw?' · zusätzlich 0.001 BNB Transaktionswert (Zweck ungeklärt)':''),repaymentSource:'Nominalbetrag · keine tatsächliche Rückzahlung belegt',
+        collateralVow:amount(pos.legacyCollateralRaw),collateralSource:'eigene VOW aus Wallet an Original-Contract',
+        collateralStatus:'Einlage belegt · Rückgabe offen',collateralReturnedVow:null,status:'Original-Eröffnung belegt · Lifecycle offen',
+        swapDate:null,maturityDate:null,repaymentDate:null,maturitySource:'offen',link:'Lifecycle-Verknüpfung noch zu ermitteln',tx:hash,
+        evidence:'verified',rawType:'–',rawParams:'w1='+pos.creditId+' · w2='+pos.legacyWalletTransferRaw+' · w3='+pos.legacyCollateralRaw+(pos.legacyNativeValueRaw?' · Transaktionswert: 0.001 BNB':''),
+        rawContract:FUND+' · log '+pos.eventLogIndex,openingEventLogIndex:pos.eventLogIndex,openingProof:pos,
+        extendedLink:null,replacesPositionId:null,replacesDate:null,replacedByPositionId:null,replacedByDate:null,
+        blockNumber:block||null,receiptTo:FUND,transferCount:receipt?.logs?.length??null};
+    }
     const tlnPlus=pos.burnToken===PLUS?amount(pos.burnRaw):null,tlnGold=pos.burnToken===GOLD?amount(pos.burnRaw):null,
       grossMintVusd=amount(pos.mintRaw),contractTransferVusd=amount(pos.contractTransferRaw??"0"),fundingVusd=grossMintVusd+contractTransferVusd,eventAmount18=amount(pos.raw),eventId=Number(pos.creditId),rawType=pos.rawType;
     const netVusdToWallet=amount(pos.walletCreditRaw),explicitInterest=pos.upfrontFeeRaw!=null&&BigInt(pos.upfrontFeeRaw)>0n?amount(pos.upfrontFeeRaw):null;
@@ -1728,7 +1796,7 @@ function renderLoanDiscovery(){
   const rows=LOAN_DISCOVERY_ROWS.filter(r=>{const day=String(r.date||'').slice(0,10);if(from&&day<from)return false;if(to&&day>to)return false;if(htmin&&(r.tlnPlus==null||r.tlnPlus<tmin))return false;if(htmax&&(r.tlnPlus==null||r.tlnPlus>tmax))return false;if(hgmin&&(r.tlnGold==null||r.tlnGold<gmin))return false;if(hgmax&&(r.tlnGold==null||r.tlnGold>gmax))return false;if(walletFilter!=='all'&&norm(r.wallet)!==walletFilter)return false;if(typ!=='all'&&r.type!==typ)return false;return true;}).sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
   const reboundRows=rows.filter(r=>r.type==='TLN Gold Rebound');
   const loanRows=rows.filter(r=>r.type!=='TLN Gold Rebound');
-  const rowHtml=r=>`<tr><td>${loanDate(r.date)}</td><td><span class="team-lifecycle-name">${esc(projectOwnWalletLabel(r.wallet)||'Wallet')}</span><span class="team-lifecycle-sub mono loan-wallet-short" title="${esc(r.wallet)}">${esc(loanWalletShort(r.wallet))}</span></td><td>${loanOptionCellHtml(r)}</td><td>${esc(r.type)}</td><td class="num">${r.openingProof?.burnToken===PLUS?loanExact(r.openingProof.burnRaw):loanNum(r.tlnPlus)}</td><td class="num">${r.openingProof?.burnToken===GOLD?loanExact(r.openingProof.burnRaw):loanNum(r.tlnGold)}</td><td class="num">${r.openingProof?(r.openingProof.contractTransferRaw?loanExact(r.openingProof.contractTransferRaw)+' v$<span class="team-lifecycle-sub">Contract-Transfer · kein Mint</span>':loanExact(r.openingProof.mintRaw)+' v$<span class="team-lifecycle-sub">Mint</span>'):r.grossMintVusd==null?'–':loanNum(r.grossMintVusd,8)+' v$'}</td><td class="num">${r.openingProof?loanExact(r.openingProof.walletCreditRaw)+' v$'+(BigInt(r.openingProof.upfrontFeeRaw??'0')>0n?'<span class="team-lifecycle-sub">Abgang '+loanExact(r.openingProof.upfrontFeeRaw)+' v$ (18 % belegt)</span>':''):r.netVusdToWallet==null?'–':loanNum(r.netVusdToWallet,8)+' v$'}</td><td class="num">${r.principal==null?'–':loanNum(r.principal,8)+' v$'}</td><td class="num">${r.repayment==null?'–':loanNum(r.repayment,8)+' v$'}</td><td class="num">${r.interest==null?'–':loanNum(r.interest,8)+' v$'}</td><td class="num">${r.interestRate==null?'–':loanNum(r.interestRate,4)+' %'}</td><td>${esc(r.interestModel)}</td><td>${esc(r.repaymentSource||'–')}</td><td>${esc(r.collateralSource||'–')}</td><td class="num">${r.collateralVow==null?'–':loanNum(r.collateralVow,8)+' VOW'}</td><td>${esc(r.collateralStatus||'–')}</td><td>${esc(r.status)}</td><td>${loanDate(r.swapDate)}</td><td>${r.maturityDate?`${loanDate(r.maturityDate)}<span class="team-lifecycle-sub">${esc(r.maturitySource||'')}</span>`:'–'}</td><td>${r.repaymentDate?loanDate(r.repaymentDate):'–'}</td><td>${esc(r.link)}</td><td class="loan-link"><a href="https://bscscan.com/tx/${encodeURIComponent(r.tx)}" target="_blank" rel="noopener">${esc(r.tx.slice(0,10))}…${esc(r.tx.slice(-8))}</a></td><td>${loanEvidence(r.evidence)}</td><td class="loan-raw">${esc(r.rawType)}</td><td class="loan-raw">${esc(r.rawParams)}</td><td class="loan-raw">${esc(r.rawContract)}</td></tr>`;
+  const rowHtml=r=>`<tr><td>${loanDate(r.date)}</td><td><span class="team-lifecycle-name">${esc(projectOwnWalletLabel(r.wallet)||'Wallet')}</span><span class="team-lifecycle-sub mono loan-wallet-short" title="${esc(r.wallet)}">${esc(loanWalletShort(r.wallet))}</span></td><td>${loanOptionCellHtml(r)}</td><td>${esc(r.type)}</td><td class="num">${r.openingProof?.burnToken===PLUS?loanExact(r.openingProof.burnRaw):loanNum(r.tlnPlus)}</td><td class="num">${r.openingProof?.burnToken===GOLD?loanExact(r.openingProof.burnRaw):loanNum(r.tlnGold)}</td><td class="num">${r.openingProof?((r.openingProof.legacyWalletTransferRaw??r.openingProof.contractTransferRaw)?loanExact(r.openingProof.legacyWalletTransferRaw??r.openingProof.contractTransferRaw)+' v$<span class="team-lifecycle-sub">Contract-Transfer · kein Mint</span>':loanExact(r.openingProof.mintRaw)+' v$<span class="team-lifecycle-sub">Mint</span>'):r.grossMintVusd==null?'–':loanNum(r.grossMintVusd,8)+' v$'}</td><td class="num">${r.openingProof?loanExact(r.openingProof.walletCreditRaw)+' v$'+(BigInt(r.openingProof.upfrontFeeRaw??'0')>0n?'<span class="team-lifecycle-sub">Abgang '+loanExact(r.openingProof.upfrontFeeRaw)+' v$ (18 % belegt)</span>':''):r.netVusdToWallet==null?'–':loanNum(r.netVusdToWallet,8)+' v$'}</td><td class="num">${r.principal==null?'–':loanNum(r.principal,8)+' v$'}</td><td class="num">${r.repayment==null?'–':loanNum(r.repayment,8)+' v$'}</td><td class="num">${r.interest==null?'–':loanNum(r.interest,8)+' v$'}</td><td class="num">${r.interestRate==null?'–':loanNum(r.interestRate,4)+' %'}</td><td>${esc(r.interestModel)}</td><td>${esc(r.repaymentSource||'–')}</td><td>${esc(r.collateralSource||'–')}</td><td class="num">${r.collateralVow==null?'–':loanNum(r.collateralVow,8)+' VOW'}</td><td>${esc(r.collateralStatus||'–')}</td><td>${esc(r.status)}</td><td>${loanDate(r.swapDate)}</td><td>${r.maturityDate?`${loanDate(r.maturityDate)}<span class="team-lifecycle-sub">${esc(r.maturitySource||'')}</span>`:'–'}</td><td>${r.repaymentDate?loanDate(r.repaymentDate):'–'}</td><td>${esc(r.link)}</td><td class="loan-link"><a href="https://bscscan.com/tx/${encodeURIComponent(r.tx)}" target="_blank" rel="noopener">${esc(r.tx.slice(0,10))}…${esc(r.tx.slice(-8))}</a></td><td>${loanEvidence(r.evidence)}</td><td class="loan-raw">${esc(r.rawType)}</td><td class="loan-raw">${esc(r.rawParams)}</td><td class="loan-raw">${esc(r.rawContract)}</td></tr>`;
   body.innerHTML=loanRows.length?loanRows.map(rowHtml).join(''):`<tr><td colspan="27">${LOAN_DISCOVERY_LOADING?'Loans werden geladen …':ctx.loadOptions?'Keine belegten Loans im Filter; Historie nicht vollständig geprüft.':'Keine Loans entsprechen den Filtern.'}</td></tr>`;
   reboundBody.innerHTML=reboundRows.length?reboundRows.map(rowHtml).join(''):`<tr><td colspan="27">${LOAN_DISCOVERY_LOADING?'Rebound-Optionen werden geladen …':ctx.loadOptions?'Keine belegten Rebounds im Filter; Historie nicht vollständig geprüft.':'Keine TLN Gold Rebound Optionen entsprechen den Filtern.'}</td></tr>`;
   const sumVal=(subset,key)=>subset.reduce((a,r)=>a+(Number(r?.[key])||0),0);
@@ -1799,6 +1867,7 @@ async function discoverStoredOptions(){
         seen.add(p.tx);
         if(p.status==='unresolved'){walletUnresolved++;continue;}
         if(p.status!=='verified')continue;
+        if(p.openings.some(o=>o.openingContract!==undefined)&&(!['10115','10116'].includes(p.parserVersion)||p.openings.length!==1||p.repayments.length!==0||p.openings.some(o=>p.parserVersion==='10116'?o.legacyNativeValueRaw!=='1000000000000000':o.legacyNativeValueRaw!==undefined)))throw Error('Original-Beleg-Scope');
         if(p.extended10112!==undefined&&!validOptionExtended(p,p.extended10112))throw Error('Extended-Beleg');
         walletRows=mergeOptionRows(walletRows,loanRowsFromProof(w.wallet,p.tx,p.date,p.block,p.openings,null,p.extended10112));
         for(const rp of p.repayments){

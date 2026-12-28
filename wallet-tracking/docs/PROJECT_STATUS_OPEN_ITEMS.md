@@ -1,10 +1,34 @@
 # Offene Punkte – WalletTracking
 
-Build 20261226-164000. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
+Build 20261227-231709. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
 
 Admin → Offene Punkte zeigt dieselben Einträge. Historische Beschreibungen sind keine aktuellen Arbeitsanweisungen. [Historischer Betriebsstand bis 10.63](releases/PROJECT_STATUS_OPEN_ITEMS-10.63-ARCHIVE.md).
 
-## Aktuell offen (99)
+## Aktuell offen (103)
+
+### TLN/VOW · Original Loans und historische Lifecycle-Nachweise
+
+**In Umsetzung** · TLN/VOW / Erträge · Priorität: high
+
+10.116: Alle sieben noch ungeklärten Original-Loan-Receipts haben genau 0.001 BNB nativen Transaktionswert und dieselben vier Token-/Contract-Logs. IDs 5722, 4919, 5002, 5239, 4813, 4741, 4373; 3’570 TLN+, 2’927.4 vUSD ausgezahlt, 642.6 vUSD einbehalten. Eingabeparameter-Adresse null oder TLN+-Contract, Event-Adresse null: beide separat nachweisen; nur diese beiden beobachteten Kombinationen bei exakt 0.001 BNB akzeptieren. Die 0.001 BNB separat anzeigen, nicht als Gas, Zins, Gebühr oder Rückzahlung behaupten. Technische Belege in Wei, Scope, Chronologie und Transfer-/Collateral-Beträge unverändert streng. Vorbeleg 10115 einmalig neu prüfen und separat auditieren; bereits verifizierte Original Loans bleiben unverändert. DEV 10.115 installiert: isolierte SQL-Abnahme 11/11, Edge 12/12, API-Regression und Nachbackup bestanden. Original-Replay 22/22 beantwortet: 15 verified, 7 unresolved. Die sieben zusätzlichen historischen Receipts separat lesend abgeholt, 10.116-Parser lokal geprüft. SQL-Abnahme 10.116 und reale Nachverarbeitung noch offen. DEV Cron AUS, PROD 10.114 unverändert, vier ursprüngliche Jobs aktiv, neue TLN-Jobs aus.
+
+### TLN/VOW · Live-Getter statt unnötiger Cache-Historie
+
+**Offen** · TLN/VOW / Daten · Priorität: high
+
+Direkte gebündelte read-only Blockchain-Getter für aktuelle Positionen, Status und verfügbare Werte prüfen; aktuelle Ansichten bei Bedarf mit kurzem Cache und klarer Frische. Historische Receipts, Jahresendbewertung, Belege und Replay getrennt erhalten. Keine Sicherheit oder Historie durch geratenen Live-Wert ersetzen; zuerst vorhandene TLN-App-Getter und tatsächliche Providerkosten nachvollziehen.
+
+### DEV → PROD · Standardinstaller mit einer Freigabe
+
+**Offen** · System / Installation · Priorität: high
+
+Vor dem nächsten regulären PROD-Update umsetzen: kumulatives Paket aus geprüftem DEV-Stand, SHA/Delta/PROD-Konfiguration, frisches Backup und Restore-Probe, isolierte Migration/Edge/API-Prüfungen, Wartungsfenster mit Cron-Sicherung, SQL-Register, gezielte Edge-Deployments mit unveränderter JWT-Konfiguration, GitHub-Publikation, Smoke-Tests, ursprüngliche Cron-Zustände wiederherstellen, Protokoll und definierter Rückfall. Ein expliziter Start statt manueller Einzelschritte; bei Abweichung stoppen, kein automatischer PROD-Start; echten Rollback und Crash-Recovery vor Produktivfreigabe testen.
+
+### Bestand per 31.12. · Rebound (vertraglicher Anspruch)
+
+**Offen** · Steuern / Jahresendbestand · Priorität: high
+
+Separate Position ausserhalb des Wallet-Tokenbestands: Rebound – vertraglicher Anspruch aus hinterlegtem PCLP / späterem Rückfluss, sofern nachgewiesen. Eingesetzte PCLP-Menge und historischer USD-/CHF-Wert als Anschaffungshistorie getrennt vom belegten Anspruch bzw. Jahresendwert; Nominalwert, tatsächliche Rückzahlung und Marktwert nicht gleichsetzen. Fehlende Bewertung offen lassen, keine Doppelzählung. Steuerliche Behandlung und Bewertungsmethode mit zuständiger Steuerstelle/Treuhand klären.
 
 ### TLN/VOW · Historische Claim-Bewertung TLNx / TLN+ / TLNGOLD
 

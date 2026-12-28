@@ -1,3 +1,19 @@
+# Übergabe 10.116
+
+DEV 10.115 installiert: isolierte SQL-Abnahme 11/11, Edge 12/12, API-Regression und Nachbackup bestanden. Original-Replay 22/22 beantwortet: 15 verified, 7 unresolved. Die sieben zusätzlichen historischen Receipts separat lesend abgeholt, 10.116-Parser lokal geprüft. SQL-Abnahme 10.116 und reale Nachverarbeitung noch offen. DEV Cron AUS, PROD 10.114 unverändert, vier ursprüngliche Jobs aktiv, neue TLN-Jobs aus.
+
+10.116: Alle sieben noch ungeklärten Original-Loan-Receipts haben genau 0.001 BNB nativen Transaktionswert und dieselben vier Token-/Contract-Logs. IDs 5722, 4919, 5002, 5239, 4813, 4741, 4373; 3’570 TLN+, 2’927.4 vUSD ausgezahlt, 642.6 vUSD einbehalten. Eingabeparameter-Adresse null oder TLN+-Contract, Event-Adresse null: beide separat nachweisen; nur diese beiden beobachteten Kombinationen bei exakt 0.001 BNB akzeptieren. Die 0.001 BNB separat anzeigen, nicht als Gas, Zins, Gebühr oder Rückzahlung behaupten. Technische Belege in Wei, Scope, Chronologie und Transfer-/Collateral-Beträge unverändert streng. Vorbeleg 10115 einmalig neu prüfen und separat auditieren; bereits verifizierte Original Loans bleiben unverändert.
+
+Nächster Schritt: isolierte DEV-SQL-Abnahme, Installation, sieben Original-Belege und Extended-Verknüpfungen prüfen. PROD-Installer/Live-Getter/Rebound-Jahresendbestand weiterhin Pendenzen.
+
+# Übergabe 10.115
+
+Original Loans: der historische FUND-Vertrag mit Selector 0x66dfbfb4 wird als eigener Eröffnungsweg behandelt. Referenz #1489: 1’185 TLN+ verbrannt, 10’533.333333333333333333 VOW hinterlegt, 971.7 vUSD aus dem Vertrag erhalten (kein Mint), 213.3 vUSD einbehalten (18 %). Exakte Rohwerte; keine behauptete Rückzahlung, kein Claim-Ertrag. Wallet + Contract + ID bildet den Schlüssel; Extended löst einen Vorgänger nur bei eindeutigem Receipt-Link und identischer Sicherheit ab. Unvollständige oder abweichende Logs bleiben ungeklärt. Bestehende canonical not_option-Belege dieser Route einmalig im vorhandenen Replay neu prüfen; Vorbeleg auditieren, Claim-Belege erhalten. Keine neue Tabelle, kein Cron, keine automatische Providerverarbeitung.
+
+Stand 27.12.2026: PROD und DEV 10.114 installiert (PROD GitHub 167/167, 29 Migrationen, 158 Registereinträge). PROD 4 ursprüngliche Cron-Jobs aktiv, neue Jobs 20/21/22 aus; DEV Cron AUS. PROD-Pilot 61 Receipts, 44 geprüfte Options-Transaktionen, 52 Eröffnungen, 0 Rückzahlungsbelege; Loans/Rebounds sichtbar. Vergleich 84 historische Cache-Positionen: 44 verified, 17 Original not_option, 23 ohne Optionsnachweis (5 Original, 18 andere). DAO Bot-Namen verbessert, noch nicht vollständig. 10.115 ist ein DEV-Kandidat, isolierte DB-Abnahme und echte historische Nachprüfung ausstehend. PROD unverändert lassen.
+
+Nächster Schritt: isolierte SQL-Abnahme mit Diagnose-Launcher, danach DEV-Installer und gezielter Options-Replay; 22 Original-Cachepositionen als Vergleich, nicht als garantierter Ergebnisstand. Drei Optimierungspendenzen siehe zentrale Liste.
+
 # Übergabe 10.114
 
 DAO Bot-Namen: Partnerdetails und Bot-Übersicht verwenden den bestehenden Apertum-Metadatenresolver und bekannte Namen aus exakt passender Chain, Contract und NFT-ID. Generische NFT-ID-Platzhalter werden nicht als Modellname bewertet. Cache zuerst, max. 24 offene IDs pro Detail-/Übersichtsaufruf beziehungsweise 50 bei historischer Namensnachladung, max. drei parallele Name-only-Abrufe, fünf Minuten Pause bei 403/429/503 oder Netzwerkfehler. Erfolgreiche öffentliche Namen werden im vorhandenen IndexedDB-Cache gespeichert; keine Wallet- oder Kaufdaten in diesem Namenscache. Keine neuen RPC-Aufrufe für Name-only. Fehlender Preis ist unabhängig vom Namen; keine Schätzung oder Umklassifizierung. Nicht ermittelbare Namen werden ausdrücklich gekennzeichnet. Direkte Explorer- und RPC-Stichproben mit HTTP 403: tatsächliche Modellnamen im Browser noch nicht belegt. Keine Migration, Edge- oder Cron-Änderung.

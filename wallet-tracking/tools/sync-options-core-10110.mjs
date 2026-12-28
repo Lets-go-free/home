@@ -13,3 +13,9 @@ const i=source.indexOf(va),j=source.indexOf(vb);
 if(i<0||j<i)throw Error('Extended validator markers missing');
 const validator=body.slice(body.indexOf('const extRaw='),body.indexOf('function optionExtendedProof'));
 fs.writeFileSync(api,source.slice(0,i)+va+validator+vb+source.slice(j+vb.length));
+
+const sa=fs.readFileSync(api,'utf8'),la='// BEGIN generated Original validator\n',lb='// END generated Original validator\n';
+const li=sa.indexOf(la),lj=sa.indexOf(lb);
+if(li<0||lj<li)throw Error('Original validator markers missing');
+const legacy=body.slice(body.indexOf('function validLegacyOpening'),body.indexOf('function legacyOpeningProof'));
+fs.writeFileSync(api,sa.slice(0,li)+la+legacy+lb+sa.slice(lj+lb.length));

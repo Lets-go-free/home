@@ -1,3 +1,5 @@
+// 10.116: Original Loans – nativer BNB-Transaktionswert separat, kein Nachweis einer Rückzahlung.
+// 10.115: Loans-Kontexthilfe nutzt den aktualisierten Original-Loan-Hilfeartikel (Transfer, Sicherheit, Einbehalt).
 // 10.103: Historische Claims – Gas- und Servicekosten mit getrenntem Netzwerkgas und Servicebetrag.
 
 // 10.102: Historische Einlösung in vUSD; Transferreduktion ist keine Gebühr, Collateral separat.

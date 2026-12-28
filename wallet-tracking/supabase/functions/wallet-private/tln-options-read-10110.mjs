@@ -1,4 +1,5 @@
 const OPTIONS='0x82bf5fd4f64b8d9f3509723613abe1a6ae287bbd';
+const PLUS='0x29280091fa7f3abe4739ad5f1f7c5287feaf7736';
 const GOLD='0xaa90a8cdab8b8e902293a2817d1d286f66cbcec5';
 const ZERO='0x'+'0'.repeat(40);
 const FUND='0x28f21ab6bfe5267031f4c540f8db085e26dca031';
@@ -26,6 +27,21 @@ function validOptionExtended(p,e){
       (l.legacyRecipient===ZERO?l.oldCollateralRecipient===FEE:l.legacyRecipient===l.oldCollateralRecipient);
 }
 // END generated Extended validator
+// BEGIN generated Original validator
+function validLegacyOpening(o){
+  if(!o||o.openingContract!==FUND||o.rawType!=='0'||o.burnToken!==PLUS|| (o.legacyNativeValueRaw===undefined?o.legacyInputAddress!==undefined:o.legacyNativeValueRaw!=='1000000000000000'||![ZERO,PLUS].includes(o.legacyInputAddress)||o.legacyEventAddress!==ZERO))return false;
+  const positive=x=>typeof x==='string'&&/^[1-9][0-9]{0,77}$/.test(x);
+  const ix=x=>Number.isSafeInteger(x)&&x>=0;
+  if(!['creditId','raw','burnRaw','legacyWalletTransferRaw','legacyCollateralRaw','legacyWithheldRaw'].every(k=>positive(o[k]))||
+    !Number.isSafeInteger(Number(o.creditId))||!/^0x[0-9a-f]{40}$/.test(o.legacyEventAddress??'')||
+    !['burnLogIndex','legacyCollateralLogIndex','legacyWalletTransferLogIndex','eventLogIndex'].every(k=>ix(o[k])))return false;
+  const nominal=BigInt(o.raw),paid=BigInt(o.legacyWalletTransferRaw);
+  return o.raw===o.burnRaw&&paid===nominal*82n/100n&&BigInt(o.legacyWithheldRaw)===nominal-paid&&
+    o.walletCreditRaw===o.legacyWalletTransferRaw&&o.walletDebitRaw==='0'&&o.mintRaw==='0'&&o.mintRecipient===null&&o.mintLogIndex===null&&
+    o.observedVowToOptionsRaw==='0'&&o.contractTransferRaw===undefined&&o.upfrontFeeRaw===undefined&&
+    o.burnLogIndex<o.legacyCollateralLogIndex&&o.legacyCollateralLogIndex<o.legacyWalletTransferLogIndex&&o.legacyWalletTransferLogIndex<o.eventLogIndex;
+}
+// END generated Original validator
 // Reuse wallet-private auth and encryption scope, no provider calls.
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(x);
 const addr=x=>typeof x==='string'&&/^0x[0-9a-f]{40}$/.test(x);
@@ -53,8 +69,11 @@ export async function readOwnTlnOptions({service,userId,walletId,decryptAddress}
    if(p.wallet!==wallet||!hash(p.tx)||!hash(p.blockHash)||!Number.isSafeInteger(p.block)||p.block<1||!Number.isFinite(Date.parse(p.date))||
      seen.has(p.tx)||!['verified','not_option','unresolved'].includes(p.status)||!Array.isArray(p.openings)||!Array.isArray(p.repayments)||
      p.openings.length+p.repayments.length>2000||(p.status==='verified')!==(p.openings.length+p.repayments.length>0))return failed('option_proof_invalid');
+   if(['10115','10116'].includes(p.parserVersion)&&(p.repayments.length!==0||p.status==='verified'&&p.openings.length!==1||p.status==='not_option'))return failed('option_proof_invalid');
    seen.add(p.tx);
    const validFlow=o=>{
+     if(o.openingContract!==undefined)return (p.parserVersion==='10115'&&o.legacyNativeValueRaw===undefined||p.parserVersion==='10116'&&o.legacyNativeValueRaw==='1000000000000000')&&p.openings.length===1&&p.repayments.length===0&&validLegacyOpening(o);
+     if(['10115','10116'].includes(p.parserVersion))return false;
      if(o.contractTransferRaw===undefined)return addr(o.mintRecipient)&&idx(o.mintLogIndex)&&o.mintRaw!=='0';
      if(!raw(o.contractTransferRaw)||o.contractTransferRaw==='0'||o.contractTransferRaw!==o.raw||
        o.mintRaw!=='0'||o.mintRecipient!==null||o.mintLogIndex!==null||
@@ -73,8 +92,8 @@ export async function readOwnTlnOptions({service,userId,walletId,decryptAddress}
       p.repayments.some(o=>!id(o.creditId)||!['principalRaw','paidRaw','vowReleasedRaw'].every(k=>raw(o[k]))||
       o.principalRaw==='0'||o.paidRaw==='0'||!idx(o.eventLogIndex)||!idx(o.paidLogIndex)))return failed('option_proof_invalid');
    if(p.extended10112!==undefined&&!validOptionExtended(p,p.extended10112))return failed('option_extended_invalid');
-   proofs.push({...fields(p,['wallet','tx','block','blockHash','date','status']),
-      openings:p.openings.map(o=>fields(o,['creditId','raw','rawType','eventLogIndex','burnToken','burnRaw','burnLogIndex','mintLogIndex','mintRecipient','mintRaw','observedVowToOptionsRaw','walletCreditRaw','walletDebitRaw','contractTransferRaw','contractTransferLogIndex','contractTransferFrom','contractTransferEventLogIndex','upfrontFeeRaw','upfrontFeeLogIndex','upfrontFeeRecipient'])),
+   proofs.push({...fields(p,['wallet','tx','block','blockHash','date','status','parserVersion']),
+      openings:p.openings.map(o=>fields(o,['creditId','raw','rawType','eventLogIndex','burnToken','burnRaw','burnLogIndex','mintLogIndex','mintRecipient','mintRaw','observedVowToOptionsRaw','walletCreditRaw','walletDebitRaw','contractTransferRaw','contractTransferLogIndex','contractTransferFrom','contractTransferEventLogIndex','upfrontFeeRaw','upfrontFeeLogIndex','upfrontFeeRecipient',...(o.openingContract===FUND?['openingContract','legacyWalletTransferRaw','legacyWalletTransferLogIndex','legacyCollateralRaw','legacyCollateralLogIndex','legacyWithheldRaw','legacyEventAddress','legacyNativeValueRaw','legacyInputAddress']:[])])),
       repayments:p.repayments.map(o=>fields(o,['creditId','principalRaw','paidRaw','vowReleasedRaw','eventLogIndex','paidLogIndex'])),...(p.extended10112?{extended10112:p.extended10112}:{})});
   }
   return {status:'projected',code:200,data:{userId,walletId,wallet,historyComplete:false,candidates:d.candidates,reviewed:d.reviewed,proofs}};

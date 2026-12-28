@@ -139,13 +139,69 @@ function optionRepayReceipt(wallet,hash,receipt,repayTopic=REPAY){
   }
   return rows;
 }
+// 10.115: original FUND loan; a transfer to the wallet, NOT a mint.
+const LEGACY_OPEN='0x346e09a2b7929eb0ce0dcb6e25d2e323cfdd4f35e61323a6ae6a1e9a18e066be';
+const LEGACY_SELECTOR='0x66dfbfb4';
+function validLegacyOpening(o){
+  if(!o||o.openingContract!==FUND||o.rawType!=='0'||o.burnToken!==PLUS|| (o.legacyNativeValueRaw===undefined?o.legacyInputAddress!==undefined:o.legacyNativeValueRaw!=='1000000000000000'||![ZERO,PLUS].includes(o.legacyInputAddress)||o.legacyEventAddress!==ZERO))return false;
+  const positive=x=>typeof x==='string'&&/^[1-9][0-9]{0,77}$/.test(x);
+  const ix=x=>Number.isSafeInteger(x)&&x>=0;
+  if(!['creditId','raw','burnRaw','legacyWalletTransferRaw','legacyCollateralRaw','legacyWithheldRaw'].every(k=>positive(o[k]))||
+    !Number.isSafeInteger(Number(o.creditId))||!/^0x[0-9a-f]{40}$/.test(o.legacyEventAddress??'')||
+    !['burnLogIndex','legacyCollateralLogIndex','legacyWalletTransferLogIndex','eventLogIndex'].every(k=>ix(o[k])))return false;
+  const nominal=BigInt(o.raw),paid=BigInt(o.legacyWalletTransferRaw);
+  return o.raw===o.burnRaw&&paid===nominal*82n/100n&&BigInt(o.legacyWithheldRaw)===nominal-paid&&
+    o.walletCreditRaw===o.legacyWalletTransferRaw&&o.walletDebitRaw==='0'&&o.mintRaw==='0'&&o.mintRecipient===null&&o.mintLogIndex===null&&
+    o.observedVowToOptionsRaw==='0'&&o.contractTransferRaw===undefined&&o.upfrontFeeRaw===undefined&&
+    o.burnLogIndex<o.legacyCollateralLogIndex&&o.legacyCollateralLogIndex<o.legacyWalletTransferLogIndex&&o.legacyWalletTransferLogIndex<o.eventLogIndex;
+}
+function legacyOpeningProof(wallet,event,pair){
+  const tx=pair.tx,r=pair.receipt,hash=event.hash,block=event.block;
+  const check=b=>{if(!b)throw Error('legacy_opening_incomplete');};
+  const input=lower(tx?.input);
+  check(/^0x66dfbfb4[0-9a-f]{128}$/.test(input)&&lower(tx.from)===wallet&&lower(tx.to)===FUND&&
+    lower(r.from)===wallet&&lower(r.to)===FUND&&lower(tx.hash)===hash&&lower(r.transactionHash)===hash&&
+    [0n,1000000000000000n].includes(BigInt(tx.value))&&r.status==='0x1'&&Number(BigInt(tx.blockNumber))===block&&Number(BigInt(r.blockNumber))===block&&
+    lower(tx.blockHash)===pair.blockHash&&lower(r.blockHash)===pair.blockHash&&Array.isArray(r.logs)&&r.logs.length===4);
+  const [burn,collateral,payout,opening]=r.logs;
+  let previous=-1;
+  for(const l of r.logs){
+    const i=logIndex(l.logIndex);
+    check(i>previous&&l.removed===false&&lower(l.transactionHash)===hash&&Number(BigInt(l.blockNumber))===block&&lower(l.blockHash)===pair.blockHash);
+    previous=i;
+  }
+  const transfer=(l,token,from,to)=>{
+    check(lower(l.address)===token&&l.topics?.length===3&&lower(l.topics[0])===TRANSFER&&topicAddr(l.topics[1])===from&&topicAddr(l.topics[2])===to&&word(l.data));
+    return BigInt(l.data);
+  };
+  const principal=transfer(burn,PLUS,wallet,ZERO),vow=transfer(collateral,VOW,wallet,FUND),received=transfer(payout,VUSD,FUND,wallet);
+  const recipient=topicAddr('0x'+input.slice(74)),eventAddress=topicAddr(opening.topics?.[2]),native=BigInt(tx.value);
+  check(principal===BigInt('0x'+input.slice(10,74))&&principal>0n&&recipient!==null&&lower(opening.address)===FUND&&
+    opening.topics?.length===3&&lower(opening.topics[0])===LEGACY_OPEN&&topicAddr(opening.topics[1])===wallet&&(native===0n?eventAddress===recipient:[ZERO,PLUS].includes(recipient)&&eventAddress===ZERO)&&
+    /^0x[0-9a-f]{192}$/.test(lower(opening.data)));
+  const [id,paid,security]=lower(opening.data).slice(2).match(/.{64}/g).map(x=>BigInt('0x'+x));
+  check(paid===received&&security===vow);
+  const o={openingContract:FUND,creditId:String(id),raw:String(principal),rawType:'0',eventLogIndex:logIndex(opening.logIndex),
+    burnToken:PLUS,burnRaw:String(principal),burnLogIndex:logIndex(burn.logIndex),mintRaw:'0',mintRecipient:null,mintLogIndex:null,
+    observedVowToOptionsRaw:'0',walletCreditRaw:String(received),walletDebitRaw:'0',legacyWalletTransferRaw:String(received),
+    legacyWalletTransferLogIndex:logIndex(payout.logIndex),legacyCollateralRaw:String(vow),legacyCollateralLogIndex:logIndex(collateral.logIndex),
+    legacyWithheldRaw:String(principal-received),legacyEventAddress:eventAddress,...(native===1000000000000000n?{legacyNativeValueRaw:'1000000000000000',legacyInputAddress:recipient}:{})};
+  check(validLegacyOpening(o));return o;
+}
+
 function optionProof(wallet,event,pair){
   const r=pair.receipt,tx=event.hash,block=event.block;
   const target=optionCandidate({from:event.from,to:event.to,rawContract:{address:event.token},_direction:event.direction==='incoming'?'in':'out'});
   const observed=r.logs.some(l=>lower(l.address)===OPTIONS&&[OPEN,REPAY].includes(lower(l.topics?.[0]))&&topicAddr(l.topics?.[1])===wallet);
-  if(!target&&!observed)return null;
+  const legacy=lower(pair.tx?.to)===FUND&&lower(pair.tx?.from)===wallet&&lower(pair.tx?.input).slice(0,10)===LEGACY_SELECTOR;
+  if(!target&&!observed&&!legacy)return null;
   if(!word(pair.blockHash)||!Number.isFinite(Date.parse(pair.blockTimestamp)))throw Error('option_block_time_missing');
   const base={wallet,tx,block,blockHash:pair.blockHash,date:pair.blockTimestamp};
+  if(legacy){
+    let parserVersion='10116';try{if(BigInt(pair.tx?.value)===0n)parserVersion='10115';}catch{}
+    try{return {...base,parserVersion,status:'verified',openings:[legacyOpeningProof(wallet,event,pair)],repayments:[]};}
+    catch{return {...base,parserVersion:'10116',status:'unresolved',openings:[],repayments:[]};}
+  }
   const input=lower(pair.tx?.input),direct=lower(pair.tx?.to)===OPTIONS&&lower(pair.tx?.from)===wallet&&/^0x281e9649[0-9a-f]{128}$/.test(input);
   try{
     const openings=optionReceipt(wallet,tx,r),repayments=optionRepayReceipt(wallet,tx,r);
@@ -224,4 +280,4 @@ function optionExtendedProof(p,pair){
   }catch{return {...base,status:'unresolved',links:[]};}
 }
 
-export {optionCandidate,pairOptionEvents,optionReceipt,optionRepayReceipt,optionProof,optionExtendedProof,validOptionExtended};
+export {optionCandidate,pairOptionEvents,optionReceipt,optionRepayReceipt,optionProof,optionExtendedProof,validOptionExtended,validLegacyOpening};
