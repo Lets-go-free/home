@@ -1302,6 +1302,13 @@ export default {
           : await readReferralCredit(body.did, body.credit)
         return json({ ok: true, action, ...result })
       }
+      if (action === 'dao_former_did_mints_10120' || action === 'dao_former_did_bot_10120') {
+        const { readFormerDidMints, readFormerDidBot } = await import('./dao-former-did-bots-10120.mjs')
+        const result = action === 'dao_former_did_mints_10120'
+          ? await readFormerDidMints(body.did)
+          : await readFormerDidBot(body.did, body.candidate)
+        return json({ ok: true, action, ...result })
+      }
       if (action === 'dao_minebot_name_10117') {
         if (typeof body.contract !== 'string' || typeof body.id !== 'string') {
           return json({ ok: false, error: 'NFT-Identitaet fehlt.' }, 400)

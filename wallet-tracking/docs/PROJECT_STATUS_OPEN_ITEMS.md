@@ -1,10 +1,16 @@
 # Offene Punkte – WalletTracking
 
-Build 20261228-213357. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
+Build 20261229-105048. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
 
 Admin → Offene Punkte zeigt dieselben Einträge. Historische Beschreibungen sind keine aktuellen Arbeitsanweisungen. [Historischer Betriebsstand bis 10.63](releases/PROJECT_STATUS_OPEN_ITEMS-10.63-ARCHIVE.md).
 
-## Aktuell offen (104)
+## Aktuell offen (105)
+
+### DAO1 · Frühere DID-Wallets und historische MineBot-Erwerbe
+
+**In Umsetzung** · DAO1 / APTMDAO · Priorität: high
+
+10.120: DAO1 (alt) zeigt in DID-Details einen getrennten historischen Bereich für MineBot-Mints auf früheren DID-Wallets. Der aktuelle Bestand, die Zuordnung zu heutigen DIDs, die Lifecycle-Speicherung, Summen und Referral Rewards bleiben unverändert. Öffentliche Apertum-Transferketten für DID und NFT, exakte DID im Model-Mint-Event, Besitzer zum Mint-Block und erfolgreiches Receipt werden verifiziert. Modell beim Mint, Erwerbs-Wallet, Datum, Erwerbs-TX und letzter belegter NFT-Besitzer mit Transfer-TX werden angezeigt. Nur bei eindeutigem Einzelmint und wUSDT-Abfluss der Käufer-Wallet wird der TX-Abfluss separat angezeigt, keine Ableitung aus Provisionen. Kein Eigentumswechsel oder Verkauf wird erfunden. Grenzen: alte MineBot-Collection, frühere Wallets, strikt zwischen DID-Transferblöcken, max. fünf Besitzintervalle, 20 Kandidaten und je 100 Einträge, keine vollständige historische Trading-/Upgrade-/Membership-Prüfung. Bei fehlender oder widersprüchlicher Quelle Warnung und Wiederholung; keine persistente Speicherung. Zwei authentifizierte lesende wallet-private-Actions, keine DB-/Cron-/Berechtigungsänderung. DEV und PROD 10.119 installiert; PROD-Baseline 10.119 publiziert, 4/18 Cron aktiv, Register 160. Referral-Herkunft im PROD-Browser bestätigt. Referenz DID #32934: drei belegte frühere MineBot-Mints #54618 Lunar, #54621 Galactic, #61610 Nova. DID wurde am 19.07.2026 separat auf eine neue Wallet übertragen; #54618 blieb auf Erwerbs-Wallet, #54621 und #61610 wechselten zur dritten Wallet. Aktueller leerer DID-Bestand ist fachlich richtig. Historische Darstellung in 10.120 technisch vorbereitet; echte Provider-/Browser-Abnahme ausstehend. Tests verwenden Transfer-/Modelldaten aus Diagnose und synthetische Receipt-/Zahlungsvarianten. Generischer SQL-Delta-Pfad, vollständige historische Bot-Discovery und serverseitige Partnerkaufprüfung weiter offen.
 
 ### DAO1 · Referral Herkunft und fachliche Abnahme
 

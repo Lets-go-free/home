@@ -1,3 +1,4 @@
+// 10.120: Historische MineBot-Erwerbe auf früheren DID-Wallets.
 // 10.119: Kontextartikel Referral Rewards prüfen erläutert Herkunft, Sammelauszahlung und Wiederholung.
 // 10.118: DAO Team / NFTs und Bots: Hilfeartikel mit allen fünf belegten MineBot-Modellen.
 // 10.116: Original Loans – nativer BNB-Transaktionswert separat, kein Nachweis einer Rückzahlung.
@@ -70,6 +71,7 @@
   function description(title, scope='') {
     title=normalize(title);
     if(title==='Referral Rewards') return scope==='tlnvow'?window.WTUserHelp.description('Referral- und Bonus-Rewards'):scope==='dao1'?window.WTUserHelp.description('Referral Rewards prüfen'):'Hier siehst du erfasste Empfehlungsvergütungen getrennt von anderen Rewards. Prüfe den Zeitraum und die ausgewählten Wallets.';
+    if(title==='Historische MineBot-Erwerbe auf früheren DID-Wallets') return window.WTUserHelp.description(title);
     if(title==='Bonus-Rewards') return window.WTUserHelp.description('Referral- und Bonus-Rewards');
     return Object.hasOwn(links,title)?window.WTUserHelp.description(links[title]):Object.hasOwn(extra,title)?extra[title]:null;
   }

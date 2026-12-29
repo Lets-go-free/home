@@ -7205,6 +7205,50 @@ window.DAO1Project = (() => {
     if(!nfts.length)return `<div class="empty">${escapeHtml(emptyText)}</div>`;
     return `<div class="chain-table-wrap project-data-table"><table><thead><tr><th>Typ</th><th>NFT</th><th>Name</th><th>Erworben am</th><th>Erwerbsart</th><th>Kaufpreis</th><th>Status</th></tr></thead><tbody>${nfts.map(n=>`<tr><td>${escapeHtml(n.subtype)}</td><td>#${escapeHtml(n.id)}</td><td><strong data-dao1-nft-name="${escapeHtml(lower(n.contract)+"|"+String(n.id))}">${escapeHtml(dao1TeamIsBot(n)?dao1KnownBotName(n.contract,n.id,n.name)||"Name nicht ermittelt":n.name)}</strong></td><td>${n.owned_from_at?dao1TeamDate(n.owned_from_at):"nicht ermittelt"}${dao1TeamAcquisitionLinkHtml(n)}</td><td>${escapeHtml(dao1TeamAcquisitionText(n))}${dao1TeamSourceText(n)?`<div class="meta">von ${escapeHtml(dao1TeamSourceText(n))}</div>`:""}${n.current_wallet&&lower(n.current_wallet)!==lower(n.acquisition_wallet||"")?`<div class="meta">heute: ${escapeHtml(teamShortAddress(n.current_wallet))}</div>`:""}</td><td>${dao1TeamPurchaseText(n)}${dao1MinerUpgradeHtml(n)}</td><td>${escapeHtml(dao1TeamBotStatus(n))}</td></tr>`).join("")}</tbody></table></div>${showTotals?dao1TeamPurchaseTotalsHtml(nfts):""}`;
   }
+  // Former-owner evidence never enters current counts, lifecycle writes, rewards or purchase totals.
+  async function dao1FormerDidBots(modal,area,did,currentWallet){
+    const uid=getContext?.()?.currentUser?.id,active=()=>modal.isConnected&&uid===getContext?.()?.currentUser?.id;
+    if(!active()||!uid)return;
+    const resultBox=document.createElement("div");
+    resultBox.className="custom-token-card";
+    resultBox.style.marginTop="12px";
+    area.insertAdjacentElement("afterend",resultBox);
+    const title='<div class="chain-title">Historische MineBot-Erwerbe auf früheren DID-Wallets</div>';
+    const safeHash=h=>/^0x[0-9a-f]{64}$/.test(h||"");
+    const safeWallet=w=>/^0x[0-9a-f]{40}$/.test(w||"");
+    const link=(h,label)=>safeHash(h)?'<a href="'+EXPLORER+'/tx/'+h+'" target="_blank" rel="noopener">'+label+'</a>':"–";
+    const amount=raw=>{
+      if(typeof raw!=="string"||!/^\d+$/.test(raw))return "nicht ermittelt";
+      const a=raw.padStart(19,"0");
+      return a.slice(0,-18).replace(/\B(?=(\d{3})+(?!\d))/g,"’")+"."+a.slice(-18).replace(/0+$/,"").padEnd(2,"0")+" wUSDT";
+    };
+    const run=async()=>{
+      if(!active())return;
+      resultBox.innerHTML=title+'<div class="note">Frühere DID-Besitzer und Mint-Ereignisse werden geprüft …</div>';
+      const rows=[];let incomplete=false;
+      try{
+        const found=await dao1WalletPrivate("dao_former_did_mints_10120",{did:String(did)});
+        if(!active())return;
+        if(found?.status!=="verified"||found.current!==lower(currentWallet)||!Array.isArray(found.candidates)||found.candidates.length>20)throw Error("Historie unvollständig");
+        if(!found.former){resultBox.remove();return;}
+        for(const c of found.candidates){
+          if(!active())return;
+          const r=await dao1WalletPrivate("dao_former_did_bot_10120",{did:String(did),candidate:c});
+          if(!active())return;
+          const p=r?.proof;
+          if(r?.status!=="verified"||!p||p.id!==c.id||p.hash!==c.hash||p.block!==c.block||p.wallet!==c.wallet||!safeWallet(p.owner)||!safeWallet(p.wallet)||!safeHash(p.hash)||!safeHash(p.lastHash)||!Number.isFinite(Date.parse(p.at))){incomplete=true;continue;}
+          rows.push(p);
+          resultBox.innerHTML=title+'<div class="note">'+rows.length+' / '+found.candidates.length+' Mint-Belege geprüft …</div>';
+        }
+      }catch(e){incomplete=true;console.warn("DAO1 frühere DID-Wallets",e);}
+      if(!active())return;
+      const note='<div class="note">Separater historischer Nachweis für alte MineBots, keine Bestandszählung. Nur eindeutige Mint-Belege zwischen DID-Transferblöcken. Die Zahlung ist der belegte wUSDT-Abfluss der Kauf-Wallet in derselben TX; keine Ableitung aus Referral-Provisionen.</div>';
+      const table=rows.length?'<div class="chain-table-wrap project-data-table"><table><thead><tr><th>NFT / Modell beim Mint</th><th>Erworben am</th><th>Erwerbs-Wallet</th><th>wUSDT-Zahlung in TX</th><th>Letzte belegte Besitzer-Wallet</th></tr></thead><tbody>'+rows.map(p=>'<tr><td>#'+escapeHtml(p.id)+' · <strong>'+escapeHtml(p.name)+'</strong></td><td>'+dao1TeamDate(p.at)+'<div class="meta">'+link(p.hash,"Erwerbs-TX")+'</div></td><td style="overflow-wrap:anywhere">'+escapeHtml(p.wallet)+'</td><td>'+escapeHtml(amount(p.paid))+'</td><td style="overflow-wrap:anywhere">'+escapeHtml(p.owner)+'<div class="meta">'+(p.owner===p.wallet?"bei Erwerbs-Wallet":p.owner===lower(currentWallet)?"bei heutiger DID-Wallet":"andere Wallet")+' · '+link(p.lastHash,"Letzter Transfer")+'</div></td></tr>').join("")+'</tbody></table></div>':'<div class="note">'+(incomplete?"Keine vollständige Prüfung möglich.":"Keine passenden Mint-Belege im geprüften Umfang.")+'</div>';
+      resultBox.innerHTML=title+note+table+(incomplete?'<div class="status warn">Historie nicht vollständig geprüft. Fehlende Nachweise sind kein Nullbestand.</div><button type="button">Erneut prüfen</button>':"");
+      resultBox.querySelector("button")?.addEventListener("click",run,{once:true});
+    };
+    await run();
+  }
   function dao1TeamBotSummaryHtml(wallet,did){
     const a=lower(wallet||"");if(!a)return "";
     const cacheKey=`did:${dao1TeamTreeMode}:${Number(did)||0}:${a}`;
@@ -7611,6 +7655,7 @@ window.DAO1Project = (() => {
       const edge=dao1TeamMintEdge(did,st),root=dao1TeamRootList().find(r=>Number(r.did)===did),wallet=dao1TeamWalletForDid(did,st);
       const area=modal?.querySelector("[data-dao1-partner-assets]");if(!area)return;if(!wallet){area.innerHTML='<div class="status warn">Aktueller DID-Besitzer nicht ermittelt. Bots werden keiner historischen Wallet zugerechnet. Daten aktualisieren und erneut prüfen.</div>';return;}
       area.innerHTML='<div class="status info"><strong>NFTs / Bots werden on-chain geladen …</strong></div>';
+      if(st!==dao1TeamDiscovery.aptmdao)void dao1FormerDidBots(modal,area,did,wallet);
       try{
         let nfts=dao1TeamKnownNfts(wallet);
         // Bei EIGENEN DIDs zusätzlich alle historisch bekannten eigenen Bots einbeziehen.
@@ -7659,6 +7704,7 @@ window.DAO1Project = (() => {
         const counts=new Map();for(const n of nfts){if(dao1TeamIsBot(n)&&n.current)counts.set(n.subtype,(counts.get(n.subtype)||0)+1);}
         document.querySelectorAll(`[data-dao1-bot-summary="${lower(wallet)}"][data-dao1-bot-summary-did="${did}"]`).forEach(el=>{el.innerHTML=[...counts.entries()].map(([t,c])=>`${escapeHtml(t)}: <strong>${c}</strong>`).join(" · ");});
         const membershipEl=modal?.querySelector("[data-dao1-membership]");if(membershipEl)membershipEl.textContent=dao1TeamMembershipLabel(membershipSource);
+
       }catch(e){console.warn("DAO1 Team Partnerdetails",e);area.innerHTML=`<div class="status warn"><strong>Partner-NFTs konnten nicht geladen werden.</strong><div class="note">${escapeHtml(e?.message||e)}</div></div>`;}
     }));
     hydrateDAO1TeamMintDates(host,st);
