@@ -501,7 +501,7 @@ window.DAO1Project = (() => {
       transactionRows=await loadAllApertumTransactionRows(wallets,null);
       transactionAssetFlows=await loadAllAssetFlowRows(wallets);
       if(name==="claims")renderClaimsTab();
-      if(name==="referrals"){if(!dao1TeamAliasesLoaded)await loadDAO1TeamAliases();await loadDAO1OwnedDidRoots(false);await loadReferralHistoricDidEvidence();renderReferralRewardsTab();}
+      if(name==="referrals"){if(!dao1TeamAliasesLoaded)await loadDAO1TeamAliases();await loadDAO1OwnedDidRoots(false);await loadReferralHistoricDidEvidence();renderReferralRewardsTab();void loadReferralOrigins();}
     }
   }
 
@@ -5287,7 +5287,7 @@ window.DAO1Project = (() => {
 
   function setResultWalletFilter(kind,value){
     if(kind==="claims"){claimFilterWallet=String(value||"__all");claimFilterNft="__all";renderClaimsTab();}
-    else if(kind==="referrals"){referralFilterWallet=String(value||"__all");renderReferralRewardsTab();}
+    else if(kind==="referrals"){referralFilterWallet=String(value||"__all");renderReferralRewardsTab();void loadReferralOrigins();}
   }
 
   function claimWalletDisplay(r){
@@ -7869,16 +7869,111 @@ window.DAO1Project = (() => {
     return `<strong>DID nicht ermittelt</strong><div class="meta">Kein eindeutiger historischer DID-Besitznachweis</div>`;
   }
 
+  // Session-only evidence; no extra reward records, aliases or wallet ownership updates.
+  let referralOriginUser=null,referralOriginBusy=false,referralOriginResults=new Map(),referralOriginLedgers=new Map(),referralOriginCredits=new Map();
+  function referralOriginScope(){
+    const uid=getContext?.()?.currentUser?.id||null;
+    if(uid!==referralOriginUser){
+      referralOriginUser=uid;referralOriginResults=new Map();referralOriginLedgers=new Map();referralOriginCredits=new Map();
+    }
+    return uid;
+  }
+  function referralOriginCandidate(r){
+    const input=lower(r.raw_input),h=lower(r.tx_hash),wallet=rowWalletAddress(r),block=Number(r.block_number);
+    if(!/^0x2e1a7d4d[0-9a-f]{64}$/.test(input)||lower(r.to_address)!==REFERRAL_REWARD_CONTRACT||
+      !/^0x[0-9a-f]{64}$/.test(h)||!/^0x[0-9a-f]{40}$/.test(wallet)||!Number.isSafeInteger(block)||block<1)return null;
+    const did=BigInt("0x"+input.slice(10)).toString();
+    if(did==="0")return null;
+    const flows=r._referralFlows||[];
+    if(!flows.length||!flows.every(f=>isVerifiedReferralFlow(f)&&Number(f.token_decimals)===18))return null;
+    let amount=0n;
+    for(const f of flows){
+      const raw=String(f.amount_raw??"");
+      if(typeof f.amount_raw==="string"&&/^\d+$/.test(raw)){amount+=BigInt(raw);continue;}
+      const decimal=String(f.amount??"");
+      if(!/^\d+(?:\.\d{1,18})?$/.test(decimal))return null;
+      const [a,b=""]=decimal.split(".");
+      amount+=BigInt(a)*10n**18n+BigInt(b.padEnd(18,"0"));
+    }
+    if(amount<=0n)return null;
+    return {did,hash:h,wallet,block,amount:amount.toString()};
+  }
+  function referralOriginKey(c){return [c.did,c.hash,c.wallet,c.block,c.amount].join("|");}
+  function referralOriginHtml(r){
+    referralOriginScope();
+    const c=referralOriginCandidate(r);
+    if(!c)return '<span class="meta">Kein unterstützter Herkunftsnachweis</span>';
+    const data=referralOriginResults.get(referralOriginKey(c));
+    if(!data)return '<span class="meta">'+(referralOriginBusy?"Wird geprüft…":"Noch nicht geprüft")+'</span>';
+    if(data.status!=="verified")return '<span class="meta">Herkunft nicht vollständig verifiziert</span>';
+    return data.proofs.map(p=>{
+      const name=dao1TeamAliasFor(p.did,"legacy");
+      const amount=String(p.amount).padStart(19,"0"),value=amount.slice(0,-18).replace(/\B(?=(\d{3})+(?!\d))/g,"’")+"."+amount.slice(-18).replace(/0+$/,"").padEnd(2,"0");
+      return '<div style="margin-bottom:6px"><strong>'+escapeHtml(name?name+" · DID #"+p.did:"DID #"+p.did)+'</strong><div class="meta" style="overflow-wrap:anywhere">'+escapeHtml(p.wallet)+'</div><div>'+escapeHtml(value)+' wUSDT · '+escapeHtml(p.reason==="Membership Purchase"?"Membership-Kauf":"Affiliate-Abo")+' · <a href="'+EXPLORER+'/tx/'+p.hash+'" target="_blank" rel="noopener">Kauf-TX</a></div></div>';
+    }).join("");
+  }
+  async function loadReferralOrigins(){
+    const uid=referralOriginScope();if(!uid||referralOriginBusy)return;
+    referralOriginBusy=true;
+    const results=referralOriginResults,ledgers=referralOriginLedgers,credits=referralOriginCredits;
+    const current=()=>uid===getContext?.()?.currentUser?.id&&results===referralOriginResults;
+    const rows=verifiedReferralRewards(tabWalletFilteredRows(transactionRows,referralFilterWallet)).map(referralOriginCandidate).filter(Boolean);
+    const todo=rows.filter(c=>results.get(referralOriginKey(c))?.status!=="verified").sort((a,b)=>Number(results.has(referralOriginKey(a)))-Number(results.has(referralOriginKey(b)))).slice(0,24);
+    const ceilings=new Map();for(const c of rows)ceilings.set(c.did,Math.max(ceilings.get(c.did)||0,c.block));
+    const attempted=new Set();let budget=40;
+    renderReferralRewardsTab();
+    try{
+      for(const c of todo){
+        if(!current()||budget<=0)break;
+        const key=referralOriginKey(c),maxBlock=ceilings.get(c.did),lk=c.did+"|"+maxBlock;
+        try{
+          let ledger=ledgers.get(lk);
+          if(!ledger){
+            if(attempted.has(lk))continue;
+            attempted.add(lk);budget--;
+            ledger=await dao1WalletPrivate("dao_referral_ledger_10119",{did:c.did,maxBlock});
+            if(!current())break;
+            if(ledger?.status!=="verified"||!Array.isArray(ledger.groups)){results.set(key,{status:"unresolved"});continue;}
+            ledgers.set(lk,ledger);
+          }
+          const groups=ledger.groups.filter(g=>g.hash===c.hash&&g.block===c.block&&g.wallet===c.wallet&&g.amount===c.amount);
+          if(groups.length!==1||!Array.isArray(groups[0].credits)||!groups[0].credits.length){results.set(key,{status:"unresolved"});continue;}
+          const proofs=[];let total=0n;const seen=new Set();
+          for(const credit of groups[0].credits){
+            const ck=c.did+"|"+credit.hash+"|"+credit.index;
+            if(seen.has(ck)||!current())break;seen.add(ck);
+            let proof=credits.get(ck);
+            if(!proof){
+              if(budget<=0)break;budget--;
+              const response=await dao1WalletPrivate("dao_referral_credit_10119",{did:c.did,credit});
+              if(!current())break;
+              if(response?.status!=="verified")break;
+              proof=response.proof;
+              if(!proof||proof.hash!==credit.hash||proof.index!==credit.index||proof.block!==credit.block||proof.amount!==credit.amount||proof.reason!==credit.reason||!/^0x[0-9a-f]{64}$/.test(proof.hash)||!/^0x[0-9a-f]{40}$/.test(proof.wallet)||!/^\d+$/.test(proof.did)||!/^\d+$/.test(proof.amount))break;
+              credits.set(ck,proof);
+            }
+            if(proof.amount!==credit.amount||proof.block!==credit.block)break;
+            total+=BigInt(proof.amount);proofs.push(proof);
+          }
+          if(!current())break;
+          results.set(key,proofs.length===groups[0].credits.length&&total.toString()===c.amount?{status:"verified",proofs}:{status:"unresolved"});
+        }catch{if(current())results.set(key,{status:"unresolved"});}
+        if(current())renderReferralRewardsTab();
+      }
+    }finally{referralOriginBusy=false;if(current())renderReferralRewardsTab();}
+  }
+
   function renderReferralRewardsTab(){
     const el=document.getElementById("dao1ReferralContent");if(!el)return;
     const sourceRows=tabWalletFilteredRows(transactionRows,referralFilterWallet);
     const rows=verifiedReferralRewards(sourceRows);
     const candidates=referralRewardCandidates(sourceRows);
     const payoutSummary=referralPayoutSummary(rows);
-    el.innerHTML=`<div class="custom-token-card"><div class="chain-title">🤝 Referral Rewards</div><div class="note">Fachregel: Alle Auszahlungen, die dem DID zugeordnet sind, sind Referral Rewards. Sie werden für alle DAO-Wallets anhand von DID- oder verifizierter Contract-Evidenz geprüft und nicht als Bot-Claims doppelt gezählt. Das Auszahlungsasset kann z. B. wUSDT oder wSOL sein. Ein gespeicherter DID-Name wird angezeigt; der verursachende Partner wird nur ergänzt, wenn er on-chain eindeutig belegt werden kann.</div><div class="custom-token-grid" style="margin-top:10px;grid-template-columns:minmax(320px,520px)">${tabWalletFilterHtml("referrals",referralFilterWallet)}</div></div>
+    el.innerHTML=`<div class="custom-token-card"><div class="chain-title">🤝 Referral Rewards</div><div class="note">Fachregel: Alle Auszahlungen, die dem DID zugeordnet sind, sind Referral Rewards. Sie werden für alle DAO-Wallets anhand von DID- oder verifizierter Contract-Evidenz geprüft und nicht als Bot-Claims doppelt gezählt. Das Auszahlungsasset kann z. B. wUSDT oder wSOL sein. Empfänger und auslösende Partner werden getrennt angezeigt. Die Herkunft historischer DAO1-wUSDT-Auszahlungen wird im Hintergrund anhand der Gutschriften und Kauf-Receipts geprüft. Mehrere Gutschriften können zu einer Auszahlung gehören. Bei fehlenden oder nicht unterstützten Nachweisen bleibt die Herkunft offen; Summen bleiben unverändert.</div><div class="custom-token-grid" style="margin-top:10px;grid-template-columns:minmax(320px,520px)">${tabWalletFilterHtml("referrals",referralFilterWallet)}<button type="button" id="dao1ReferralOriginRetry" ${referralOriginBusy?"disabled":""}>${referralOriginBusy?"Herkunft wird geprüft…":"Herkunft prüfen / weitere laden"}</button></div></div>
       <div class="project-summary" style="grid-template-columns:1fr">${payoutSummaryCardHtml("Auszahlungen",payoutSummary,"","Referral Rewards",rows.length)}</div>
-      <div class="custom-token-card dao1-data-table-card" style="padding:0;overflow:hidden"><div class="chain-table-wrap project-data-table sticky-header dao1-transaction-table-wrap" style="margin:0;max-height:680px;overflow:auto"><table class="dao1-transaction-table"><thead><tr><th>Zeit</th><th>Wallet</th><th>Typ</th><th>DID / Name</th><th>Auszahlung</th><th>Wert USD<div class="meta">historisch</div></th><th>Gas APTM</th><th>Tx</th></tr></thead><tbody>${rows.length?rows.map(r=>{const d=transactionClaimDescriptor(r);const flows=r._referralFlows||[];const value=flows.reduce((a,f)=>a+Number(f.value_usd||0),0);return `<tr><td>${r.tx_timestamp?new Date(r.tx_timestamp).toLocaleString("de-CH",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"–"}</td><td>${r.wallet_label||r.wallet_address||"–"}</td><td><strong>Referral Reward</strong></td><td>${referralDidIdentityHtml(r)}</td><td>${flows.length?flows.map(f=>`<strong>${flowDisplay(f)}</strong><div class="meta">${f.token_address||""}</div>`).join(""):"–"}</td><td>${value?usd(value):"–"}</td><td>${fmt(r.gas_aptm)}</td><td><a href="${EXPLORER}/tx/${r.tx_hash}" target="_blank" rel="noopener">${String(r.tx_hash||"").slice(0,12)}…</a></td></tr>`;}).join(""):`<tr><td colspan="8"><div class="empty">Keine Referral Rewards im geladenen Zeitraum gefunden.</div></td></tr>`}</tbody></table></div></div>
+      <div class="custom-token-card dao1-data-table-card" style="padding:0;overflow:hidden"><div class="chain-table-wrap project-data-table sticky-header dao1-transaction-table-wrap" style="margin:0;max-height:680px;overflow:auto"><table class="dao1-transaction-table"><thead><tr><th>Zeit</th><th>Wallet</th><th>Typ</th><th>Empfänger-DID / Name</th><th>Auslösende DID / Wallet</th><th>Auszahlung</th><th>Wert USD<div class="meta">historisch</div></th><th>Gas APTM</th><th>Tx</th></tr></thead><tbody>${rows.length?rows.map(r=>{const d=transactionClaimDescriptor(r);const flows=r._referralFlows||[];const value=flows.reduce((a,f)=>a+Number(f.value_usd||0),0);return `<tr><td>${r.tx_timestamp?new Date(r.tx_timestamp).toLocaleString("de-CH",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"–"}</td><td>${r.wallet_label||r.wallet_address||"–"}</td><td><strong>Referral Reward</strong></td><td>${referralDidIdentityHtml(r)}</td><td>${referralOriginHtml(r)}</td><td>${flows.length?flows.map(f=>`<strong>${flowDisplay(f)}</strong><div class="meta">${f.token_address||""}</div>`).join(""):"–"}</td><td>${value?usd(value):"–"}</td><td>${fmt(r.gas_aptm)}</td><td><a href="${EXPLORER}/tx/${r.tx_hash}" target="_blank" rel="noopener">${String(r.tx_hash||"").slice(0,12)}…</a></td></tr>`;}).join(""):`<tr><td colspan="9"><div class="empty">Keine Referral Rewards im geladenen Zeitraum gefunden.</div></td></tr>`}</tbody></table></div></div>
       ${candidates.length?`<div class="custom-token-card debug-frame"><strong>DEBUG / DEV · weitere wUSDT-Kandidaten (${candidates.length})</strong><div class="note">Nur Diagnose: Diese Zeilen sind keinem DID zugeordnet und werden nicht als Referral Reward summiert.</div></div>`:""}`;
+    document.getElementById("dao1ReferralOriginRetry")?.addEventListener("click",()=>void loadReferralOrigins());
     window.applyDebugModeVisibility?.();
   }
 

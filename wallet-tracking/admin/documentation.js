@@ -3,6 +3,20 @@
 'use strict';
 const articles = [
   {
+  "group": "DAO1 / APTMDAO",
+  "title": "10.119 · Referral Rewards Herkunft",
+  "paragraphs": [
+    "10.119: DAO1 Referral Rewards: Empfänger-DID und auslösende Partner-DID/Alias, Käufer-Wallet, Betrag je Gutschrift und Kauf-TX getrennt. Historische wUSDT-Gutschriften des belegten DAO1-Reward-Contracts über vier Kauf-Contract-Versionen; chronologische, exakte Ganzzahl-Abstimmung vollständiger Auszahlungen. Bei Sammelauszahlungen mehrere Kaufbelege, keine zusätzlichen Erträge. Unbekannte Contracts, unvollständiger Ledger, Teilzahlungen, nicht unterstützte Assets (z.B. wSOL), fehlende oder widersprüchliche Receipts bleiben offen; keine Zuordnung geraten. Keine Änderung der vorhandenen Reward-Buchungen, historischen Bewertungen, SQL, Cron, Berechtigungen oder Kauf-/NFT-Evidenz. Automatisch beim Öffnen/Walletwechsel, begrenzt auf 24 Auszahlungen/40 Edge-Aufrufe je Durchlauf, Wiederholung über Herkunft prüfen / weitere laden. Erfolgreiche öffentliche Belege nur in der laufenden Sitzung, benutzerbezogen; keine persistente Herkunftsspeicherung in 10.119. Routescan-Timeout/Limit bleibt möglich. Zwei Read-only-Actions in wallet-private mit bestehender JWT-Identitätsprüfung.",
+    "Referenzdiagnose: 11/11 Gutschrift-Receipts, neun Auszahlungen, sechs DIDs mit Mint-Wallet und Upline #21043 identisch, 10’197.25 wUSDT exakt (Membership 10’195, Affiliate-Abo 2.25). Lokale Replay-Prüfung: 20 Ledger-Events, erster vollständiger Kauf-Receipt; weitere Kauf-Receipt-Ausschnitte belegen beide Eventformate, vollständige UI-/Edge-Abnahme in DEV offen. Keine Installationsfreigabe für PROD. DEV 10.118 installiert und Browser geprüft; PROD 10.118 Edge-/Dateiinstallation und Browser bestätigt, abschliessendes --finish-Protokoll hier nicht belegt. PROD R7.1 erfolgreiches Delta-Deployment inkl. 55 Dateien/13 wallet-private-Importen; generischer SQL-Pfad weiterhin offen."
+  ],
+  "refs": [
+    "projects/dao1/dao1.js",
+    "supabase/functions/wallet-private/dao-referral-origin-10119.mjs",
+    "supabase/functions/wallet-private/index.ts",
+    "tests/dao-referral-origin-10119.test.mjs"
+  ]
+},
+  {
     "group": "Daten & Sicherheit",
     "title": "10.83–10.84 · PROD-Abnahme und DAO-Preisverarbeitung",
     "paragraphs": [

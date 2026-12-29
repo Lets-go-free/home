@@ -1,10 +1,16 @@
 # Offene Punkte – WalletTracking
 
-Build 20261228-184915. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
+Build 20261228-213357. Automatisch aus `admin/ideas.js` erzeugt. Nicht separat bearbeiten. Änderungen: Quelle bearbeiten, danach `node tools/sync-open-items.mjs` ausführen; Prüfung: `node tools/sync-open-items.mjs --check`.
 
 Admin → Offene Punkte zeigt dieselben Einträge. Historische Beschreibungen sind keine aktuellen Arbeitsanweisungen. [Historischer Betriebsstand bis 10.63](releases/PROJECT_STATUS_OPEN_ITEMS-10.63-ARCHIVE.md).
 
-## Aktuell offen (103)
+## Aktuell offen (104)
+
+### DAO1 · Referral Herkunft und fachliche Abnahme
+
+**In Umsetzung** · DAO1 / APTMDAO · Priorität: high
+
+10.119: DAO1 Referral Rewards: Empfänger-DID und auslösende Partner-DID/Alias, Käufer-Wallet, Betrag je Gutschrift und Kauf-TX getrennt. Historische wUSDT-Gutschriften des belegten DAO1-Reward-Contracts über vier Kauf-Contract-Versionen; chronologische, exakte Ganzzahl-Abstimmung vollständiger Auszahlungen. Bei Sammelauszahlungen mehrere Kaufbelege, keine zusätzlichen Erträge. Unbekannte Contracts, unvollständiger Ledger, Teilzahlungen, nicht unterstützte Assets (z.B. wSOL), fehlende oder widersprüchliche Receipts bleiben offen; keine Zuordnung geraten. Keine Änderung der vorhandenen Reward-Buchungen, historischen Bewertungen, SQL, Cron, Berechtigungen oder Kauf-/NFT-Evidenz. Automatisch beim Öffnen/Walletwechsel, begrenzt auf 24 Auszahlungen/40 Edge-Aufrufe je Durchlauf, Wiederholung über Herkunft prüfen / weitere laden. Erfolgreiche öffentliche Belege nur in der laufenden Sitzung, benutzerbezogen; keine persistente Herkunftsspeicherung in 10.119. Routescan-Timeout/Limit bleibt möglich. Zwei Read-only-Actions in wallet-private mit bestehender JWT-Identitätsprüfung. Referenzdiagnose: 11/11 Gutschrift-Receipts, neun Auszahlungen, sechs DIDs mit Mint-Wallet und Upline #21043 identisch, 10’197.25 wUSDT exakt (Membership 10’195, Affiliate-Abo 2.25). Lokale Replay-Prüfung: 20 Ledger-Events, erster vollständiger Kauf-Receipt; weitere Kauf-Receipt-Ausschnitte belegen beide Eventformate, vollständige UI-/Edge-Abnahme in DEV offen. Keine Installationsfreigabe für PROD. DEV 10.118 installiert und Browser geprüft; PROD 10.118 Edge-/Dateiinstallation und Browser bestätigt, abschliessendes --finish-Protokoll hier nicht belegt. PROD R7.1 erfolgreiches Delta-Deployment inkl. 55 Dateien/13 wallet-private-Importen; generischer SQL-Pfad weiterhin offen.
 
 ### TLN/VOW · Original Loans und historische Lifecycle-Nachweise
 

@@ -1295,6 +1295,13 @@ export default {
         }
         return json({ ok: true, action, result })
       }
+      if (action === 'dao_referral_ledger_10119' || action === 'dao_referral_credit_10119') {
+        const { readReferralLedger, readReferralCredit } = await import('./dao-referral-origin-10119.mjs')
+        const result = action === 'dao_referral_ledger_10119'
+          ? await readReferralLedger(body.did, body.maxBlock)
+          : await readReferralCredit(body.did, body.credit)
+        return json({ ok: true, action, ...result })
+      }
       if (action === 'dao_minebot_name_10117') {
         if (typeof body.contract !== 'string' || typeof body.id !== 'string') {
           return json({ ok: false, error: 'NFT-Identitaet fehlt.' }, 400)

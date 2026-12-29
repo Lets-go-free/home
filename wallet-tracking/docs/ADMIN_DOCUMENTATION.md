@@ -2,6 +2,42 @@
 
 Automatisch aus `admin/documentation.js` erzeugt. Nicht separat bearbeiten. `node tools/sync-admin-documentation.mjs --check` prüft die Übereinstimmung. Bedienungsanleitungen: Hilfe. Live-Status: Systemübersicht. Pendenzen: [Offene Punkte](PROJECT_STATUS_OPEN_ITEMS.md). Installationsschritte: [INSTALL.md](../INSTALL.md). Historie: [Changelog](releases/CHANGELOG.md).
 
+## DAO1 / APTMDAO
+
+### 10.119 · Referral Rewards Herkunft
+
+10.119: DAO1 Referral Rewards: Empfänger-DID und auslösende Partner-DID/Alias, Käufer-Wallet, Betrag je Gutschrift und Kauf-TX getrennt. Historische wUSDT-Gutschriften des belegten DAO1-Reward-Contracts über vier Kauf-Contract-Versionen; chronologische, exakte Ganzzahl-Abstimmung vollständiger Auszahlungen. Bei Sammelauszahlungen mehrere Kaufbelege, keine zusätzlichen Erträge. Unbekannte Contracts, unvollständiger Ledger, Teilzahlungen, nicht unterstützte Assets (z.B. wSOL), fehlende oder widersprüchliche Receipts bleiben offen; keine Zuordnung geraten. Keine Änderung der vorhandenen Reward-Buchungen, historischen Bewertungen, SQL, Cron, Berechtigungen oder Kauf-/NFT-Evidenz. Automatisch beim Öffnen/Walletwechsel, begrenzt auf 24 Auszahlungen/40 Edge-Aufrufe je Durchlauf, Wiederholung über Herkunft prüfen / weitere laden. Erfolgreiche öffentliche Belege nur in der laufenden Sitzung, benutzerbezogen; keine persistente Herkunftsspeicherung in 10.119. Routescan-Timeout/Limit bleibt möglich. Zwei Read-only-Actions in wallet-private mit bestehender JWT-Identitätsprüfung.
+
+Referenzdiagnose: 11/11 Gutschrift-Receipts, neun Auszahlungen, sechs DIDs mit Mint-Wallet und Upline #21043 identisch, 10’197.25 wUSDT exakt (Membership 10’195, Affiliate-Abo 2.25). Lokale Replay-Prüfung: 20 Ledger-Events, erster vollständiger Kauf-Receipt; weitere Kauf-Receipt-Ausschnitte belegen beide Eventformate, vollständige UI-/Edge-Abnahme in DEV offen. Keine Installationsfreigabe für PROD. DEV 10.118 installiert und Browser geprüft; PROD 10.118 Edge-/Dateiinstallation und Browser bestätigt, abschliessendes --finish-Protokoll hier nicht belegt. PROD R7.1 erfolgreiches Delta-Deployment inkl. 55 Dateien/13 wallet-private-Importen; generischer SQL-Pfad weiterhin offen.
+
+Quellreferenzen: `projects/dao1/dao1.js` · `supabase/functions/wallet-private/dao-referral-origin-10119.mjs` · `supabase/functions/wallet-private/index.ts` · `tests/dao-referral-origin-10119.test.mjs`
+
+### Claims, Auszahlungsnachweis und Zuordnung
+
+Transaktion, Asset-Flow, NFT/Bot und Preisnachweis getrennt prüfen. Kein Auszahlungsnachweis ist nicht gleich nachgewiesene Nullauszahlung. Unvollständige oder widersprüchliche Belege bleiben offen. Belegte Claims ohne eindeutige NFT-ID nicht künstlich zuordnen.
+
+Prelaunch ohne exakten Preisanker und korrekt klassifizierte fehlgeschlagene Transaktionen sind getrennte Ausnahmen. Fehlgeschlagene Transaktionen ohne Claim/Incoming-Flow können intern pending bleiben, sofern die Readiness-Funktion die Ausnahme bestätigt.
+
+Live 07.12.2026 vor 10.74: 16/16 DAO-Wallets completed, 54 Schritte, 0 Fehler/offene Claims/Leases, sechs fehlende Besitzzeiträume automatisch erstellt; 21 Reto-Claims (282.469233377468253078 APTM) über Kandidaten, Claims, Flows, Transaktionen und Preisanker vollständig abgeglichen. Keine erneute On-Chain-Poolprüfung. Jobs 13/17/18 inaktiv, 0 Leases/HTTP-Queue. Alle 25 geprüften Tabellen ohne fremde/fehlende Wallet; 180/180 Snapshot-Zuordnungen korrekt. Drei doppelte historische Ownership-Paare, 117 kanonische Claims, 0 doppelte und 0 ausserhalb des Besitzzeitraums. Ursprüngliche Ursache der Duplikate nicht abschliessend belegt; aktuelle fehlende Validierung nachgewiesen.
+
+10.73: 10.73 ergänzt den DAO-Worker um einen abgesicherten Besitznachweis für native zugeordnete Mining-Bot-Claims: vollständige Explorer-Instanzhistorie ab Mint, eindeutige Logpositionen, konsistente Transferkette, kein Transfer im Claim-Block, Absender und Reward-Events stimmen. Fehlende Zeiträume werden serverseitig im Benutzer-/Wallet-Scope ergänzt; bestehende Besitzperioden, Rewards und Preise nicht überschrieben. Unvollständige/konfliktbehaftete Nachweise bleiben offen. Browser-Neuaufbau atomar mit Snapshot-Vergleich; bei Konflikt erneut laden. Kandidatenauswahl berücksichtigt bisher blockierte Claims mit fehlendem historischem Nachweis; erfolglose Versuche unterliegen danach der bestehenden 24h-Neuprüfung. Die unveränderte Finalisierung prüft sämtliche Nachweise und bewertet/verbucht den Claim. Grenzen: maximal 20 Historienseiten/1’000 Transfers, 30 Sekunden Startbudget je Historienabruf; kein Beweis vollständiger Explorer-Indexierung allein. Keine Änderung an Cron, Secrets oder Alchemy.
+
+Die Synchronisierung vorhandener kanonischer Claims prüft u.a. Identität, Block, Bot, exakten Wei-Rohbetrag und konsistente Preise. Sie markiert bestehende Kandidaten, erzeugt keine neuen Claims und ersetzt keine unabhängige Besitzprüfung.
+
+Quellreferenzen: `supabase/migrations/20261206195917_dao_existing_claim_sync_1062.sql` · `supabase/functions/dao-reward-refresh/index.ts` · `projects/dao1/dao1.js`
+
+### Referral, Partnerkäufe und Team
+
+Referral und Miner-Claims getrennt behandeln; Team- und Bot-Zuordnungen nicht allein aus Namen oder Heuristiken ableiten. Die globale Auswahl Alle Wallets muss für walletbezogene Auswertungen berücksichtigt werden.
+
+10.118: Nur bisher ungeklärte MineBots des alten Contracts 0xa1b761890c36e356f49f9df8d495fcffa76857ad. Bestehende Namen, Alt/Neu-Baum, Legacy-/Upgrade- und Trading-Namen, Erwerbs-/Kaufpreis-/Reward-Belege unverändert. Bei unvollständigen Metadaten fragt der vorhandene Browser-Namensresolver die authentifizierte wallet-private-Aktion dao_minebot_name_10117 ab. Zwei gebundene öffentliche GETs bei Routescan (Apertum 2786: NFT-Transfers und Receipt); kein Partnerlogin, keine Walletdaten, keine fremde URL, keine DB-Schreiboperation. Exakter NFT-Mint, Empfänger, Chain, Contract, Token-ID, Receipt-Erfolg, Block und TX-Hash sowie genau ein passendes Model-Event; Codes 1 Lunar, 2 Solar, 3 Nebula, 4 Nova, 5 Galactic aus realen Referenzen; unbekannte weitere Codes bleiben offen; keine Ableitung aus Kaufpreis/Nachbar-NFT. Nur erfolgreiche öffentliche Namen im vorhandenen RAM-/IndexedDB-Namenscache inkl. Belegreferenz. Providerfehler fünf Minuten separat zurückstellen. Max. 24/50 IDs, drei parallele Browserauflösungen unverändert; keine neue Tabelle, Migration oder Cron. 10.117 in DEV und PROD abgenommen: DID 52802 zeigt alle zehn Solar. 10.118 ergänzt Lunar (Live-Mint #37174, Code 1, Name im Lifecycle-Cache, identische Erwerbs-TX 0xc3b16e16dd74c3a3961e657c17c06287bd87b305c9eee6f46720cabd0c9c4c56) und Nebula (Live-Mints #88285, #88298, #88299, #88300, Code 3; bekannte Nebula-Referenzen #88285/#88300). Browser-Abnahme 10.118 ausstehend: DID 52219 muss alle vier Nebula zeigen; DID 52802 bleibt korrekt. Vollständigkeit aller Partner-/künftigen Modelle ist nicht bewiesen. Routescan-Timeouts bleiben ein offener Punkt; alternativer Receipt-Pfad bisher nur Diagnose, nicht Teil des Releases.
+
+DAO Bot-Namen: Partnerdetails und Bot-Übersicht verwenden den bestehenden Apertum-Metadatenresolver und bekannte Namen aus exakt passender Chain, Contract und NFT-ID. Generische NFT-ID-Platzhalter werden nicht als Modellname bewertet. Cache zuerst, max. 24 offene IDs pro Detail-/Übersichtsaufruf beziehungsweise 50 bei historischer Namensnachladung, max. drei parallele Name-only-Abrufe, fünf Minuten Pause bei 403/429/503 oder Netzwerkfehler. Erfolgreiche öffentliche Namen werden im vorhandenen IndexedDB-Cache gespeichert; keine Wallet- oder Kaufdaten in diesem Namenscache. Keine neuen RPC-Aufrufe für Name-only. Fehlender Preis ist unabhängig vom Namen; keine Schätzung oder Umklassifizierung. Nicht ermittelbare Namen werden ausdrücklich gekennzeichnet. Direkte Explorer- und RPC-Stichproben mit HTTP 403: tatsächliche Modellnamen im Browser noch nicht belegt. Keine Migration, Edge- oder Cron-Änderung.
+
+Der aktuelle DAO-Tagesworker prüft Referral-Abdeckung, bucht aber keine unabhängigen Referrals und ermittelt keine serverseitigen Partnerkäufe. Der Browser-Pfad für Partnerkäufe ist davon getrennt. Offene Erweiterungen und Abnahmen stehen in Offene Punkte.
+
+Quellreferenzen: `projects/dao1/dao1.js` · `js/app.js` · `supabase/functions/wallet-private/dao-minebot-name-10117.mjs` · `supabase/functions/dao-reward-refresh/index.ts`
+
 ## Daten & Sicherheit
 
 ### 10.83–10.84 · PROD-Abnahme und DAO-Preisverarbeitung
@@ -139,34 +175,6 @@ Die tägliche Historie behält aktuelle Tageswerte, für 7–365 Tage alte Werte
 Seit 10.68 begrenzt die globale Wallet-Ansicht auch die Stichtagsansicht: Auswahl, Lesen, Berechnung, Speichern, Kursaktualisierung und Export verwenden dieselben persistierten Wallet-IDs. Coverage ist nach exakter Wallet-Menge und Zeitzone getrennt; alte globale Coverage wird nicht als Nachweis für Teilmengen verwendet. Beim Wechsel werden alte Resultate verworfen. Die vorhandene Snapshot-Unique-Constraint unterscheidet keine Zeitzonen; eine Neuberechnung ersetzt daher weiterhin die Positionen dieser ausgewählten Wallets am Stichtag.
 
 Quellreferenzen: `supabase/migrations/20261113095958_balance_history_retention_827.sql` · `supabase/functions/wallet-daily-refresh/` · `js/app.js`
-
-## DAO1 / APTMDAO
-
-### Claims, Auszahlungsnachweis und Zuordnung
-
-Transaktion, Asset-Flow, NFT/Bot und Preisnachweis getrennt prüfen. Kein Auszahlungsnachweis ist nicht gleich nachgewiesene Nullauszahlung. Unvollständige oder widersprüchliche Belege bleiben offen. Belegte Claims ohne eindeutige NFT-ID nicht künstlich zuordnen.
-
-Prelaunch ohne exakten Preisanker und korrekt klassifizierte fehlgeschlagene Transaktionen sind getrennte Ausnahmen. Fehlgeschlagene Transaktionen ohne Claim/Incoming-Flow können intern pending bleiben, sofern die Readiness-Funktion die Ausnahme bestätigt.
-
-Live 07.12.2026 vor 10.74: 16/16 DAO-Wallets completed, 54 Schritte, 0 Fehler/offene Claims/Leases, sechs fehlende Besitzzeiträume automatisch erstellt; 21 Reto-Claims (282.469233377468253078 APTM) über Kandidaten, Claims, Flows, Transaktionen und Preisanker vollständig abgeglichen. Keine erneute On-Chain-Poolprüfung. Jobs 13/17/18 inaktiv, 0 Leases/HTTP-Queue. Alle 25 geprüften Tabellen ohne fremde/fehlende Wallet; 180/180 Snapshot-Zuordnungen korrekt. Drei doppelte historische Ownership-Paare, 117 kanonische Claims, 0 doppelte und 0 ausserhalb des Besitzzeitraums. Ursprüngliche Ursache der Duplikate nicht abschliessend belegt; aktuelle fehlende Validierung nachgewiesen.
-
-10.73: 10.73 ergänzt den DAO-Worker um einen abgesicherten Besitznachweis für native zugeordnete Mining-Bot-Claims: vollständige Explorer-Instanzhistorie ab Mint, eindeutige Logpositionen, konsistente Transferkette, kein Transfer im Claim-Block, Absender und Reward-Events stimmen. Fehlende Zeiträume werden serverseitig im Benutzer-/Wallet-Scope ergänzt; bestehende Besitzperioden, Rewards und Preise nicht überschrieben. Unvollständige/konfliktbehaftete Nachweise bleiben offen. Browser-Neuaufbau atomar mit Snapshot-Vergleich; bei Konflikt erneut laden. Kandidatenauswahl berücksichtigt bisher blockierte Claims mit fehlendem historischem Nachweis; erfolglose Versuche unterliegen danach der bestehenden 24h-Neuprüfung. Die unveränderte Finalisierung prüft sämtliche Nachweise und bewertet/verbucht den Claim. Grenzen: maximal 20 Historienseiten/1’000 Transfers, 30 Sekunden Startbudget je Historienabruf; kein Beweis vollständiger Explorer-Indexierung allein. Keine Änderung an Cron, Secrets oder Alchemy.
-
-Die Synchronisierung vorhandener kanonischer Claims prüft u.a. Identität, Block, Bot, exakten Wei-Rohbetrag und konsistente Preise. Sie markiert bestehende Kandidaten, erzeugt keine neuen Claims und ersetzt keine unabhängige Besitzprüfung.
-
-Quellreferenzen: `supabase/migrations/20261206195917_dao_existing_claim_sync_1062.sql` · `supabase/functions/dao-reward-refresh/index.ts` · `projects/dao1/dao1.js`
-
-### Referral, Partnerkäufe und Team
-
-Referral und Miner-Claims getrennt behandeln; Team- und Bot-Zuordnungen nicht allein aus Namen oder Heuristiken ableiten. Die globale Auswahl Alle Wallets muss für walletbezogene Auswertungen berücksichtigt werden.
-
-10.118: Nur bisher ungeklärte MineBots des alten Contracts 0xa1b761890c36e356f49f9df8d495fcffa76857ad. Bestehende Namen, Alt/Neu-Baum, Legacy-/Upgrade- und Trading-Namen, Erwerbs-/Kaufpreis-/Reward-Belege unverändert. Bei unvollständigen Metadaten fragt der vorhandene Browser-Namensresolver die authentifizierte wallet-private-Aktion dao_minebot_name_10117 ab. Zwei gebundene öffentliche GETs bei Routescan (Apertum 2786: NFT-Transfers und Receipt); kein Partnerlogin, keine Walletdaten, keine fremde URL, keine DB-Schreiboperation. Exakter NFT-Mint, Empfänger, Chain, Contract, Token-ID, Receipt-Erfolg, Block und TX-Hash sowie genau ein passendes Model-Event; Codes 1 Lunar, 2 Solar, 3 Nebula, 4 Nova, 5 Galactic aus realen Referenzen; unbekannte weitere Codes bleiben offen; keine Ableitung aus Kaufpreis/Nachbar-NFT. Nur erfolgreiche öffentliche Namen im vorhandenen RAM-/IndexedDB-Namenscache inkl. Belegreferenz. Providerfehler fünf Minuten separat zurückstellen. Max. 24/50 IDs, drei parallele Browserauflösungen unverändert; keine neue Tabelle, Migration oder Cron. 10.117 in DEV und PROD abgenommen: DID 52802 zeigt alle zehn Solar. 10.118 ergänzt Lunar (Live-Mint #37174, Code 1, Name im Lifecycle-Cache, identische Erwerbs-TX 0xc3b16e16dd74c3a3961e657c17c06287bd87b305c9eee6f46720cabd0c9c4c56) und Nebula (Live-Mints #88285, #88298, #88299, #88300, Code 3; bekannte Nebula-Referenzen #88285/#88300). Browser-Abnahme 10.118 ausstehend: DID 52219 muss alle vier Nebula zeigen; DID 52802 bleibt korrekt. Vollständigkeit aller Partner-/künftigen Modelle ist nicht bewiesen. Routescan-Timeouts bleiben ein offener Punkt; alternativer Receipt-Pfad bisher nur Diagnose, nicht Teil des Releases.
-
-DAO Bot-Namen: Partnerdetails und Bot-Übersicht verwenden den bestehenden Apertum-Metadatenresolver und bekannte Namen aus exakt passender Chain, Contract und NFT-ID. Generische NFT-ID-Platzhalter werden nicht als Modellname bewertet. Cache zuerst, max. 24 offene IDs pro Detail-/Übersichtsaufruf beziehungsweise 50 bei historischer Namensnachladung, max. drei parallele Name-only-Abrufe, fünf Minuten Pause bei 403/429/503 oder Netzwerkfehler. Erfolgreiche öffentliche Namen werden im vorhandenen IndexedDB-Cache gespeichert; keine Wallet- oder Kaufdaten in diesem Namenscache. Keine neuen RPC-Aufrufe für Name-only. Fehlender Preis ist unabhängig vom Namen; keine Schätzung oder Umklassifizierung. Nicht ermittelbare Namen werden ausdrücklich gekennzeichnet. Direkte Explorer- und RPC-Stichproben mit HTTP 403: tatsächliche Modellnamen im Browser noch nicht belegt. Keine Migration, Edge- oder Cron-Änderung.
-
-Der aktuelle DAO-Tagesworker prüft Referral-Abdeckung, bucht aber keine unabhängigen Referrals und ermittelt keine serverseitigen Partnerkäufe. Der Browser-Pfad für Partnerkäufe ist davon getrennt. Offene Erweiterungen und Abnahmen stehen in Offene Punkte.
-
-Quellreferenzen: `projects/dao1/dao1.js` · `js/app.js` · `supabase/functions/wallet-private/dao-minebot-name-10117.mjs` · `supabase/functions/dao-reward-refresh/index.ts`
 
 ## TLN / VOW
 

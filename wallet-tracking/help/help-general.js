@@ -230,7 +230,7 @@ const articles = [
     "steps": [
       "Öffne DAO1 → Referral Rewards.",
       "Wähle die gewünschte Wallet oder Alle Wallets.",
-      "Kontrolliere Zeitraum und ausgezahltes Asset."
+      "Kontrolliere Zeitraum, Asset, Empfänger-DID und auslösende DID. Bei einer Sammelauszahlung werden die einzelnen Kauf-TX und Provisionsbeträge getrennt angezeigt. Bei fehlendem Beleg Herkunft prüfen / weitere laden wählen; unbekannte Herkunft ändert den Auszahlungsbetrag nicht."
     ],
     "note": "Die eigenständige automatische Referral-Verbuchung des neuen Tagesworkers ist noch nicht freigegeben.",
     "keywords": "partner provision",
